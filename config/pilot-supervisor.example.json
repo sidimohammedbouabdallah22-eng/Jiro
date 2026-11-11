@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "deployment": "replace-with-reviewed-supervisor",
+  "watchdog_database": "/var/lib/openwaf-pilot-alerts/outbox.db",
+  "watchdog_config_sha256": "replace-with-pilot-digest-of-reviewed-watchdog-config",
+  "webhook_url": "https://independent-alerts.example.invalid/openwaf",
+  "webhook_token_file": "/etc/openwaf-pilot/supervisor-token"
+}

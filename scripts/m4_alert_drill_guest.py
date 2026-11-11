@@ -261,6 +261,8 @@ def main():
         # Preserve the original fourteen fault cases. This extra healthy sample
         # resolves the timer-induced outage before the stopped capture.
         phase('timer-sampling-recovery', True)
+        from m4_supervision_guest import qualify
+        report['supervision'] = qualify(root, scripts, fixture, units)
         report.update(passed=True,wrong_ack_retried_same_identity=True,receiver_deduplicated=True,storage_fault_unacknowledged_attempts=1)
         helper.wait_ready(fixture,drain=True);snapshot=helper.snapshot(fixture);helper.verify(fixture,snapshot)
         report['delivery_verification']=dict(events=len(snapshot['events']),audit_records=len(snapshot['audit']))
@@ -278,7 +280,7 @@ def main():
         save(root/'drill-report.json',report)
         archive=root/'fault-evidence.private.tar.gz'
         with tarfile.open(archive,'w:gz') as tar:
-            for name in ['state','collector','audit','probes','alerts','alert-receiver','drill-report.json','scripts',*(['diagnostic.private.txt'] if (root/'diagnostic.private.txt').exists() else [])]:
+            for name in ['state','collector','audit','probes','alerts','alert-receiver','drill-report.json','scripts',*(['supervision'] if (root/'supervision').exists() else []),*(['diagnostic.private.txt'] if (root/'diagnostic.private.txt').exists() else [])]:
                 tar.add(root/name,arcname=name)
         archive.chmod(0o600);qualifier=pwd.getpwnam('qualifier');os.chown(archive,qualifier.pw_uid,qualifier.pw_gid)
         report['capture_sha256']=digest(archive);save(root/'result.json',report)

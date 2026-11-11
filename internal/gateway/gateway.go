@@ -82,6 +82,7 @@ type Gateway struct {
 	accounts                                 *accounts.Store
 	proxyTrust                               *proxyTrust
 	certificates                             atomic.Pointer[certificates.Manager]
+	administrationCertificates               atomic.Pointer[certificates.Manager]
 	audit                                    *adminaudit.Journal
 	eventStore                               *eventstore.Store
 	budget                                   *resourceBudget

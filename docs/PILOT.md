@@ -1,5 +1,15 @@
 # Preparing the 30-day pilot
 
+12 November 2026 update. Named local private-CA TLS and real Keycloak recovery,
+including local administrator TOTP during provider outage, now pass independent
+verification. Separate-account watchdog supervision passes missing, stalled
+primary delivery and unreadable-state fault/recovery cases. This closes those
+local reference gaps in the historical entry notes below. The certificate-health
+fix creates a new candidate requiring package-sensitive business/endurance
+repetition. Actual deployment configuration, browser recovery, human recipient
+delivery and off-host supervision remain pilot entry gates.
+[Qualification scope](M4-IDENTITY-OPERATIONS.md).
+
 The pilot is 30 consecutive days of observed, reviewed operation on an agreed continuously available host. It does not require a chat or an engineer to run continuously. A local collector samples health and approved application canaries; an accountable operator reviews the evidence daily and responds to incidents. No business pilot has started. The isolated DVWA/WordPress/Keycloak lab is qualification evidence only.
 
 ## Entry gates

@@ -1,5 +1,15 @@
 # Progress toward an SMB deployment
 
+12 November 2026, the management TLS monitoring gap is fixed. Named local
+private-CA TLS, real confidential-client Keycloak recovery, enforced local TOTP
+during provider outage and independent watchdog supervision pass byte-level
+verification on the new candidate. A security event pending at backup reaches
+the receiver after restoration, with all four final events reconciled. Six
+secondary watchdog transitions acknowledge. These remain local qualification.
+New-candidate business/endurance repeats, actual deployment choices and human
+notification, independent review and the 30-day pilot remain open.
+[Evidence and exact candidate](M4-IDENTITY-OPERATIONS.md).
+
 9 November 2026, Dolibarr, PrestaShop and Jiro pass coordinated recovery on a
 new stock Ubuntu 24.04 VM with the source WSL2 distro stopped. Both database
 schemas/row sets and application volumes match the checkpoint. All 182 existing

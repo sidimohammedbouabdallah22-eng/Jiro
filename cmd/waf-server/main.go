@@ -199,6 +199,7 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
+		g.SetAdministrationCertificates(administrationCertificates)
 		go func() {
 			defer close(administrationCertificateDone)
 			administrationCertificates.Run(certificateContext, *tlsReloadInterval)

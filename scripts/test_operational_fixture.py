@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
@@ -16,6 +17,20 @@ else:
 
 
 class OperationalFixtureTests(unittest.TestCase):
+    def test_service_override_directory_created_on_first_use(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            def local_path(value):
+                text = str(value)
+                return root / text.lstrip('/') if text.startswith('/etc/systemd/system') else Path(value)
+            fixture = dict(state=str(root/'state'), receiver=str(root/'collector.db'),
+                audit_receiver=str(root/'audit.db'), units=['backend.service', 'events.service', 'audit.service'],
+                events_unit='events.service', audit_unit='audit.service', admin=10001, proxy=10002,
+                collector=10003, audit_collector=10004)
+            with patch.object(m2_guest, 'Path', side_effect=local_path), patch.object(m2_guest, 'command'):
+                m2_guest.set_services(root, fixture, 'current')
+            self.assertTrue((root/'etc/systemd/system/openwaf.service.d/99-m2-operational.conf').is_file())
+
     def fixture(self, kind='fresh', units=None):
         root = '/var/lib/owaf-' + kind + '-1234abcd'
         override = Mock()

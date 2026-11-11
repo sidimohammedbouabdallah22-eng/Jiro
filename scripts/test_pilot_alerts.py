@@ -31,6 +31,33 @@ class AlertTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    def test_run_observes_clock_after_state_write_lock(self):
+        now = time.time()
+        self.sample(now - 1, True)
+        with closing(sqlite3.connect(self.state)) as db, db:
+            db.execute('UPDATE meta SET last_poll=?', (now + 1,))
+        clock = [now]
+        original = alerts.record
+
+        class LockedConnection:
+            def __init__(self, connection):
+                self.connection = connection
+
+            def execute(self, statement, *args):
+                if statement == 'BEGIN IMMEDIATE':
+                    clock[0] = now + 2
+                return self.connection.execute(statement, *args)
+
+            def commit(self):
+                self.connection.commit()
+
+        def record(connection, config, observed=None, observer=None):
+            return original(LockedConnection(connection), config, observed, observer)
+
+        with patch.object(alerts, 'record', side_effect=record), patch('time.time', side_effect=lambda:clock[0]), \
+             patch.object(alerts, 'deliver_one', return_value=True):
+            self.assertTrue(alerts.run(self.state, self.config)['healthy'])
+
     def sample(self, begin, healthy):
         with closing(sqlite3.connect(self.root/'pilot.db')) as db, db:
             db.execute('INSERT INTO samples VALUES (?,?,?,?)',(begin,begin+.01,int(healthy),json.dumps({'checks':{'gateway_health':{'ok':healthy}},'private':'must-never-leak'})))

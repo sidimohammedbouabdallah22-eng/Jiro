@@ -1,0 +1,22 @@
+[Unit]
+Description=Supervise OpenWAF pilot alert watchdog independently
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=openwaf-supervisor
+Group=openwaf-supervisor
+ExecStart=/usr/bin/python3 /opt/openwaf-pilot/pilot_supervisor.py --config /etc/openwaf-pilot/supervisor.json --state /var/lib/openwaf-pilot-supervisor/outbox.db
+Environment=PYTHONDONTWRITEBYTECODE=1
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadOnlyPaths=/var/lib/openwaf-pilot-alerts
+ReadWritePaths=/var/lib/openwaf-pilot-supervisor
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0077
+MemoryMax=128M
+TasksMax=16
+TimeoutStartSec=60

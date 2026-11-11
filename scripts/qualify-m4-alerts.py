@@ -26,9 +26,9 @@ def main():
     spec=importlib.util.spec_from_file_location('permissions',repo/'scripts/qualify-applications.py')
     permissions=importlib.util.module_from_spec(spec);spec.loader.exec_module(permissions);permissions.restrict_artifacts(out)
     source=out/'source';source.mkdir();hashes={}
-    for relative in ['scripts/qualify-m4-alerts.py','scripts/m4_alert_drill_guest.py','scripts/m4_alert_receiver.py','scripts/m2_guest.py','scripts/pilot.py','scripts/pilot_alerts.py','deploy/linux/openwaf-pilot.service','deploy/linux/openwaf-pilot-alerts.service','deploy/linux/openwaf-pilot.timer','deploy/linux/openwaf-pilot-alerts.timer']:
+    for relative in ['scripts/qualify-m4-alerts.py','scripts/m4_alert_drill_guest.py','scripts/m4_alert_receiver.py','scripts/m2_guest.py','scripts/pilot.py','scripts/pilot_alerts.py','scripts/pilot_supervisor.py','scripts/m4_supervision_guest.py','deploy/linux/openwaf-pilot.service','deploy/linux/openwaf-pilot-alerts.service','deploy/linux/openwaf-pilot.timer','deploy/linux/openwaf-pilot-alerts.timer','deploy/linux/openwaf-pilot-supervisor.service','deploy/linux/openwaf-pilot-supervisor.timer']:
         path=repo/relative;data=path.read_bytes();(source/path.name).write_bytes(data);hashes[relative]=hashlib.sha256(data).hexdigest()
-    report=dict(passed=False,vm=args.vm,package_sha256=package_sha,server_sha256=server_sha,sources=hashes,timers_required=True)
+    report=dict(passed=False,vm=args.vm,package_sha256=package_sha,server_sha256=server_sha,sources=hashes,timers_required=True,supervision_required=True)
     vbox=r'C:\Program Files\Oracle\VirtualBox\VBoxManage.exe'
     def run(argv,timeout=120,check=True):
         result=subprocess.run([str(x) for x in argv],capture_output=True,text=True,timeout=timeout)
@@ -58,7 +58,7 @@ def main():
         run([*scp,*source.iterdir(),'qualifier@127.0.0.1:'+remote_sources+'/'])
         remote='/tmp/owaf-alert-'+tag+'.tar.gz';run([*scp,package,'qualifier@127.0.0.1:'+remote])
         print('Running deployed certificate/export/storage/monitoring fault drills',flush=True)
-        result=run([*ssh,shlex.join(['sudo','python3',remote_sources+'/m4_alert_drill_guest.py','--sources',remote_sources,'--root',root,'--package',remote,'--package-sha256',package_sha,'--server-sha256',server_sha])],timeout=1000,check=False)
+        result=run([*ssh,shlex.join(['sudo','python3',remote_sources+'/m4_alert_drill_guest.py','--sources',remote_sources,'--root',root,'--package',remote,'--package-sha256',package_sha,'--server-sha256',server_sha])],timeout=2400,check=False)
         (out/'guest.private.log').write_text(result.stdout+result.stderr)
         # Retrieve failure evidence too, without replacing earlier attempts.
         run([*scp,f'qualifier@127.0.0.1:{root}/fault-evidence.private.tar.gz',out/'fault-evidence.private.tar.gz'],check=False)

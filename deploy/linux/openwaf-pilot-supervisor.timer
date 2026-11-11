@@ -1,0 +1,11 @@
+[Unit]
+Description=Supervise OpenWAF pilot alert delivery each minute
+
+[Timer]
+OnBootSec=45
+OnUnitActiveSec=60
+AccuracySec=1
+Unit=openwaf-pilot-supervisor.service
+
+[Install]
+WantedBy=timers.target

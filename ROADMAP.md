@@ -1,5 +1,14 @@
 # Jiro roadmap toward a dependable small-business WAF
 
+M4 update on 12 November 2026. Management certificate health now participates
+in gateway health/status/metrics. The resulting candidate passes full tests,
+vet and 5,193 CRS cases on both platforms, named local TLS and Keycloak recovery,
+and independent watchdog supervision. Exact pending-event recovery and all final
+receiver bytes verify. Next are package-sensitive business/endurance and recovery
+repeats, actual deployment browser/recipient/off-host qualification, independent
+review and the 30-day pilot. M4 remains open.
+[Operational evidence and candidate boundaries](docs/M4-IDENTITY-OPERATIONS.md).
+
 Planning began on 2 November 2026. Current implementation and release boundaries
 are described in README.md and ARCHITECTURE.md. The maintainer finalized
 Apache-2.0 and published the project as Jiro on 7 November 2026. Historical

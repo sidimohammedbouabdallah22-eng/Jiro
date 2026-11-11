@@ -94,8 +94,10 @@ def enqueue(db, config, event, condition, now):
     db.execute('INSERT INTO outbox(id,payload) VALUES (?,?)', (identity, json.dumps(payload, separators=(',', ':'))))
 
 
-def record(db, config, now):
+def record(db, config, now=None, observer=None):
     db.execute('BEGIN IMMEDIATE')
+    if now is None:
+        now = time.time()
     pinned, cursor, encoded, previous = db.execute('SELECT config,cursor,active,last_poll FROM meta').fetchone()
     if pinned != pilot.digest(config):
         raise ValueError('alert configuration changed; use a new state database')
@@ -103,7 +105,7 @@ def record(db, config, now):
     if now < previous:
         changes = [(now, dict(reason='watchdog_clock_invalid', checks=[]))]
     else:
-        cursor, changes = observe(config, cursor, now)
+        cursor, changes = observe(config, cursor, now) if observer is None else observer(db, config, cursor, now)
     for observed, condition in changes:
         if condition != active:
             if active is not None:
@@ -158,7 +160,7 @@ def deliver_one(config, payload):
         worker.close()
 
 
-def run(path, config):
+def run(path, config, observer=None):
     if not path.exists():
         try:
             initialize(path, config)
@@ -172,7 +174,7 @@ def run(path, config):
         db.execute('PRAGMA max_page_count=8192')  # 32 MiB at 4-KiB pages.
         if db.execute('PRAGMA page_size').fetchone()[0] != 4096:
             raise ValueError('unexpected page size')
-        active = record(db, config, time.time())
+        active = record(db, config, observer=observer)
         deadline = time.monotonic() + 20
         delivered = 0
         for identity, payload in db.execute('SELECT id,payload FROM outbox WHERE acked=0 ORDER BY seq LIMIT 8').fetchall():

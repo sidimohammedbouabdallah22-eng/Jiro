@@ -160,7 +160,7 @@ func newAdmin(g *Gateway, token string, authentication *authenticationRuntime) h
 	mux.HandleFunc("GET /api/v1/status", func(w http.ResponseWriter, r *http.Request) {
 		version := engineinfo.Version()
 		configuration := g.Config()
-		reply(w, 200, map[string]any{"engine": "Coraza", "engine_version": version, "crs_version": crs.Version, "revision": configuration.Revision, "applications": configuration.applicationSummaries(), "summary": g.Summary(), "resources": g.ResourceStatus(), "storage": g.StorageStatus(), "audit": g.AuditStatus(), "audit_export": g.AuditExportStatus(), "certificate": g.CertificateStatus(), "client_identity": g.ProxyStatus()})
+		reply(w, 200, map[string]any{"engine": "Coraza", "engine_version": version, "crs_version": crs.Version, "revision": configuration.Revision, "applications": configuration.applicationSummaries(), "summary": g.Summary(), "resources": g.ResourceStatus(), "storage": g.StorageStatus(), "audit": g.AuditStatus(), "audit_export": g.AuditExportStatus(), "certificate": g.CertificateStatus(), "administration_certificate": g.AdministrationCertificateStatus(), "client_identity": g.ProxyStatus()})
 	})
 	mux.HandleFunc("GET /api/v1/config", func(w http.ResponseWriter, r *http.Request) { reply(w, 200, a.visibleConfig(r, g.Config())) })
 	for _, route := range []string{"PUT /api/v1/config", "POST /api/v1/config/validate"} {

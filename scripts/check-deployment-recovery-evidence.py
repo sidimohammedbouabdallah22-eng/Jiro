@@ -1,0 +1,222 @@
+"""Independently verify the named TLS/Keycloak recovery capture."""
+import argparse
+import copy
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import sqlite3
+import subprocess
+import tarfile
+import tempfile
+
+from m4_business_recovery_guest import digest, member_path
+
+
+CHECKS = {'tls_untrusted_and_wrong_name_rejected', 'expiring_certificate_degraded_while_tls_valid',
+    'expired_reload_retained_valid_and_renewal_activated', 'administration_certificate_warning_rejection_and_recovery',
+    'provider_outage_local_mfa_and_traffic', 'provider_signing_keys_and_database_restored',
+    'restored_local_mfa_enforcement_and_traffic'}
+
+
+def proof(report):
+    assert report['passed'] and report['vm_powered_off']
+    native = report['drill']
+    assert native['passed'] and native['protocol_client'] and not native['browser_qualification']
+    assert not native['business_pilot_started'] and not native['real_operator_delivery_qualified']
+    assert set(native['checks']) == CHECKS and all(native['checks'].values())
+    assert native['origin'].startswith('https://console.jiro.test:')
+    assert native['issuer'].startswith('https://idp.jiro.test:') and native['issuer'].endswith('/realms/openwaf-lab')
+    assert native['package_sha256'] == report['package_sha256'] and native['server_sha256'] == report['server_sha256']
+    assert set(native['source_containers']) == set(native['restored_containers']) == {'db', 'idp'}
+    assert set(native['source_containers'].values()).isdisjoint(native['restored_containers'].values())
+    for key in ['source_sso', 'restored_sso']:
+        result = native[key]
+        assert result == dict(assured_sso=True, role='viewer', username='qa-viewer', pkce=True, scoped=True)
+    status = native['status']
+    assert status['administration_certificate']['enabled'] and status['administration_certificate']['healthy']
+    assert not status['administration_certificate']['expiring']
+    assert status['storage']['healthy'] and status['storage']['export']['healthy']
+    assert all(status['storage'][key] == 0 for key in ['queue_dropped', 'write_failed', 'ingest_timeouts', 'pending_writes'])
+    assert status['storage']['export']['pending_records'] == status['audit_export']['pending_records'] == 0
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def database(data):
+    connection = sqlite3.connect(':memory:')
+    connection.deserialize(data)
+    assert connection.execute('PRAGMA integrity_check').fetchone() == ('ok',)
+    return connection
+
+
+def reconcile_events(sender, receiver, count, allow_pending=False):
+    events = dict(sender.execute('SELECT id,data FROM events'))
+    delivered = dict(receiver.execute('SELECT id,data FROM collected_events'))
+    pending = dict(sender.execute('SELECT id,data FROM export_outbox'))
+    assert len(events) == count
+    assert not pending or allow_pending
+    assert not (delivered.keys() & pending.keys())
+    assert events == delivered | pending
+    assert receiver.execute('SELECT records,occurrences FROM collector_totals').fetchone() == (
+        len(delivered), sum(json.loads(raw)['occurrences'] for raw in delivered.values()))
+    return events, len(pending)
+
+
+def verify_certificates(data):
+    executable = shutil.which('openssl')
+    if executable is None and os.name == 'nt':
+        candidate = Path(r'C:\Program Files\Git\usr\bin\openssl.exe')
+        if candidate.is_file():
+            executable = str(candidate)
+    if executable is None:
+        raise RuntimeError('OpenSSL is required for independent chain verification')
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        for name in ['root', 'issuer', 'initial', 'renewed', 'expiring', 'expired']:
+            (root/(name+'.pem')).write_bytes(data['authority/'+name+'.pem'])
+        def run(args, payload=None):
+            return subprocess.run([executable, *[str(v) for v in args]], input=payload,
+                                  capture_output=True, timeout=20)
+        common = ['verify', '-CAfile', root/'root.pem', '-untrusted', root/'issuer.pem']
+        for name in ['initial', 'renewed', 'expiring']:
+            assert run([*common, '-verify_hostname', 'console.jiro.test', root/(name+'.pem')]).returncode == 0
+        assert run([*common, root/'expired.pem']).returncode != 0
+        assert run([*common, '-verify_hostname', 'wrong.jiro.test', root/'renewed.pem']).returncode != 0
+        expected = data['authority/renewed.pem'] + data['authority/issuer.pem']
+        assert data['restored-assets/cert.pem'] == expected == data['source-tls-retained/cert.pem']
+        assert data['source-admin-tls-retained/cert.pem'] == expected
+        certificate_key = run(['x509', '-in', root/'renewed.pem', '-pubkey', '-noout'])
+        private_key = run(['pkey', '-pubout'], data['restored-assets/key.pem'])
+        assert certificate_key.returncode == private_key.returncode == 0 and certificate_key.stdout == private_key.stdout
+        assert run(['x509', '-in', root/'initial.pem', '-fingerprint', '-sha256', '-noout']).stdout != run(['x509', '-in', root/'renewed.pem', '-fingerprint', '-sha256', '-noout']).stdout
+
+
+def check(path, package):
+    report = json.loads(path.read_text())
+    proof(report)
+    out = path.parent
+    assert digest(package) == report['package_sha256'] == Path(str(package)+'.sha256').read_text().split()[0]
+    with tarfile.open(package) as archive:
+        server = sha(archive.extractfile('usr/lib/openwaf/waf-server').read())
+    assert server == report['server_sha256']
+    for relative, expected in report['sources'].items():
+        assert digest(out/'source'/Path(relative).name) == expected
+    captured = out/'identity-evidence.private.tar.gz'
+    assert captured.stat().st_size < 512 << 20 and digest(captured) == report['drill']['capture_sha256']
+    with tarfile.open(captured) as archive:
+        members = archive.getmembers()
+        assert len(members) < 5000 and len({m.name for m in members}) == len(members)
+        assert sum(m.size for m in members) < 512 << 20
+        assert all((m.isfile() or m.isdir()) and member_path(m.name) == m.name for m in members)
+        data = {member.name:archive.extractfile(member).read() for member in members if member.isfile()}
+        metadata = {member.name:member for member in members}
+    native = dict(report['drill'])
+    native.pop('capture_sha256')
+    assert json.loads(data['identity-report.json']) == native
+    for relative, expected in report['sources'].items():
+        assert sha(data['measurement-sources/'+Path(relative).name]) == expected
+    verify_certificates(data)
+    for kind in ['schema', 'data']:
+        assert data['provider.source.'+kind+'.sql'] == data['provider.restored.'+kind+'.sql']
+    before_keys, after_keys = json.loads(data['provider.source.keys.json']), json.loads(data['provider.restored.keys.json'])
+    assert before_keys == after_keys and sha(json.dumps(after_keys, sort_keys=True).encode()) == native['public_keys_sha256']
+    for name, expected in native['asset_sha256'].items():
+        assert sha(data['restored-assets/'+name]) == expected
+        assert metadata['restored-assets/'+name].mode == (0o600 if name.endswith('token') else 0o640)
+    assert data['restored-assets/client-secret'] == data['source-client-secret-retained']
+    realm = json.loads(data['realm.private.json'])
+    assert realm['sslRequired'] == 'all' and realm['clients'][0]['publicClient'] is False
+    assert realm['clients'][0]['secret'].encode() == data['restored-assets/client-secret']
+    source_auth = json.loads(data['authentication.json'])
+    restored_auth = json.loads(data['restored-assets/authentication.json'])
+    tag = out.name.rsplit('-', 1)[1]
+    root = '/var/lib/owaf-m2-'+tag
+    source_auth['oidc']['client_secret_file'] = root+'/restored-assets/client-secret'
+    assert source_auth == restored_auth
+    assert restored_auth['origin'] == native['origin'] and restored_auth['oidc']['issuer'] == native['issuer']
+    assert restored_auth['oidc']['required_acr'] == '2'
+    checkpoint = json.loads(data['waf-checkpoint/manifest.json'])
+    assert checkpoint['scope'] == 'coordinated'
+    for member in checkpoint['files']:
+        raw = data['waf-checkpoint/'+member['path']]
+        assert sha(raw) == member['sha256'] and len(raw) == member['size']
+        if member['role'] in ['policy', 'history']:
+            assert data['restored/'+member['path']] == raw
+        elif member['role'] == 'credential':
+            assert data['restored-assets/admin-token'] == raw
+        elif member['role'] == 'audit':
+            assert data['restored/state/policy.json.audit.jsonl'].startswith(raw)
+    assert sha(data['restored/bin/waf-server']) == server
+    before = json.loads(data['waf-checkpoint/state/policy.json.accounts.json'])
+    after = json.loads(data['restored/state/policy.json.accounts.json'])
+    assert before['require_admin_mfa'] and after['require_admin_mfa']
+    assert after['revision'] > before['revision']
+    after['revision'] = before['revision']
+    old_admin = next(user for user in before['accounts'] if user['username'] == 'qa-admin')
+    new_admin = next(user for user in after['accounts'] if user['username'] == 'qa-admin')
+    assert new_admin['mfa_last_step'] > old_admin['mfa_last_step']
+    new_admin['mfa_last_step'] = old_admin['mfa_last_step']
+    assert before == after
+    original_events = None
+    checkpoint_pending = None
+    for prefix, count in [('waf-checkpoint/state/', 2), ('restored/state/', 4)]:
+        sender, receiver = database(data[prefix+'events.db']), database(data[prefix+'collector.db'])
+        try:
+            events, pending = reconcile_events(sender, receiver, count, allow_pending=original_events is None)
+            if original_events is None:
+                checkpoint_pending = pending
+            if original_events is not None:
+                assert all(events.get(key) == value for key,value in original_events.items())
+            original_events = events
+        finally:
+            sender.close()
+            receiver.close()
+    records = [json.loads(line) for line in data['restored/state/policy.json.audit.jsonl'].splitlines()]
+    receiver = database(data['audit/events.db'])
+    try:
+        for record in records:
+            row = receiver.execute('SELECT data FROM collected_events WHERE id=?', (record['id'],)).fetchone()
+            assert row and json.loads(row[0]) == record
+    finally:
+        receiver.close()
+    assert any(record['operation'] == 'admin.certificate.activate' and record['outcome'] == 'success' for record in records)
+    assert root+'/restored/bin/waf-server' in data['restored-gateway.service'].decode()
+    events_unit = data['restored-events.service'].decode()
+    assert root+'/restored/state/collector.db' in events_unit and 'ReadWritePaths='+root+'/restored/state' in events_unit
+    mutations = [lambda r:r.update(passed=False), lambda r:r.update(vm_powered_off=False),
+        lambda r:r['drill']['checks'].update(administration_certificate_warning_rejection_and_recovery=False),
+        lambda r:r['drill']['checks'].update(provider_signing_keys_and_database_restored=False),
+        lambda r:r['drill']['restored_sso'].update(role='administrator'),
+        lambda r:r['drill'].update(real_operator_delivery_qualified=True),
+        lambda r:r['drill']['status']['administration_certificate'].update(healthy=False)]
+    for mutate in mutations:
+        changed = copy.deepcopy(report)
+        mutate(changed)
+        try:
+            proof(changed)
+        except AssertionError:
+            continue
+        raise AssertionError('invalid deployment recovery proof accepted')
+    return dict(passed=True, checker_sha256=digest(Path(__file__)), verified_private_ca_chain=True,
+        confidential_client_and_signing_keys_restored=True, local_mfa_preserved=True,
+        security_events=4, checkpoint_pending_events=checkpoint_pending,
+        audit_records=len(records), negative_claims_rejected=len(mutations),
+        protocol_client=True, browser_qualification=False, real_operator_delivery_qualified=False,
+        business_pilot_started=False)
+
+
+if __name__ == '__main__':
+    if not __debug__:
+        raise RuntimeError('verification requires assertions')
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('report', type=Path)
+    parser.add_argument('--package', type=Path, required=True)
+    args = parser.parse_args()
+    result = check(args.report, args.package)
+    (args.report.parent/'verification.json').write_text(json.dumps(result,indent=2)+'\n')
+    (args.report.parent/'source/check-deployment-recovery-evidence.py').write_bytes(Path(__file__).read_bytes())
+    print(json.dumps(result,indent=2))

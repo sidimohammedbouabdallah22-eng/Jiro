@@ -1,5 +1,49 @@
 # Pilot fault detection and webhook delivery
 
+## Independent supervision update, 12 November 2026
+
+The new management-certificate-health candidate passes the 15-case rehearsal and
+independent watchdog supervision in `m4-alerts-b4c7d926`. Six secondary firing/
+recovery transitions acknowledge through a separate receiver and credential.
+This supersedes the earlier local-supervision gap below. Actual recipient
+delivery and external host-loss monitoring remain open.
+[Exact package, evidence and limits](M4-IDENTITY-OPERATIONS.md).
+
+Deploy `pilot.py`, `pilot_alerts.py` and `pilot_supervisor.py` together. Create
+the separate system account `openwaf-supervisor` without interactive login,
+and a 0700 `/var/lib/openwaf-pilot-supervisor` owned by that account. Complete
+`config/pilot-supervisor.example.json` and install it root-owned, group-readable
+by `openwaf-supervisor` at `/etc/openwaf-pilot/supervisor.json`. Permit directory
+traversal to its config and own token. Its distinct webhook credential must be
+readable only by that account and root. Choose an independently operated
+destination, and test an actual recipient's receipt.
+
+Pin `watchdog_config_sha256` to `pilot.digest()` of the parsed primary
+`alerts.json` configuration. For example, run beside the installed modules:
+
+```sh
+python3 -c 'import json,pilot; print(pilot.digest(json.load(open("/etc/openwaf-pilot/alerts.json"))))'
+```
+
+After the primary watchdog creates its database, grant only read/traverse access
+to its state directory and read access to the database, for example with POSIX
+ACLs. Keep the primary webhook credential inaccessible to the supervisor:
+
+```sh
+sudo setfacl -m u:openwaf-supervisor:rx /var/lib/openwaf-pilot-alerts
+sudo setfacl -m u:openwaf-supervisor:r /var/lib/openwaf-pilot-alerts/outbox.db
+```
+
+Install the shipped `openwaf-pilot-supervisor.service` and `.timer`, reload
+systemd and manually run the service before enabling its timer. Verify its UID
+can read the target database, cannot write it and cannot read the primary
+webhook token. Reapply explicit access after replacing/recreating that database.
+The supervisor state path must differ from the primary database. A configuration
+change requires a new state path with the previous outbox preserved and drained.
+Its one-minute timer reports missing polling or sustained oldest-pending delivery
+after 180 seconds, plus unavailable/invalid target state. Monitor the supervisor
+and complete host loss from outside the host.
+
 ## Current-package deployment rehearsal, 9 November 2026
 
 `artifacts/m4-alerts-23909912/result.json` and `verification.json` pass on

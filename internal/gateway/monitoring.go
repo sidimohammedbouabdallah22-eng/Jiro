@@ -27,15 +27,17 @@ func (g *Gateway) health(storage eventstore.Status) HealthReport {
 	active := g.active.Load()
 	audit := g.AuditStatus()
 	certificate := g.CertificateStatus()
+	administrationCertificate := g.AdministrationCertificateStatus()
 	report := HealthReport{
 		Ready: !g.closed.Load() && active != nil,
 		Checks: map[string]bool{
-			"administration_audit_healthy":   audit.Healthy,
-			"administration_export_healthy":  g.AuditExportStatus().Healthy,
-			"certificate_healthy":            certificate.Healthy,
-			"durable_events_enabled":         storage.Enabled,
-			"event_delivery_healthy":         storage.Healthy,
-			"event_persistence_acknowledged": g.persistenceFailures.Load() == 0,
+			"administration_audit_healthy":       audit.Healthy,
+			"administration_export_healthy":      g.AuditExportStatus().Healthy,
+			"administration_certificate_healthy": administrationCertificate.Healthy,
+			"certificate_healthy":                certificate.Healthy,
+			"durable_events_enabled":             storage.Enabled,
+			"event_delivery_healthy":             storage.Healthy,
+			"event_persistence_acknowledged":     g.persistenceFailures.Load() == 0,
 		},
 	}
 	if active != nil {
@@ -82,6 +84,7 @@ func (g *Gateway) metricsText() string {
 	audit := g.AuditStatus()
 	auditExport := g.AuditExportStatus()
 	certificate := g.CertificateStatus()
+	administrationCertificate := g.AdministrationCertificateStatus()
 	health := g.health(storage)
 	metric("ready", "gauge", "Gateway has an active policy and is accepting traffic.", metricBool(health.Ready))
 	metric("healthy", "gauge", "All operational health checks pass.", metricBool(health.Healthy))
@@ -109,6 +112,11 @@ func (g *Gateway) metricsText() string {
 	metric("tls_expiring", "gauge", "Certificate expires within thirty days, including already expired.", metricBool(certificate.Expiring))
 	metric("tls_not_after_timestamp_seconds", "gauge", "Active certificate expiry in Unix seconds or zero when TLS is disabled.", metricTimestamp(certificate.NotAfter))
 	metric("tls_chain_not_after_timestamp_seconds", "gauge", "Earliest supplied chain certificate expiry in Unix seconds or zero when TLS is disabled.", metricTimestamp(certificate.ChainNotAfter))
+	metric("admin_tls_enabled", "gauge", "Administration TLS is configured.", metricBool(administrationCertificate.Enabled))
+	metric("admin_tls_healthy", "gauge", "Administration certificate validity, expiry warning and reload checks pass.", metricBool(administrationCertificate.Healthy))
+	metric("admin_tls_expiring", "gauge", "Administration certificate chain expires within thirty days.", metricBool(administrationCertificate.Expiring))
+	metric("admin_tls_not_after_timestamp_seconds", "gauge", "Administration certificate expiry in Unix seconds or zero when disabled.", metricTimestamp(administrationCertificate.NotAfter))
+	metric("admin_tls_chain_not_after_timestamp_seconds", "gauge", "Earliest administration chain expiry in Unix seconds or zero when disabled.", metricTimestamp(administrationCertificate.ChainNotAfter))
 	metric("start_timestamp_seconds", "gauge", "Gateway process start time in Unix seconds.", g.started.Unix())
 	metric("uptime_seconds", "gauge", "Seconds since gateway creation.", time.Since(g.started).Seconds())
 

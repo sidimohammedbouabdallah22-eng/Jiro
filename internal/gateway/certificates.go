@@ -13,3 +13,14 @@ func (g *Gateway) CertificateStatus() certificates.Status {
 	}
 	return certificates.Status{Healthy: true}
 }
+
+func (g *Gateway) SetAdministrationCertificates(manager *certificates.Manager) {
+	g.administrationCertificates.Store(manager)
+}
+
+func (g *Gateway) AdministrationCertificateStatus() certificates.Status {
+	if manager := g.administrationCertificates.Load(); manager != nil {
+		return manager.Status()
+	}
+	return certificates.Status{Healthy: true}
+}

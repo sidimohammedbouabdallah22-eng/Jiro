@@ -1,5 +1,13 @@
 # Linux service, certificate lifecycle and administration audit
 
+Management listener certificate health now appears in gateway health, status
+and admin TLS metrics. Expiry warning or a rejected replacement degrades health
+while preserving the valid serving certificate. Named private-CA recovery with
+Keycloak and a separate-account alert supervisor are locally qualified. Follow
+[deployment evidence](M4-IDENTITY-OPERATIONS.md) and the [supervisor setup](PILOT-ALERTS.md)
+for exact package boundaries, credential permissions and external-monitoring
+requirements.
+
 ## Build and install
 
 Build an amd64 or arm64 development package from the repository root. The packaging command cross-compiles static Go executables, includes systemd files, installer, operating guides and third-party license notices, and writes a SHA-256 sidecar.

@@ -77,6 +77,7 @@ def set_services(root, fixture, version, state=None, receiver=None):
     assets = Path(fixture.get("deployment_assets", root))
     binary = Path(fixture.get("binary_root", root / "bin")) / version
     unit = Path("/etc/systemd/system/openwaf.service.d/99-m2-operational.conf")
+    unit.parent.mkdir(parents=True, exist_ok=True)
     arguments = [str(binary / "waf-server"), f"-config={state / 'policy.json'}", f"-event-db={state / 'events.db'}",
                  "-admin-token-file=${CREDENTIALS_DIRECTORY}/admin-token", f"-admin=127.0.0.1:{fixture['admin']}",
                  f"-listen=127.0.0.1:{fixture['proxy']}", f"-tls-cert={assets / 'tls/cert.pem'}", f"-tls-key={assets / 'tls/key.pem'}",
@@ -202,6 +203,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
     command(["systemctl", "stop", "openwaf.service"])
     set_services(root, fixture, "current")
     command(["systemctl", "enable", *fixture["units"], "openwaf.service"])
+    # An earlier owned fixture can exhaust the shared service start limit.
+    command(["systemctl", "reset-failed", "openwaf.service"])
     # Establish a durable fixture before creating any acknowledged workload state.
     # No global synchronization is performed between workload ACKs and power cuts.
     command(["sync"])

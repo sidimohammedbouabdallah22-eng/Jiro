@@ -64,6 +64,8 @@ jobs:
       - run: python3 -m unittest discover -s scripts -p test_owned_lab_environment.py
       - run: python3 -m unittest discover -s scripts -p test_business_recovery.py
       - run: python3 -m unittest discover -s scripts -p test_operational_fixture.py
+      - run: python3 -m unittest discover -s scripts -p 'test_pilot*.py'
+      - run: python3 -m unittest discover -s scripts -p test_identity_recovery.py
       - run: npx playwright install --with-deps chromium
         working-directory: tools/ui-check
       - run: node tools/ui-check/check.cjs

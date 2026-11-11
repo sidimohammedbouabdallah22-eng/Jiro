@@ -1,5 +1,14 @@
 # Current source and qualification ledger
 
+12 November 2026, a new management-certificate-health candidate passes full
+Windows/Linux tests, vet and 5,193 CRS cases on each platform, named private-CA
+TLS/Keycloak recovery, and deployed independent watchdog supervision. Package
+SHA-256 is `d8414dc620a25eb5336c119a2b3a73cd96dc51be5629f7230c23c816cdecde64`.
+The older upload-reservation package below remains the business/endurance
+baseline. Its results do not transfer automatically to the new candidate.
+Repeat package-sensitive endurance and recovery gates before release or pilot
+entry. [Current operational evidence and limits](M4-IDENTITY-OPERATIONS.md).
+
 9 November 2026, coordinated fresh-host business recovery passes on a new
 one-vCPU/four-GiB Ubuntu 24.04 VM. Both databases, installed applications,
 document/custom volumes and Jiro restore from the retained cold checkpoint,

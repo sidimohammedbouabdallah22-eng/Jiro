@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import sqlite3
 import tarfile
+import pilot as pilot_tools
 
 EXPECTED={
  'baseline':True,'certificate-reload-alert-receiver-offline':False,
@@ -64,6 +65,15 @@ def proof(report,package_sha,server_sha):
     assert cases['event-storage-enospc']['persistence_errors']==1
     assert cases['event-storage-enospc']['isolated_filesystem_bytes']==16<<20
     assert not cases['event-storage-enospc']['health']['checks']['event_persistence_acknowledged']
+    if report.get('supervision_required'):
+        supervision = drill['supervision']
+        assert supervision['passed'] and supervision['separate_identity'] and supervision['read_only_target']
+        assert supervision['primary_secret_denied'] and supervision['independent_receiver']
+        assert not supervision['real_operator_delivery_qualified']
+        assert supervision['missing_elapsed_seconds'] > 180 and supervision['delivery_stalled_seconds'] > 180
+        assert [(case['event'], case['reason']) for case in supervision['cases']] == [
+            (event, reason) for reason in ['watchdog_missing', 'watchdog_delivery_stalled', 'watchdog_state_unavailable']
+            for event in ['firing', 'resolved']]
 
 
 def check(path,package):
@@ -95,6 +105,37 @@ def check(path,package):
     for reason in ['sample_failed','samples_missing','evidence_unavailable']:
         assert ('firing',reason) in reasons and ('resolved',reason) in reasons
     active=outbox.execute('SELECT active FROM meta').fetchone()[0];assert json.loads(active) is None
+    supervised_transitions = 0
+    if report.get('supervision_required'):
+        assert json.loads(data['supervision/report.json']) == report['drill']['supervision']
+        supervisor = db(data['supervision/state/outbox.db'])
+        independent = db(data['supervision/receiver/receipts.db'])
+        try:
+            supervised = supervisor.execute('SELECT id,payload,acked FROM outbox ORDER BY seq').fetchall()
+            expected = report['drill']['supervision']['cases']
+            assert len(supervised) == len(expected) == 6 and all(row[2] == 1 for row in supervised)
+            independent_receipts = dict(independent.execute('SELECT id,payload FROM receipts'))
+            assert len(independent_receipts) == 6
+            for (identity, payload, _), case in zip(supervised, expected):
+                assert json.loads(payload) == case and independent_receipts[identity] == payload.encode()
+                assert set(case) == {'schema','event_id','deployment','event','reason','checks','observed_at'}
+            assert json.loads(supervisor.execute('SELECT active FROM meta').fetchone()[0]) is None
+            configuration = json.loads(data['supervision/config.json'])
+            primary_configuration = json.loads(data['probes/alerts.json'])
+            assert configuration['watchdog_config_sha256'] == pilot_tools.digest(primary_configuration)
+            assert supervisor.execute('SELECT config FROM meta').fetchone()[0] == pilot_tools.digest(configuration)
+            assert configuration['webhook_url'] != primary_configuration['webhook_url']
+            primary_secret = data['probes/webhook-token'].strip()
+            independent_secret = data['supervision/token'].strip()
+            assert primary_secret != independent_secret == data['supervision/receiver/token'].strip()
+            for name in ['supervision/state/outbox.db', 'supervision/receiver/receipts.db']:
+                assert primary_secret not in data[name] and independent_secret not in data[name]
+            metadata = {member.name:member for member in members}
+            assert metadata['supervision/state/outbox.db'].uid != metadata['alerts/outbox.db'].uid
+            supervised_transitions = len(supervised)
+        finally:
+            supervisor.close()
+            independent.close()
     duplicates=receiver.execute("SELECT id FROM attempts GROUP BY id HAVING count(*)>1 AND sum(mode='wrong-ack')>0 AND sum(mode='normal')>0").fetchall()
     assert duplicates
     samples=pilot.execute('SELECT started,finished,healthy,detail FROM samples ORDER BY started').fetchall()
@@ -136,6 +177,13 @@ def check(path,package):
             lambda r:r['drill']['timers'].update(samples_after=r['drill']['timers']['samples_before']),
             lambda r:r['drill']['timers'].update(firing_observed_at=r['drill']['timers']['last_sample']),
         ])
+    if report.get('supervision_required'):
+        mutations.extend([
+            lambda r:r['drill']['supervision'].update(passed=False),
+            lambda r:r['drill']['supervision'].update(read_only_target=False),
+            lambda r:r['drill']['supervision'].update(independent_receiver=False),
+            lambda r:r['drill']['supervision'].update(missing_elapsed_seconds=0),
+        ])
     for mutate in mutations:
         changed=copy.deepcopy(report);mutate(changed)
         try:proof(changed,package_sha,server_sha)
@@ -147,6 +195,8 @@ def check(path,package):
                 security_records_delivered=len(source_rows),audit_records_delivered=len(records),
                 intentional_unacknowledged_storage_fault_attempts=1,invalid_proofs_rejected=len(mutations),
                 shipped_timers_qualified=bool(report.get('timers_required')),
+                watchdog_supervision_qualified=bool(report.get('supervision_required')),
+                acknowledged_supervisor_transitions=supervised_transitions,
                 real_operator_delivery_qualified=False,business_pilot_started=False)
     (out/'verification.json').write_text(json.dumps(result,indent=2)+'\n')
     (out/'source/check-alert-evidence.py').write_bytes(Path(__file__).read_bytes())
