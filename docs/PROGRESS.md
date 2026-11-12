@@ -1,13 +1,25 @@
 # Progress toward an SMB deployment
 
+12 November 2026, current-package clean-OS business recovery passes native and
+independent verification. Dolibarr/PrestaShop schemas, rows and both application
+volumes match the cold checkpoint with the source stopped. All 182 existing
+files, four new exact uploads, four browser sessions and 165 requests pass.
+All four security records reconcile; thirteen invalid claims reject. SQL replay
+now batches transactions with an explicit final commit, preserving checkpoint
+bytes and server durability. Seventy-nine focused checks pass. The interrupted
+attempt stays failed and retained. The clean guest finishes powered off. M4
+remains open for actual deployment qualification, independent review and the
+reviewed pilot; personal manual testing is deferred.
+[Recovery evidence and boundaries](M4-BUSINESS-RECOVERY.md).
+
 12 November 2026, exact-build interruption/replacement/upgrade/rollback
 repetition passes on a retained Ubuntu VM. Three power cuts preserve acknowledged
 state, replacement verifies twelve events and 122 audit records, and MFA/scoped
 credentials survive. A manual operator lab uses separate Windows Jiro state and
 retained real application recovery copies. Browser sign-ins, real CRS blocks and
-policy/event persistence are verified before handoff. Operator testing can begin
-while fresh-OS business recovery and remaining deployment/review/pilot gates stay
-open. [Manual checklist](MANUAL-TESTING.md), [recovery](M4-RECOVERY-REHEARSAL.md).
+policy/event persistence are verified before handoff. The maintainer subsequently deferred personal manual testing until readiness.
+That workspace is stopped; current work follows the clean-OS business recovery
+and remaining deployment/review/pilot gates. [Manual checklist](MANUAL-TESTING.md), [recovery](M4-RECOVERY-REHEARSAL.md).
 
 12 November 2026, the new candidate's full 21-minute shared-NAT business
 endurance repeat passes after an owned-lab time synchronization correction.
@@ -156,7 +168,7 @@ The expanded M4 real-product run passed 22 cases: DVWA attack baselines and WAF 
 
 Native capacity qualification records a successful five-request/second colocated one-vCPU reference profile: five/ten-minute mixed schedules, separately bounded large JSON, concurrent admission fairness, slow/unavailable backends and receiver outage/recovery. All 5,342 gateway requests and 1,246 security records / 1,289 occurrences reconciled, including captured database payloads. Ten and 25 requests/second produced admission refusals under those settings. Subsequent CPU profiling identifies regex scans and a conservative downstream ASCII guard: the native targeted 900-KiB sample falls from 5.23 s to 0.82 s. CPU-heavy cross-application measurements include Unicode fallback and an explicitly tested one-slot admission policy. Unicode remains expensive and shares do not establish CPU-time isolation. Customer workload/headroom and abuse endurance remain open. [CPU evidence and patch responsibilities](M4-CPU-QUALIFICATION.md), [capacity results](M4-CAPACITY-RESULTS.md), [findings](M4-FINDINGS.md)
 
-The roadmap's pilot gate remains 30 consecutive days of reviewed operation, plus successful recovery and upgrade/rollback exercises. The collector and systemd templates are prepared; no business pilot or 30-day clock has started. A continuously available host, application owner and operational reviewer remain to be chosen. Independent review and release ownership remain requirements for a business-ready claim. [Pilot procedure](PILOT.md) Â· [Roadmap](../ROADMAP.md) Â· [Trusted proxy contract](TRUSTED-PROXIES.md)
+The roadmap's pilot gate remains 30 consecutive days of reviewed operation, plus successful recovery and upgrade/rollback exercises. The collector and systemd templates are prepared; no business pilot or 30-day clock has started. A continuously available host, application owner and operational reviewer remain to be chosen. Independent review and release ownership remain requirements for a business-ready claim. [Pilot procedure](PILOT.md) · [Roadmap](../ROADMAP.md) · [Trusted proxy contract](TRUSTED-PROXIES.md)
 
 The corrected CPU-qualification candidate passes the full 5,193-case corpus on
 Windows and Linux and repeats all 22 real-product cases. Pre-expired/in-flight
@@ -195,7 +207,7 @@ passes exact upgrade/rollback, three interruptions, replacement-directory recove
 and a 30-minute mixed reference (480-ms p95, complete event accounting). Extended business
 workflows, actual business capacity, customer deployment/factor recovery, business-database recovery, alerts and the actual
 pilot remain open. ERPNext follows this first cohort. [Workflow matrix](M4-BUSINESS-APPLICATIONS.md),
-[5 November results and candidate identity](M4-BUSINESS-RESULTS.md) Â·
+[5 November results and candidate identity](M4-BUSINESS-RESULTS.md) ·
 [Current-build qualification ledger](M4-CURRENT-CANDIDATE.md)
 
 The current build's verified-TLS H1/H2/resumption repeat now passes with 1,846

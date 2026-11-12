@@ -249,7 +249,7 @@ def check(path, package):
             lane = 'upload' if phase['name']=='nat-shared-abuse' else 'attacker'
             assert phase['attack_lane'] == lane
             assert all(row['lane']==lane and row['peer']==peers[lane] for row in heavy)
-            body = json.dumps({'payload':'a'*((900<<10)-16)+'Ã©'},ensure_ascii=False,separators=(',',':')).encode()
+            body = json.dumps({'payload':'a'*((900<<10)-16)+'é'},ensure_ascii=False,separators=(',',':')).encode()
             assert len(body) == phase['abuse_body_bytes'] == 900 << 10
             assert sha(body) == phase['abuse_body_sha256']
             assert all(row['request_bytes']==len(body) and row['request_sha256']==sha(body) for row in heavy)

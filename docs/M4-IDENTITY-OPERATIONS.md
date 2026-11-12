@@ -102,7 +102,7 @@ and integrity gates pass, with zero event loss, failed writes or ingest timeouts
 
 The run **fails endurance qualification**. Its four abuse phases lack complete
 native resource windows. Against 300 Windows seconds, guest monotonic time
-advances about 280â€“290 seconds. A separate 90-second observation finds raw time
+advances about 280–290 seconds. A separate 90-second observation finds raw time
 tracking Windows while adjusted monotonic time advances only about 86 seconds.
 Read-only kernel state shows a 9,167-microsecond tick, and a bounded diagnostic
 trace observes both `chronyd` and `systemd-timesyncd` adjusting the shared clock.
@@ -172,9 +172,12 @@ sandbox restoration paths. Focused regressions cover those corrections. An
 attempt whose shared source changed during measurement remains invalidated.
 
 Earlier full business endurance, fresh-host business recovery and power-cut/
-upgrade qualification identify the preceding `f7efe1e9` package. Repeat the
-remaining exact-build fresh-OS coordinated business recovery gate before
-release or pilot entry. Its business/endurance repeat is verified above; the
+upgrade qualification identify the preceding `f7efe1e9` package. The exact-build fresh-OS coordinated business
+recovery repeat now passes native
+and independent verification (`m4-fresh-business-d33266e0`), with both databases,
+application volumes, all existing/new files and security records verified.
+[Business evidence and limits](M4-BUSINESS-RECOVERY.md).
+Its business/endurance repeat is verified above; the
 new power-cut/replacement/upgrade/rollback repetition is recorded in
 [M4 recovery evidence](M4-RECOVERY-REHEARSAL.md).
 Actual host sizing, DNS/trust/IdP recovery, browser qualification, human alert

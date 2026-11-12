@@ -3,6 +3,7 @@ import argparse
 import copy
 import hashlib
 import json
+import math
 from pathlib import Path
 import sqlite3
 import tarfile
@@ -29,6 +30,10 @@ def claims(report):
         assert old['data_sha256'] == new['data_sha256'] and old['schema_sha256'] == new['schema_sha256']
         assert new['volumes'] == [{key:volume[key] for key in ['path', 'inventory_sha256', 'entries', 'bytes']}
                                   for volume in old['volumes']]
+        if 'database_import' in new:
+            replay = new['database_import']
+            assert replay['mode'] == 'session-batched' and replay['source_dump_unchanged'] is True
+            assert math.isfinite(replay['seconds']) and replay['seconds'] > 0
         containers.update(new['containers'].values())
     assert len(containers) == 4 and set(report['cleanup']['containers']) == containers
     assert report['cleanup']['stopped']
@@ -124,6 +129,12 @@ def check(path, package):
         assert json.loads(read('restored/result.json')) == report['activation']['restoration']
         for app in APPS:
             assert report['checkpoint']['applications'][app] == {key:value for key,value in manifest['apps'][app].items() if key != 'source'}
+            replay = report['activation']['restoration']['applications'][app].get('database_import')
+            if b'def restore_database(' in (out / 'source/m4_business_recovery_guest.py').read_bytes():
+                assert replay is not None
+            if replay is not None:
+                facts = manifest['files'][app + '.sql']
+                assert replay['source_sha256'] == facts['sha256'] and replay['source_bytes'] == facts['bytes']
             for kind in ['schema', 'data']:
                 assert read('checkpoint/' + app + '.' + kind + '.sql') == read('restored/' + app + '.' + kind + '.sql')
             for volume in manifest['apps'][app]['volumes']:
@@ -170,6 +181,11 @@ def check(path, package):
         lambda r:r['activation']['restoration']['applications']['prestashop'].update(data_sha256='0'*64),
         lambda r:r['all_files'].update(files=0), lambda r:r['status']['storage']['export'].update(pending_records=1),
         lambda r:r.update(business_pilot_started=True)]
+    if 'database_import' in report['activation']['restoration']['applications']['prestashop']:
+        mutations.extend([
+            lambda r:r['activation']['restoration']['applications']['prestashop']['database_import'].update(mode='autocommit'),
+            lambda r:r['activation']['restoration']['applications']['prestashop']['database_import'].update(source_dump_unchanged=False),
+            lambda r:r['activation']['restoration']['applications']['prestashop']['database_import'].update(seconds=float('nan'))])
     for mutate in mutations:
         changed = copy.deepcopy(report)
         mutate(changed)

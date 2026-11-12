@@ -1,7 +1,12 @@
 # Manual testing workspace
 
-You can test the console and real applications before M4 closes. This workspace
-uses the current Windows Jiro executable, a new local policy/event database, and
+**Deferred by the maintainer.** Personal manual testing starts when the WAF is
+ready, after the agreed readiness gates. The earlier workspace is stopped.
+These procedures are retained for that later stage and are outside the current
+M4 execution queue. Do not start the lab as part of the present qualification.
+
+At the agreed readiness stage, this workspace supports console and application
+checks. It uses the current Windows Jiro executable, a new local policy/event database, and
 retained Dolibarr/PrestaShop recovery copies in the owned WSL lab. It holds the
 lab's exclusive lease, so automated business qualification cannot overlap.
 Changes to the copies do not change benchmark source databases. They do change

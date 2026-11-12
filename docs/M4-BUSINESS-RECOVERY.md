@@ -1,5 +1,60 @@
 # Coordinated business recovery qualification
 
+## Current-package repeat, 12 November 2026
+
+The management-certificate-health package `d8414dc6` (full identity in
+[M4 current ledger](M4-CURRENT-CANDIDATE.md)) passes a new source-lab recovery
+rehearsal, `m4-business-recovery-3c0028d6`, and independent byte verification.
+Eight browser sessions, eight new upload round trips and 325 HTTP requests
+pass. All 182 checkpoint-era files survive; four post-checkpoint uploads bring
+the final inventory to 186 files / 133,324,800 bytes. Two original events and two
+new blocks match receiver bytes. This source-lab rehearsal alone does not close
+the exact-build clean-OS gate.
+
+The first clean-target attempt, `m4-fresh-business-c4b7b503`, remains failed.
+It reached restoration/browser stages but was intentionally stopped before
+final evidence capture. Diagnostic inspection found 6,313 Dolibarr and 72,449
+PrestaShop single-row INSERT statements replayed with autocommit enabled,
+producing heavy guest I/O. This is an import-path finding, not evidence of a
+WAF traffic failure or a completed recovery qualification.
+
+The restore helper now uses session-local `autocommit=0`, disables client
+reconnection, and sends an explicit final `COMMIT`. A temporary input file
+preserves the original dump bytes and appends only the commit instruction for
+the client. Memory use is bounded during copying. Schema/table-lock boundaries
+can commit earlier transactions; the final commit prevents the last outstanding
+transaction from rolling back at disconnect. Global database durability settings
+are unchanged. [MariaDB transaction behavior](https://mariadb.com/docs/server/reference/sql-statements/transactions/start-transaction),
+[implicit commits](https://mariadb.com/docs/server/reference/sql-statements/transactions/sql-statements-that-cause-an-implicit-commit).
+
+Fourteen recovery tests pass, including exact SQL input/final-commit preservation
+and client-error propagation. All 79 focused operational tests pass. The fresh
+checker binds replay source hashes/sizes to checkpoint SQL and rejects invalid
+batching/duration claims. Existing canonical schema/row and volume comparisons
+remain mandatory.
+
+The clean-OS repeat `m4-fresh-business-d33266e0` and independent verification
+pass on `openwaf-m2-24.04-7a5836f2` (stock Ubuntu 24.04 amd64, one vCPU,
+4 GiB RAM, 32-GiB disk). The source distro stays stopped, its containers are
+absent on the target, and initial Docker state is empty. Both schemas/row sets
+and both application volumes match. All 182 existing files and four new exact
+700-KiB round trips verify, alongside four browser sessions and 165 HTTP
+requests. All four security records match receiver bytes, with no loss,
+write/ingest/export failures or pending delivery. Thirteen invalid claims reject.
+The private capture is 5,074,923,520 bytes. The guest and restored containers
+finish stopped.
+
+Database replay takes 28.42 seconds for Dolibarr and 43.60 seconds for
+PrestaShop in this run. These are import durations, not total recovery times or
+an A/B speedup measurement. No agreed recovery-time objective or deployment
+capacity is established. This closes the controlled exact-build clean-OS
+business recovery gate for `d8414dc6`; actual deployment qualification,
+independent review and the reviewed pilot remain open. Personal manual testing
+remains deferred. The aborted guest's disposable disk may be retired after this
+verification; its native failure, diagnostic records and source checkpoint remain
+retained.
+
+
 The 9 November 2026 rehearsals pass for the selected Jiro build both in the owned
 WSL2 lab and on a separately provisioned Ubuntu 24.04 amd64 OS. These are
 functional maintenance-window rehearsals. Actual deployment sizing, identity and

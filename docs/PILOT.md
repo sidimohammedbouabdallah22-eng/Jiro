@@ -7,7 +7,10 @@ primary delivery and unreadable-state fault/recovery cases. This closes those
 local reference gaps in the historical entry notes below. The certificate-health
 fix creates a new candidate whose full business/endurance repeat now passes.
 The controlled-backend power-cut, replacement and upgrade/rollback repeats
-now pass. Exact-build fresh-OS coordinated business recovery remains required. Peak minute CPU in the local repeat is 79.44% against an 80% cap.
+now pass. Exact-build fresh-OS coordinated business recovery now also passes
+independent verification for both real applications, existing/new files and
+event delivery. This is controlled local evidence; selected-host qualification
+is still required. [Business proof](M4-BUSINESS-RECOVERY.md). Peak minute CPU in the local repeat is 79.44% against an 80% cap.
 Actual deployment configuration, browser recovery, human recipient
 delivery and off-host supervision remain pilot entry gates.
 [Qualification scope](M4-IDENTITY-OPERATIONS.md).
@@ -50,7 +53,7 @@ before pilot entry. [Reference drill and remaining boundaries](M4-BUSINESS-RECOV
 
 ## Evidence collector
 
-`scripts/pilot.py` uses Python's standard library. Copy and complete `config/pilot.example.json`; placeholders are rejected. Reference reviewed qualification and sizing evidence, and define 1â€“8 read-only canaries with explicit success status and reviewed SHA-256 response-body digests. Choose stable, meaningful application responses. Dynamic pages need a dedicated stable canary; hashing changing pages creates failures. The collector sends no application credentials and supports no redirect following. Authenticated business workflows require separate controlled probes and daily evidence references.
+`scripts/pilot.py` uses Python's standard library. Copy and complete `config/pilot.example.json`; placeholders are rejected. Reference reviewed qualification and sizing evidence, and define 1–8 read-only canaries with explicit success status and reviewed SHA-256 response-body digests. Choose stable, meaningful application responses. Dynamic pages need a dedicated stable canary; hashing changing pages creates failures. The collector sends no application credentials and supports no redirect following. Authenticated business workflows require separate controlled probes and daily evidence references.
 
 Issue an expiring automation token with **only `monitoring:read`**, owned by a dedicated enabled account with no application restrictions. Store it in an absolute file path readable only by the collector owner (0600 on Linux; restrict its Windows ACL). Bootstrap credentials and broader tokens fail the credential check. Plan renewal before token expiry; changing the token file contents permits rotation without changing the pinned manifest. Account changes can revoke tokens. Never put bearer secrets, login data or personal payloads in a manifest, review note or command line.
 

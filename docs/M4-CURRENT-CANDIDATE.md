@@ -10,8 +10,13 @@ after correcting competing time synchronization in the owned WSL lab. All
 minute uses 79.44% of the allocation against an 80% cap, leaving narrow margin.
 The new candidate now also passes three power cuts, replacement recovery and
 the actual previous-to-current upgrade/rollback pair. Exact-build coordinated
-fresh-OS business recovery remains open. An isolated manual lab is available
-with real business recovery copies and persistent console state.
+fresh-OS business recovery now passes on a clean Ubuntu guest: two databases,
+both application volumes, 182 existing files, four new uploads and all four
+events verify independently. All 165 requests pass and thirteen invalid claims
+reject. The restore helper batches SQL replay while preserving checkpoint bytes
+and database durability settings. [Business recovery proof](M4-BUSINESS-RECOVERY.md).
+Personal manual testing is deferred until readiness; the early local workspace
+is stopped and its saved data is retained.
 [Recovery evidence](M4-RECOVERY-REHEARSAL.md),
 [manual testing checklist](MANUAL-TESTING.md),
 [current operational scope](M4-IDENTITY-OPERATIONS.md).
@@ -207,7 +212,7 @@ higher-limit screen requires fresh abuse qualification before adoption.
 The qualification index verifies all 707 current runtime source files against
 the frozen build and records the exact proof/tool hashes. The VM ends off with
 its original one-vCPU allocation restored.
-[Current qualification index](../artifacts/rule-candidate-20031ed996b3/m4-browser-qualification.json).
+Current qualification index (private lab artifact).
 
 The earlier sustained-abuse and 27-case business functional results below
 belong to `7be7bc728f08`. Repeating deployment-sensitive evidence on the final
@@ -254,7 +259,7 @@ pilot. Details and retained failed profiles appear in
 That candidate's evidence index verifies 706 runtime source files against the
 frozen candidate and records the platform, workflow, endurance, boundary and VM
 restoration proofs. It also records the open M4 gates.
-[Qualification index](../artifacts/rule-candidate-7be7bc728f08/m4-fairness-qualification.json).
+Qualification index (private lab artifact).
 
 # Previous candidate a720777a5f60
 

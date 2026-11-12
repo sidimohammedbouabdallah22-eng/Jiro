@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import time
 
 import owned_lab_environment
@@ -89,6 +90,29 @@ def transfer(args, path, reading=False, errors_path=None):
         path.chmod(0o600)
     if result.returncode:
         raise RuntimeError('owned recovery transfer failed')
+
+
+def restore_database(container, dump, errors_path):
+    """Batch an offline dump replay without changing the verified checkpoint."""
+    started = time.monotonic()
+    before = digest(dump)
+    # DDL and dump table-lock boundaries commit preceding work. Explicitly
+    # commit the final table too; disconnecting with autocommit=0 rolls it back.
+    shell = 'exec mariadb --skip-reconnect --init-command="SET SESSION autocommit=0" -uroot -p"$MARIADB_ROOT_PASSWORD"'
+    with tempfile.TemporaryFile(dir=errors_path.parent) as staged:
+        with dump.open('rb') as source:
+            shutil.copyfileobj(source, staged, length=1 << 20)
+        staged.write(b'\nCOMMIT;\n')
+        staged.seek(0)
+        with errors_path.open('wb') as errors:
+            result = subprocess.run(['docker', 'exec', '-i', container, 'sh', '-c', shell],
+                stdin=staged, stdout=subprocess.DEVNULL, stderr=errors, timeout=900)
+    if result.returncode:
+        raise RuntimeError('owned database restore failed; inspect protected import diagnostics')
+    if digest(dump) != before:
+        raise RuntimeError('checkpoint SQL changed during replay')
+    return dict(mode='session-batched', source_sha256=before, source_bytes=dump.stat().st_size,
+                source_dump_unchanged=True, seconds=time.monotonic()-started)
 
 
 def database_dump(container, path, kind='full'):
@@ -292,9 +316,8 @@ def restore(root, fixture, expected, fresh_host=False):
              '--mount', 'type=volume,source=' + volume + ',target=/var/lib/mysql,volume-nocopy', spec['database_image']])
         run(['docker', 'start', names['db']])
         await_database(names['db'])
-        transfer(['docker', 'exec', '-i', names['db'], 'sh', '-c',
-                  'exec mariadb -uroot -p"$MARIADB_ROOT_PASSWORD"'], backup / (app + '.sql'), reading=True,
-                  errors_path=root / (app + '-restore-db.stderr.private.log'))
+        database_import = restore_database(names['db'], backup / (app + '.sql'),
+            root / (app + '-restore-db.stderr.private.log'))
         database_dump(names['db'], root / (app + '-restored.data.sql'), 'data')
         database_dump(names['db'], root / (app + '-restored.schema.sql'), 'schema')
         assert digest(root / (app + '-restored.data.sql')) == spec['data_sha256'], 'restored business rows differ'
@@ -327,7 +350,7 @@ def restore(root, fixture, expected, fresh_host=False):
         address = info['NetworkSettings']['Networks'][network]['IPAddress']
         relay(fixture[app]['units']['relay'], fixture[app]['ports']['app'], address)
         wait('http://127.0.0.1:' + str(fixture[app]['ports']['app']) + '/', 300, names['app'])
-        result['applications'][app] = dict(containers=names, network=network,
+        result['applications'][app] = dict(containers=names, network=network, database_import=database_import,
             image=info['Image'], data_sha256=spec['data_sha256'],
             schema_sha256=spec['schema_sha256'], volumes=volumes)
     run([root / 'waf-admin', 'restore', '-backup', backup / 'waf', '-out', restored])

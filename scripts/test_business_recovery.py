@@ -11,7 +11,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from m4_business_recovery_guest import await_database, await_executable, restore, restore_volume, verify_checkpoint, volume_inventory
+from m4_business_recovery_guest import await_database, await_executable, restore, restore_database, restore_volume, verify_checkpoint, volume_inventory
 from joint_business_lab import Lab
 
 
@@ -28,6 +28,35 @@ def archive_member(name='file.csv', data=b'owned fixture', kind=tarfile.REGTYPE,
 
 
 class BusinessRecoveryTests(unittest.TestCase):
+    def test_database_replay_keeps_checkpoint_and_commits_final_table(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);dump=root/'backup.sql';original=b'INSERT INTO t VALUES(1);\n-- final comment without newline'
+            dump.write_bytes(original);captured=root/'sent.sql'
+            real_run=subprocess.run
+            def fake_client(arguments, **options):
+                self.assertEqual(arguments[:3],['docker','exec','-i'])
+                self.assertIn('--skip-reconnect',arguments[-1])
+                self.assertIn('SET SESSION autocommit=0',arguments[-1])
+                code='import pathlib,sys;pathlib.Path(sys.argv[1]).write_bytes(sys.stdin.buffer.read())'
+                return real_run([sys.executable,'-c',code,str(captured)],**options)
+            with patch('m4_business_recovery_guest.subprocess.run',side_effect=fake_client):
+                result=restore_database('owned-db',dump,root/'errors.log')
+            self.assertEqual(dump.read_bytes(),original)
+            self.assertEqual(captured.read_bytes(),original+b'\nCOMMIT;\n')
+            self.assertEqual(result['source_sha256'],hashlib.sha256(original).hexdigest())
+            self.assertTrue(result['source_dump_unchanged'])
+
+    def test_database_client_error_is_not_reported_as_restored(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);dump=root/'backup.sql';dump.write_bytes(b'invalid SQL')
+            real_run=subprocess.run
+            def rejected_client(arguments,**options):
+                return real_run([sys.executable,'-c','import sys;sys.stdin.buffer.read();sys.stderr.write("synthetic SQL error");sys.exit(7)'],**options)
+            with patch('m4_business_recovery_guest.subprocess.run',side_effect=rejected_client),self.assertRaises(RuntimeError):
+                restore_database('owned-db',dump,root/'errors.log')
+            self.assertEqual(dump.read_bytes(),b'invalid SQL')
+            self.assertIn('synthetic SQL error',(root/'errors.log').read_text())
+
     def test_fresh_host_entrypoints_refuse_optimized_python(self):
         for name in ['qualify-fresh-business-recovery.py', 'm4_fresh_business_guest.py',
                      'check-fresh-business-evidence.py']:

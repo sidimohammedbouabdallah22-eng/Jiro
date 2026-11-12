@@ -107,12 +107,12 @@ def access_page(session,fixture):
         ('PrestaShop administration',session['shop_url']+'/admin-dev/','qualification@example.invalid',fixture['prestashop']['password'])]
     cards=[]
     for index,(title,url,username,password) in enumerate(rows):
-        cards.append(f'<article><h2>{esc(title)}</h2><a href="{esc(url)}" target="_blank">Open {esc(title)} â†’</a>'
+        cards.append(f'<article><h2>{esc(title)}</h2><a href="{esc(url)}" target="_blank">Open {esc(title)} →</a>'
             f'<p>{esc(username)}</p><input id="secret{index}" type="password" readonly value="{esc(password)}"> '
             f'<button onclick="navigator.clipboard.writeText(document.getElementById(\'secret{index}\').value)">Copy credential</button></article>')
-    return '''<!doctype html><meta charset="utf-8"><title>Jiro Â· Manual lab</title>
+    return '''<!doctype html><meta charset="utf-8"><title>Jiro · Manual lab</title>
 <style>body{font:16px system-ui;background:#0c1424;color:#e5edf8;max-width:1000px;margin:60px auto;padding:24px}h1{font-size:40px}p{color:#aebdd0}article{background:#142239;padding:24px;margin:16px 0;border:1px solid #2d4262;border-radius:16px}a{color:#53dfbd}input,button{padding:12px;border-radius:8px;border:1px solid #395272;background:#0c1424;color:#edf6ff}input{width:55%}button{cursor:pointer}small{color:#aebdd0}</style>
-<small>JIRO Â· LOCAL OPERATOR LAB</small><h1>Your manual testing workspace</h1>
+<small>JIRO · LOCAL OPERATOR LAB</small><h1>Your manual testing workspace</h1>
 <p>Use this dedicated browser window. Its lab names resolve locally without changing Windows DNS.</p>
 '''+''.join(cards)+f'''<article><h2>Storefront and first tests</h2><p><a href="{esc(session['shop_url'])}" target="_blank">Open the storefront</a></p>
 <p><a href="{esc((Path(session['directory'])/'sample-upload.csv').as_uri())}" download>Download a small benign CSV for upload testing</a>.</p>
@@ -262,7 +262,7 @@ def main():
     parser.add_argument('--server',type=Path);parser.add_argument('--session',type=Path)
     parser.add_argument('--minutes',type=int,default=120);parser.add_argument('--new-session',action='store_true');parser.add_argument('--open-browser',action='store_true')
     args=parser.parse_args()
-    if not 5<=args.minutes<=240:raise ValueError('manual duration must be 5â€“240 minutes')
+    if not 5<=args.minutes<=240:raise ValueError('manual duration must be 5–240 minutes')
     if args.action=='start':
         lock=acquire_lease(REPO/'artifacts/manual-control.lock')
         try:return start(args)
