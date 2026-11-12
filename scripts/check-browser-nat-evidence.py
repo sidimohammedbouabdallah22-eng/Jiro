@@ -8,6 +8,8 @@ from pathlib import Path
 import sqlite3
 import tarfile
 
+import lab_clock
+
 from joint_business_lab import resources
 
 
@@ -18,6 +20,22 @@ def sha(data):
 def p95(values):
     values = sorted(values)
     return round(values[int((len(values)-1)*.95)],3) if values else None
+
+
+def phase_windows(raw, phase):
+    # Later phases must not fill a resource window missing at this phase's end.
+    bounded = '\n'.join(line for line in raw.splitlines()
+                        if json.loads(line)['monotonic'] <= phase['guest_end']['monotonic'])
+    windows = []
+    for offset in range(0,phase['seconds'],60):
+        sample = None
+        try:
+            sample = resources(bounded,dict(monotonic=phase['guest_begin']['monotonic']+offset),
+                dict(monotonic=phase['guest_begin']['monotonic']+min(phase['seconds'],offset+60)),4)
+        except AssertionError:
+            pass
+        windows.append(dict(offset_seconds=offset,seconds=min(60,phase['seconds']-offset),resources=sample))
+    return windows
 
 
 def verify_files(files, probe):
@@ -74,6 +92,11 @@ def check(path, package):
         assert sha(archive.extractfile('usr/lib/openwaf/waf-server').read()) == report['server_sha256']
     for name, digest in report['sources'].items():
         assert sha((out/'source'/name).read_bytes()) == digest
+    if 'lab_clock.py' in report['sources']:
+        assert sha(Path(lab_clock.__file__).read_bytes()) == report['sources']['lab_clock.py']
+        clock = report['clock_preflight']
+        assert clock['passed']
+        assert {key:clock[key] for key in ['passed','clocksource','windows']} == lab_clock.assess(clock['samples'])
     assert sha((out/'source/browser-nat.cjs').read_bytes()) == report['browser_source_sha256']
     if 'linux_qualification_sha256' in report:
         qualification = package.parent/'linux-native/result.json'
@@ -226,7 +249,7 @@ def check(path, package):
             lane = 'upload' if phase['name']=='nat-shared-abuse' else 'attacker'
             assert phase['attack_lane'] == lane
             assert all(row['lane']==lane and row['peer']==peers[lane] for row in heavy)
-            body = json.dumps({'payload':'a'*((900<<10)-16)+'é'},ensure_ascii=False,separators=(',',':')).encode()
+            body = json.dumps({'payload':'a'*((900<<10)-16)+'Ã©'},ensure_ascii=False,separators=(',',':')).encode()
             assert len(body) == phase['abuse_body_bytes'] == 900 << 10
             assert sha(body) == phase['abuse_body_sha256']
             assert all(row['request_bytes']==len(body) and row['request_sha256']==sha(body) for row in heavy)
@@ -246,15 +269,7 @@ def check(path, package):
                           all(f['elapsed_ms'] <= 10000 for f in flows))
             assert phase['responsiveness_passed'] == responsive
             assert phase['coverage_passed'] == (phase['browser_active_seconds'] <= phase['seconds']+5)
-            windows = []
-            for offset in range(0,phase['seconds'],60):
-                sample = None
-                try:
-                    sample = resources(raw.decode(),dict(monotonic=phase['guest_begin']['monotonic']+offset),
-                        dict(monotonic=phase['guest_begin']['monotonic']+min(phase['seconds'],offset+60)),4)
-                except AssertionError:
-                    pass
-                windows.append(dict(offset_seconds=offset,seconds=min(60,phase['seconds']-offset),resources=sample))
+            windows = phase_windows(raw.decode(), phase)
             assert windows == phase['resource_windows']
             resource_valid = measured is not None and all(w['resources'] is not None for w in windows)
             assert phase['resource_evidence_passed'] == resource_valid

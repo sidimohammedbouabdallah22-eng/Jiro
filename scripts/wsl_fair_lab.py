@@ -6,6 +6,8 @@ import re
 import subprocess
 import time
 
+import lab_clock
+
 from joint_fair_lab import FairLab
 
 
@@ -48,7 +50,7 @@ class WSLFairLab(FairLab):
         assert Path(config['known_hosts']).resolve(strict=True) == manifest.parent/'known_hosts'
         assert config['resources'] == dict(cpus=4,memory_bytes=4<<30)
         assert vcpus == 4
-        super().__init__(package,sources,vcpus=vcpus,lane_connections=lane_connections)
+        super().__init__(package,[*sources,'lab_clock.py'],vcpus=vcpus,lane_connections=lane_connections)
         self.wsl=config
         self.lease_path=manifest.parent/'qualification.lock'
         self.lease=None
@@ -68,6 +70,12 @@ class WSLFairLab(FairLab):
         self.owned=True
         self.keepalive=subprocess.Popen(['wsl','-d',distribution,'-u','root','--exec','sleep','3600'],
             stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        clock = lab_clock.observe(lambda code:self.run(
+            ['wsl','-d',distribution,'-u','root','--exec','python3','-c',code],timeout=10).stdout)
+        self.report['clock_preflight'] = clock
+        self.save()
+        if not clock['passed']:
+            raise RuntimeError('WSL clocks disagree with the Windows runner; inspect clock_preflight before workload qualification')
         self.configure_ssh(self.wsl['ssh_port'],self.wsl['identity'],self.wsl['known_hosts'])
         for _ in range(90):
             if self.run([*self.ssh,'true'],check=False).returncode == 0:

@@ -4,9 +4,12 @@
 Windows/Linux tests, vet and 5,193 CRS cases on each platform, named private-CA
 TLS/Keycloak recovery, and deployed independent watchdog supervision. Package
 SHA-256 is `d8414dc620a25eb5336c119a2b3a73cd96dc51be5629f7230c23c816cdecde64`.
-The older upload-reservation package below remains the business/endurance
-baseline. Its results do not transfer automatically to the new candidate.
-Repeat package-sensitive endurance and recovery gates before release or pilot
+The new candidate also passes the full 21-minute business/endurance repeat
+after correcting competing time synchronization in the owned WSL lab. All
+19,346 requests, 178 uploads and 5,868 event occurrences reconcile. The busiest
+minute uses 79.44% of the allocation against an 80% cap, leaving narrow margin.
+The older package below retains historical fresh-host, power-cut and upgrade/
+rollback evidence. Repeat those package-sensitive gates before release or pilot
 entry. [Current operational evidence and limits](M4-IDENTITY-OPERATIONS.md).
 
 9 November 2026, coordinated fresh-host business recovery passes on a new

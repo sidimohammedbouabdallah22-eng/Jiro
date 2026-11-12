@@ -18,6 +18,14 @@ spec.loader.exec_module(checker)
 
 
 class BrowserEvidenceTests(unittest.TestCase):
+    def test_later_phase_samples_cannot_fill_an_incomplete_resource_window(self):
+        raw = '\n'.join(json.dumps(dict(monotonic=i, cpus=4, processes={}, containers={},
+            host_cpu_ticks=[i+1]*8,host_available_kib=1024)) for i in range(122))
+        phase = dict(seconds=120,guest_begin=dict(monotonic=0),guest_end=dict(monotonic=90))
+        windows = checker.phase_windows(raw,phase)
+        self.assertIsNotNone(windows[0]['resources'])
+        self.assertIsNone(windows[1]['resources'])
+
     def test_shutdown_error_still_saves_failed_cleanup_state(self):
         lab=Lab.__new__(Lab)
         lab.attempted=False

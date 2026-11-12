@@ -4,9 +4,12 @@ M4 update on 12 November 2026. Management certificate health now participates
 in gateway health/status/metrics. The resulting candidate passes full tests,
 vet and 5,193 CRS cases on both platforms, named local TLS and Keycloak recovery,
 and independent watchdog supervision. Exact pending-event recovery and all final
-receiver bytes verify. Next are package-sensitive business/endurance and recovery
-repeats, actual deployment browser/recipient/off-host qualification, independent
-review and the 30-day pilot. M4 remains open.
+receiver bytes verify. The new candidate also passes full business/endurance
+repetition after fixing the owned WSL time-sync conflict and resource replay
+boundary. Peak minute CPU is 79.44% against an 80% cap. Next are package-sensitive
+fresh-host, power-cut and upgrade/rollback repeats, actual deployment browser/
+recipient/off-host qualification, independent review and the 30-day pilot.
+M4 remains open.
 [Operational evidence and candidate boundaries](docs/M4-IDENTITY-OPERATIONS.md).
 
 Planning began on 2 November 2026. Current implementation and release boundaries
@@ -74,7 +77,7 @@ Progress assessment on 4 November 2026 closes M3 for the scoped Linux amd64 prof
 
 Build a self-hosted application-security gateway that a small IT team can install, understand, tune, update, and recover. Its primary job is to reduce common application attacks while preserving legitimate business activity. An understandable event, a narrowly scoped exception, and a reliable rollback are core security features.
 
-Initial customer model: a single organization, approximately 5–25 web applications or APIs, 1–5 administrators, a Linux VM or container deployment, and ordinary HTTP/HTTPS workloads. These are planning assumptions to validate with pilot users. Company size is not a capacity measurement; request size, concurrency, inspection settings, streaming, and backend behavior determine sizing.
+Initial customer model: a single organization, approximately 5â€“25 web applications or APIs, 1â€“5 administrators, a Linux VM or container deployment, and ordinary HTTP/HTTPS workloads. These are planning assumptions to validate with pilot users. Company size is not a capacity measurement; request size, concurrency, inspection settings, streaming, and backend behavior determine sizing.
 
 Production target: Linux amd64 and arm64. Windows remains a supported development/demo environment until service installation, credential storage, filesystem behavior, and operational recovery have their own Windows qualification. A Kubernetes deployment is optional later.
 
@@ -164,7 +167,7 @@ Replace the current single global policy with explicit objects:
 
 Generate Coraza configuration from typed policy objects. The expert editor must not become an unrestricted path to filesystem directives or arbitrary runtime control. OpenWAF-generated conditional exclusions may use capabilities that are unavailable to arbitrary editor input; test the generated scope precisely.
 
-Policy workflow: edit draft → validate → show human-readable diff and impact → replay approved fixtures/shadow evaluation → stage → activate → verify node revision → monitor → roll back if needed. A compiler success alone does not prove a safe policy. Shadow evaluation must be sampled and bounded; never replay production POSTs to a live backend to preview a policy.
+Policy workflow: edit draft â†’ validate â†’ show human-readable diff and impact â†’ replay approved fixtures/shadow evaluation â†’ stage â†’ activate â†’ verify node revision â†’ monitor â†’ roll back if needed. A compiler success alone does not prove a safe policy. Shadow evaluation must be sampled and bounded; never replay production POSTs to a live backend to preview a policy.
 
 ## 6. False-positive management is the first major product feature
 
@@ -249,14 +252,14 @@ Effort estimates assume one or two experienced maintainers and access to indepen
 
 | Milestone | Indicative effort | Main deliverables | Exit criterion |
 |---|---|---|---|
-| M0: security contract | 1–2 weeks | Threat model, supported traffic, honest feature matrix, edge comparison, reference corpus | Architecture decision recorded; connector invariants and reproducible failures captured |
-| M1: dependable policy | 3–5 weeks | Application model, durable revisions, exact exception scopes, draft/activate/rollback, deployment acknowledgment | A narrow exception fixes its legitimate fixture without weakening other routes; failed updates preserve service |
-| M2: operable Linux amd64 appliance | 4–6 weeks | Durable bounded events/admin audit, backup/restore, amd64 Linux deployment, health/metrics, certificate lifecycle, frontend workflows | An operator can install, diagnose, restore and upgrade using the documented procedure, with measured process-level sizing and abrupt-VM-interruption evidence |
-| M3: business controls | 4–8 weeks | Multiple applications/upstreams, trusted-proxy identity, scoped rate limits, accounts/RBAC, SSO option, API tokens, rule-update pipeline | App isolation and permission tests pass; representative workflows work under enforcement. Closed for the scoped Linux amd64 profile on 4 November 2026. [Evidence](docs/M3-COMPLETION.md) |
-| M4: qualified pilot | 6–10 weeks | Full applicable regressions, fault/resource tests, documented performance, pilot tuning and independent review | Pilot exit criteria met; relevant release-blocking security/reliability findings resolved |
+| M0: security contract | 1â€“2 weeks | Threat model, supported traffic, honest feature matrix, edge comparison, reference corpus | Architecture decision recorded; connector invariants and reproducible failures captured |
+| M1: dependable policy | 3â€“5 weeks | Application model, durable revisions, exact exception scopes, draft/activate/rollback, deployment acknowledgment | A narrow exception fixes its legitimate fixture without weakening other routes; failed updates preserve service |
+| M2: operable Linux amd64 appliance | 4â€“6 weeks | Durable bounded events/admin audit, backup/restore, amd64 Linux deployment, health/metrics, certificate lifecycle, frontend workflows | An operator can install, diagnose, restore and upgrade using the documented procedure, with measured process-level sizing and abrupt-VM-interruption evidence |
+| M3: business controls | 4â€“8 weeks | Multiple applications/upstreams, trusted-proxy identity, scoped rate limits, accounts/RBAC, SSO option, API tokens, rule-update pipeline | App isolation and permission tests pass; representative workflows work under enforcement. Closed for the scoped Linux amd64 profile on 4 November 2026. [Evidence](docs/M3-COMPLETION.md) |
+| M4: qualified pilot | 6â€“10 weeks | Full applicable regressions, fault/resource tests, documented performance, pilot tuning and independent review | Pilot exit criteria met; relevant release-blocking security/reliability findings resolved |
 | M5: business-ready 1.0 | Gate-based | Reproducible signed builds, support policy, recovery documentation, tested upgrades and published limitations | All readiness criteria below have recorded evidence |
 
-A sensible expectation for a dependable first business release is roughly 6–12 months of sustained work and real pilot feedback, depending on staffing and defects found. A controlled pilot may be possible earlier after M1/M2, if its risk and scope are acceptable. AI-assisted coding speeds implementation; protocol validation, operational observation and independent review still determine the schedule.
+A sensible expectation for a dependable first business release is roughly 6â€“12 months of sustained work and real pilot feedback, depending on staffing and defects found. A controlled pilot may be possible earlier after M1/M2, if its risk and scope are acceptable. AI-assisted coding speeds implementation; protocol validation, operational observation and independent review still determine the schedule.
 
 ## 10.1 M4 execution and evidence gates
 
@@ -422,7 +425,7 @@ Current evidence and remaining work: [M4 qualification](docs/M4-QUALIFICATION.md
 7. Specify durable policy history and activation/rollback acknowledgment before adding more console controls.
 8. Prototype resource budgets and report memory behavior under concurrent large requests; capture the work required to avoid duplicate buffering.
 
-Items 1–4 precede committing to a new edge implementation. Items 5–8 may extend into M1; they are an ordered queue, not an assertion that all fit into ten working days.
+Items 1â€“4 precede committing to a new edge implementation. Items 5â€“8 may extend into M1; they are an ordered queue, not an assertion that all fit into ten working days.
 
 ## 12. Longer-term product development
 

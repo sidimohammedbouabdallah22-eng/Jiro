@@ -91,6 +91,73 @@ external monitor and actual recipient delivery remain pilot entry requirements.
 
 ## Reproduction and remaining gates
 
+### New-candidate endurance repeat and clock finding
+
+`m4-business-abuse-336b7faa` completes a one-minute baseline and four five-minute
+abuse phases on the new candidate. Independent verification reconciles 19,378
+requests, 336 browser sessions, 178 exact uploads totaling 127,590,400 bytes,
+and 5,963 occurrences in 1,567 identical sender/receiver records. All 417 prior
+files verify and 49 previously refused files remain absent. Browser responsiveness
+and integrity gates pass, with zero event loss, failed writes or ingest timeouts.
+
+The run **fails endurance qualification**. Its four abuse phases lack complete
+native resource windows. Against 300 Windows seconds, guest monotonic time
+advances about 280â€“290 seconds. A separate 90-second observation finds raw time
+tracking Windows while adjusted monotonic time advances only about 86 seconds.
+Read-only kernel state shows a 9,167-microsecond tick, and a bounded diagnostic
+trace observes both `chronyd` and `systemd-timesyncd` adjusting the shared clock.
+These observations support a competing-time-synchronization diagnosis. They do
+not establish a WAF CPU regression or a qualified capacity result.
+
+The independent checker now excludes samples taken after each phase ended.
+Previously, a later phase could supply the missing tail of an earlier window
+when replaying the final resource capture. A regression rejects that borrowing.
+The failed run's immutable report and captures retain their original outcomes.
+
+The owned Jiro WSL fixture's `systemd-timesyncd` service is disabled so that it
+uses the host-provided clock. Other distro configuration and the Windows clock
+are unchanged. This follows [Ubuntu's WSL time-sync guidance](https://ubuntu.com/wsl/docs/stable/explanation/time-sync/)
+and is specific to this disposable WSL profile. Native Linux deployments still
+need their reviewed time-synchronization configuration.
+
+Before future WSL workload traffic, a read-only preflight records three guest
+observations spanning two 30-second host intervals. Monotonic and raw deltas
+must fit the host request-time brackets within 100 ms, and wall time within
+250 ms. Observations taking over 500 ms or a changing clocksource reject.
+The independent checker recomputes this result from captured samples. The
+existing phase/window gates remain in force after preflight. The passing local repeat below meets that requirement.
+The runner never changes time services automatically. Older cold fixture
+exports predate this setting, so review time synchronization again after
+restoring a WSL lab. The corrected fixture passes both initial 30-second clock
+windows in run
+`m4-business-abuse-f8a8d81a`. All five workload phases then pass every browser,
+coverage, responsiveness, resource and integrity gate. The independent checker
+verifies 19,346 requests, 336 sessions, 178 exact uploads totaling 127,590,400
+bytes, and 5,868 occurrences in 1,769 identical sender/receiver records. All 595
+prior files verify and 49 refused files remain absent. Loss, write failures and
+ingest timeouts are zero, the outbox drains and the owned distro stops cleanly.
+
+All 21 native minute windows have complete evidence. Maximum sampling gap is
+1.009 seconds. The busiest minute uses 79.44% of the four-CPU allocation against
+an 80% qualification cap. This is narrow qualification margin. Selected-host
+capacity, repeatability under changing application state and a business pilot
+remain necessary. No cap was raised to obtain this pass.
+
+| Phase | Navigation p95 ms | File p95 ms | All gates |
+| --- | ---: | ---: | --- |
+| Baseline | 2026.373 | 3355.584 | Pass |
+| ERP abuse | 1059.073 | 3520.463 | Pass |
+| Storefront abuse | 1159.771 | 4432.232 | Pass |
+| Simultaneous abuse | 1250.159 | 4860.860 | Pass |
+| Shared-source abuse | 1321.081 | 6487.601 | Pass |
+
+All 71 focused Python regressions pass, including slow-clock rejection and
+refusal to borrow resource samples from the following phase. The frozen
+qualification sources include the clock preflight module.
+`scripts/check-browser-clock-negatives.py` rejects twelve forged clock, resource,
+delivery, package and outcome claims against this passing capture. It changes
+only the report read in memory and verifies that the original report is unchanged.
+
 On an explicitly owned, idle Ubuntu 24.04 amd64 fixture, use
 `scripts/qualify-deployment-recovery.py` and `scripts/qualify-m4-alerts.py` with
 the reviewed package. They change the owned fixture's services and containers.
@@ -106,7 +173,9 @@ attempt whose shared source changed during measurement remains invalidated.
 
 Earlier full business endurance, fresh-host business recovery and power-cut/
 upgrade qualification identify the preceding `f7efe1e9` package. Repeat the
-package-sensitive gates on this new candidate before release or pilot entry.
+remaining fresh-host, power-cut and upgrade/rollback gates on this
+new candidate before release or pilot entry. Its business/endurance repeat is
+verified above.
 Actual host sizing, DNS/trust/IdP recovery, browser qualification, human alert
 delivery, external supervision, independent security review and the reviewed
 30-day observation window remain open. M4 remains open.

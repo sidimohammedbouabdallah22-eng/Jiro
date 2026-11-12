@@ -1,12 +1,20 @@
 # Progress toward an SMB deployment
 
+12 November 2026, the new candidate's full 21-minute shared-NAT business
+endurance repeat passes after an owned-lab time synchronization correction.
+Independent verification reconciles 19,346 requests, 178 exact uploads and
+5,868 event occurrences with zero loss/write/ingest failures. All 21 native
+minute windows verify. Peak minute CPU is 79.44% against the 80% cap, so the
+qualification margin is narrow. New clock and phase-boundary regressions join
+71 passing focused Python checks. [Evidence and limits](M4-IDENTITY-OPERATIONS.md).
+
 12 November 2026, the management TLS monitoring gap is fixed. Named local
 private-CA TLS, real confidential-client Keycloak recovery, enforced local TOTP
 during provider outage and independent watchdog supervision pass byte-level
 verification on the new candidate. A security event pending at backup reaches
 the receiver after restoration, with all four final events reconciled. Six
 secondary watchdog transitions acknowledge. These remain local qualification.
-New-candidate business/endurance repeats, actual deployment choices and human
+New-candidate fresh-host/upgrade repeats, actual deployment choices and human
 notification, independent review and the 30-day pilot remain open.
 [Evidence and exact candidate](M4-IDENTITY-OPERATIONS.md).
 
@@ -139,7 +147,7 @@ The expanded M4 real-product run passed 22 cases: DVWA attack baselines and WAF 
 
 Native capacity qualification records a successful five-request/second colocated one-vCPU reference profile: five/ten-minute mixed schedules, separately bounded large JSON, concurrent admission fairness, slow/unavailable backends and receiver outage/recovery. All 5,342 gateway requests and 1,246 security records / 1,289 occurrences reconciled, including captured database payloads. Ten and 25 requests/second produced admission refusals under those settings. Subsequent CPU profiling identifies regex scans and a conservative downstream ASCII guard: the native targeted 900-KiB sample falls from 5.23 s to 0.82 s. CPU-heavy cross-application measurements include Unicode fallback and an explicitly tested one-slot admission policy. Unicode remains expensive and shares do not establish CPU-time isolation. Customer workload/headroom and abuse endurance remain open. [CPU evidence and patch responsibilities](M4-CPU-QUALIFICATION.md), [capacity results](M4-CAPACITY-RESULTS.md), [findings](M4-FINDINGS.md)
 
-The roadmap's pilot gate remains 30 consecutive days of reviewed operation, plus successful recovery and upgrade/rollback exercises. The collector and systemd templates are prepared; no business pilot or 30-day clock has started. A continuously available host, application owner and operational reviewer remain to be chosen. Independent review and release ownership remain requirements for a business-ready claim. [Pilot procedure](PILOT.md) · [Roadmap](../ROADMAP.md) · [Trusted proxy contract](TRUSTED-PROXIES.md)
+The roadmap's pilot gate remains 30 consecutive days of reviewed operation, plus successful recovery and upgrade/rollback exercises. The collector and systemd templates are prepared; no business pilot or 30-day clock has started. A continuously available host, application owner and operational reviewer remain to be chosen. Independent review and release ownership remain requirements for a business-ready claim. [Pilot procedure](PILOT.md) Â· [Roadmap](../ROADMAP.md) Â· [Trusted proxy contract](TRUSTED-PROXIES.md)
 
 The corrected CPU-qualification candidate passes the full 5,193-case corpus on
 Windows and Linux and repeats all 22 real-product cases. Pre-expired/in-flight
@@ -178,7 +186,7 @@ passes exact upgrade/rollback, three interruptions, replacement-directory recove
 and a 30-minute mixed reference (480-ms p95, complete event accounting). Extended business
 workflows, actual business capacity, customer deployment/factor recovery, business-database recovery, alerts and the actual
 pilot remain open. ERPNext follows this first cohort. [Workflow matrix](M4-BUSINESS-APPLICATIONS.md),
-[5 November results and candidate identity](M4-BUSINESS-RESULTS.md) ·
+[5 November results and candidate identity](M4-BUSINESS-RESULTS.md) Â·
 [Current-build qualification ledger](M4-CURRENT-CANDIDATE.md)
 
 The current build's verified-TLS H1/H2/resumption repeat now passes with 1,846
