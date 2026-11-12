@@ -1,5 +1,11 @@
 # Browser TLS and administrator recovery qualification
 
+12 November 2026 follow-up: the full browser recovery repeat also passes local
+running-binary, policy and effective service-setting observations before/after
+restoration. Four events and 107 audit records reconcile, eighteen invalid claims
+reject, and cleanup is graceful. Platform stability and business deployment
+readiness remain unqualified. [Service observations](M4-DEPLOYMENT-HOST.md).
+
 ## Scope
 
 This rehearsal extends the named local private-CA/Keycloak protocol-client proof

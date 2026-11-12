@@ -145,5 +145,68 @@ class IdentityRecoveryTests(unittest.TestCase):
         self.assertEqual(otp('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', 1, encoded=True), '287082')
 
 
+
+class DeploymentHostTests(unittest.TestCase):
+    def facts(self):
+        return dict(service=dict(ActiveState='active',SubState='running',MainPID='42',User='openwaf',Group='openwaf',
+            MemoryMax='2147483648',TasksMax='256',LimitNOFILE='8192',LimitNOFILESoft='8192',NoNewPrivileges='yes',
+            ProtectSystem='strict',ProtectHome='yes',PrivateTmp='yes',PrivateDevices='yes',CapabilityBoundingSet=''),
+            process_status=dict(Uid=[1001]*4,NoNewPrivs=1,CapEff=0,CapBnd=0),running_sha256='a'*64,installed_sha256='a'*64,
+            expected_executable_path=True,expected_policy_path=True,policy_unchanged=True,same_process=True)
+
+    def test_host_checks_reject_binary_policy_process_or_privilege_drift(self):
+        from deployment_host import evaluate
+        self.assertTrue(all(evaluate(self.facts(),'a'*64).values()))
+        mutations=[lambda f:f.update(running_sha256='b'*64),lambda f:f.update(installed_sha256='b'*64),
+            lambda f:f.update(expected_executable_path=False),lambda f:f.update(expected_policy_path=False),
+            lambda f:f.update(policy_unchanged=False),lambda f:f.update(same_process=False),
+            lambda f:f['process_status'].update(Uid=[0]*4),lambda f:f['process_status'].update(CapEff=1),
+            lambda f:f['process_status'].update(NoNewPrivs=0),lambda f:f['service'].update(ProtectSystem='no'),
+            lambda f:f['service'].update(MemoryMax='infinity'),lambda f:f['service'].update(TasksMax='18446744073709551615')]
+        for mutate in mutations:
+            facts=self.facts();mutate(facts);self.assertFalse(all(evaluate(facts,'a'*64).values()))
+
+    def test_host_stat_parser_handles_spaces_and_parentheses(self):
+        from deployment_host import start_ticks
+        self.assertEqual(start_ticks(b'42 (name with ) spaces) S '+b'0 '*18+b'123 0'),123)
+        with self.assertRaises(ValueError):start_ticks(b'42 (short) S 0')
+
+    def test_only_unique_absolute_config_argument_is_observed(self):
+        from deployment_host import config_argument
+        with tempfile.TemporaryDirectory() as directory:
+            config=Path(directory)/'policy.json';config.write_text('{}')
+            expected=config.resolve()
+            self.assertEqual(config_argument(('waf\0-config='+str(config)+'\0-admin-token=do-not-report\0').encode()),expected)
+            self.assertEqual(config_argument(('waf\0-config\0'+str(config)+'\0').encode()),expected)
+            for raw in [b'waf\0-config=relative\0',b'waf\0-config\0',('waf\0-config='+str(config)+'\0-config='+str(config)+'\0').encode()]:
+                with self.assertRaises(ValueError):config_argument(raw)
+
+    def test_service_query_is_fixed_and_bounded(self):
+        from unittest.mock import patch
+        import deployment_host as host
+        values={key:'' for key in host.PROPERTIES};values.update(self.facts()['service'])
+        result=subprocess.CompletedProcess([],0,('\n'.join(k+'='+v for k,v in values.items())+'\n').encode(),b'')
+        with patch.object(host.subprocess,'run',return_value=result) as command:
+            self.assertEqual(host.properties('openwaf.service'),values)
+            self.assertEqual(command.call_args.kwargs['timeout'],10)
+            self.assertNotIn('ExecStart',command.call_args.args[0][-1])
+        with self.assertRaises(ValueError):host.properties('arbitrary.service')
+        result.stdout+=b'MainPID=77\n'
+        with patch.object(host.subprocess,'run',return_value=result),self.assertRaises(ValueError):host.properties('openwaf.service')
+
+    def test_independent_host_proof_rejects_cached_success_and_promotion(self):
+        from deployment_host import evaluate
+        facts=self.facts();item=dict(schema=1,kind='linux-service-observation',scope='lab',passed=True,
+            facts=facts,checks=evaluate(facts,'a'*64),server_sha256='a'*64,policy_sha256='b'*64,
+            host_identity_sha256='c'*64,boot_identity_sha256='d'*64,process_start_ticks=100,
+            resources={key:int(facts['service'][key]) for key in ['MemoryMax','TasksMax','LimitNOFILE','LimitNOFILESoft']},
+            platform_stability_qualified=False,capacity_qualification=False,actual_deployment_qualified=False)
+        observations=dict(source=item,restored=copy.deepcopy(item));evidence.host_proof(observations,'a'*64)
+        for mutate in [lambda o:o['restored']['facts'].update(same_process=False),
+            lambda o:o['source'].update(platform_stability_qualified=True),
+            lambda o:o['restored'].update(boot_identity_sha256='e'*64),lambda o:o['restored'].update(checks={})]:
+            changed=copy.deepcopy(observations);mutate(changed)
+            with self.assertRaises(AssertionError):evidence.host_proof(changed,'a'*64)
+
 if __name__ == '__main__':
     unittest.main()

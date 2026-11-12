@@ -1,5 +1,17 @@
 # Preparing the 30-day pilot
 
+12 November 2026, live Linux service observations pass before checkpoint and
+after restoration in the owned reference lab. The running/installed binary and
+policy, process continuity, non-root/no-capability operation, sandbox and finite
+systemd memory/task/file settings verify. All four browser recovery phases pass;
+four security events and 107 audit records reconcile, eighteen false claims
+reject, and the VM shuts down gracefully. All 115 focused checks pass. These
+remain local configuration/recovery observations, not stability, capacity or
+business deployment qualification. Next: a longer uninterrupted local host and
+endurance observation, then selected-deployment qualification, real recipient
+and independent supervision evidence, external review and the reviewed pilot.
+Manual testing remains deferred. [Evidence and trust limits](M4-DEPLOYMENT-HOST.md).
+
 12 November 2026, deployment-readiness preflight is implemented. Business
 pilot entry now requires eight deployment-bound reviews and current bounded
 HTTPS checks before creating its evidence database. Lab windows require an

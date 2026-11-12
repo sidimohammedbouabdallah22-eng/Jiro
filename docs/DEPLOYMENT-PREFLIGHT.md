@@ -102,6 +102,8 @@ Records are local operator attestations. Hashes detect changed inputs; they do
 not authenticate the reviewer, prove a human received an alert, prove independent
 hardware, or prevent a privileged owner from fabricating a bundle. Independent
 review remains an actual human prerequisite, not a signed identity verified here.
+The reference recovery drill now records local running-binary, policy and service
+observations before and after restore; see [deployed service evidence](M4-DEPLOYMENT-HOST.md).
 Package/server/policy hashes bind reviewed evidence; the live API does not
 remotely attest the running binary. An unrecorded binary replacement preserving
 the policy revision cannot be detected by these probes. Operators must control

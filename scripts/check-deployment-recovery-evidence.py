@@ -13,12 +13,30 @@ import tarfile
 import tempfile
 
 from m4_business_recovery_guest import digest, member_path
+from deployment_host import evaluate as host_checks, finite as host_finite
 
 
 CHECKS = {'tls_untrusted_and_wrong_name_rejected', 'expiring_certificate_degraded_while_tls_valid',
     'expired_reload_retained_valid_and_renewal_activated', 'administration_certificate_warning_rejection_and_recovery',
     'provider_outage_local_mfa_and_traffic', 'provider_signing_keys_and_database_restored',
     'restored_local_mfa_enforcement_and_traffic'}
+
+
+def host_proof(observations,server):
+    assert set(observations)=={'source','restored'}
+    identity=set();boots=set()
+    for item in observations.values():
+        assert item['schema']==1 and item['kind']=='linux-service-observation' and item['scope']=='lab'
+        assert item['passed'] is True and item['server_sha256']==server
+        assert item['checks']==host_checks(item['facts'],server) and all(item['checks'].values())
+        assert item['resources']=={key:int(item['facts']['service'][key]) for key in ['MemoryMax','TasksMax','LimitNOFILE','LimitNOFILESoft']}
+        assert all(host_finite(str(value)) for value in item['resources'].values())
+        assert item['platform_stability_qualified'] is item['capacity_qualification'] is item['actual_deployment_qualified'] is False
+        for key in ['policy_sha256','host_identity_sha256','boot_identity_sha256']:
+            assert re.fullmatch('[a-f0-9]{64}',item[key])
+        assert type(item['process_start_ticks']) is int and item['process_start_ticks']>0
+        identity.add(item['host_identity_sha256']);boots.add(item['boot_identity_sha256'])
+    assert len(identity)==len(boots)==1
 
 
 def browser_proof(browsers):
@@ -59,6 +77,8 @@ def proof(report):
     assert report['passed'] and report['vm_powered_off']
     cleanup_proof(report)
     native = report['drill']
+    if 'scripts/deployment_host.py' in report.get('sources',{}):
+        host_proof(native['host_observations'],report['server_sha256'])
     assert native['passed'] and native['protocol_client']
     assert native['browser_qualification'] == bool(report.get('browser_requested', False))
     if native['browser_qualification']:
@@ -163,6 +183,9 @@ def check(path, package):
     assert json.loads(data['identity-report.json']) == native
     for relative, expected in report['sources'].items():
         assert sha(data['measurement-sources/'+Path(relative).name]) == expected
+    if b'from deployment_host import snapshot' in data['measurement-sources/m4_identity_recovery_guest.py']:
+        assert 'scripts/deployment_host.py' in report['sources']
+        assert digest(Path(__file__).with_name('deployment_host.py'))==report['sources']['scripts/deployment_host.py']
     if b'from owned_vm_watch import OwnedVMWatch' in data['measurement-sources/qualify-deployment-recovery.py']:
         assert 'scripts/owned_vm_watch.py' in report['sources']
         cleanup_proof(report)
@@ -210,6 +233,12 @@ def check(path, package):
             assert data['restored-assets/admin-token'] == raw
         elif member['role'] == 'audit':
             assert data['restored/state/policy.json.audit.jsonl'].startswith(raw)
+    if 'scripts/deployment_host.py' in report['sources']:
+        for phase in ['source','restored']:
+            observation=native['host_observations'][phase]
+            assert observation==json.loads(data['host-'+phase+'.json'])
+            prefix='waf-checkpoint' if phase=='source' else 'restored'
+            assert observation['policy_sha256']==sha(data[prefix+'/state/policy.json'])
     assert sha(data['restored/bin/waf-server']) == server
     before = json.loads(data['waf-checkpoint/state/policy.json.accounts.json'])
     after = json.loads(data['restored/state/policy.json.accounts.json'])
@@ -265,12 +294,17 @@ def check(path, package):
             lambda r:r['vm_profile'].update(cpus=r['vm_profile']['cpus']+1)]
     if 'scripts/owned_vm_watch.py' in report['sources']:
         mutations += [lambda r:r['cleanup'].update(forced_poweroff=True),lambda r:r.pop('cleanup')]
+    if 'scripts/deployment_host.py' in report['sources']:
+        mutations += [lambda r:r['drill']['host_observations']['source']['facts'].update(running_sha256='0'*64),
+            lambda r:r['drill']['host_observations']['restored']['facts']['service'].update(MemoryMax='infinity'),
+            lambda r:r['drill']['host_observations']['restored']['facts'].update(same_process=False),
+            lambda r:r['drill'].pop('host_observations')]
     for mutate in mutations:
         changed = copy.deepcopy(report)
         mutate(changed)
         try:
             proof(changed)
-        except AssertionError:
+        except (AssertionError,KeyError):
             continue
         raise AssertionError('invalid deployment recovery proof accepted')
     return dict(passed=True, checker_sha256=digest(Path(__file__)), verified_private_ca_chain=True,
@@ -280,7 +314,7 @@ def check(path, package):
         audit_records=len(records), negative_claims_rejected=len(mutations),
         guarded_shutdown='scripts/owned_vm_watch.py' in report['sources'],
         protocol_client=True, browser_qualification=native['browser_qualification'], real_operator_delivery_qualified=False,
-        business_pilot_started=False)
+        business_pilot_started=False,host_service_observed='scripts/deployment_host.py' in report['sources'])
 
 
 if __name__ == '__main__':

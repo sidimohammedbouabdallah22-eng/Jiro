@@ -31,7 +31,7 @@ def main():
     spec=importlib.util.spec_from_file_location('permissions',repo/'scripts/qualify-applications.py')
     permissions=importlib.util.module_from_spec(spec);spec.loader.exec_module(permissions);permissions.restrict_artifacts(out)
     source=out/'source';source.mkdir();hashes={}
-    relatives = ['scripts/qualify-deployment-recovery.py', 'scripts/owned_vm_watch.py', 'scripts/m4_identity_recovery_guest.py', 'scripts/m4_identity_client.py', 'scripts/m2_guest.py', 'scripts/m4_guest.py', 'scripts/m4_business_recovery_guest.py', 'scripts/m4_business_guest.py', 'scripts/owned_lab_environment.py', 'tools/application-check/images.lock.json']
+    relatives = ['scripts/qualify-deployment-recovery.py', 'scripts/owned_vm_watch.py', 'scripts/m4_identity_recovery_guest.py', 'scripts/deployment_host.py', 'scripts/m4_identity_client.py', 'scripts/m2_guest.py', 'scripts/m4_guest.py', 'scripts/m4_business_recovery_guest.py', 'scripts/m4_business_guest.py', 'scripts/owned_lab_environment.py', 'tools/application-check/images.lock.json']
     if args.browser:
         relatives += ['scripts/m4_identity_browser.py', 'scripts/prepare-identity-browser.py', 'tools/ui-check/identity-recovery.cjs']
     for relative in relatives:

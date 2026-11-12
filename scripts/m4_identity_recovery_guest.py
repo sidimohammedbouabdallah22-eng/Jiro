@@ -19,6 +19,7 @@ import urllib.request
 import uuid
 
 import m4_business_recovery_guest as recovery
+from deployment_host import snapshot as host_snapshot
 from m4_identity_client import Client, otp, public_keys
 
 
@@ -381,6 +382,9 @@ def main():
         command(['docker', 'start', source['idp']])
         provider_ready()
         traffic(True)
+        report['host_observations'] = {'source': host_snapshot(root/'bin/current/waf-server', root/'state/policy.json', args.server_sha256)}
+        assert report['host_observations']['source']['passed'], 'source service observation failed'
+        save(root/'host-source.json', report['host_observations']['source'])
         command(['systemctl', 'stop', 'openwaf.service', fixture['events_unit']])
         command([root/'bin/current/waf-admin', 'backup', '-config', root/'state/policy.json',
             '-event-db', root/'state/events.db', '-collector-db', root/'collector/events.db',
@@ -459,6 +463,9 @@ def main():
                 break
             time.sleep(.5)
         assert status['storage']['healthy'] and status['storage']['export']['healthy']
+        report['host_observations']['restored'] = host_snapshot(restored/'bin/waf-server', restored/'state/policy.json', args.server_sha256)
+        assert report['host_observations']['restored']['passed'], 'restored service observation failed'
+        save(root/'host-restored.json', report['host_observations']['restored'])
         report['checks']['restored_local_mfa_enforcement_and_traffic'] = True
         report.update(status=status, source_containers=source, restored_containers=new,
             public_keys_sha256=hashlib.sha256(json.dumps(keys_after, sort_keys=True).encode()).hexdigest(), passed=True)
