@@ -50,11 +50,13 @@ def url(value):
 
 def load_manifest(path):
     config = json.loads(path.read_text(encoding="utf-8"))
-    required = {"schema", "pilot_id", "owner", "host", "qualification_evidence",
-                "capacity_evidence", "management_url", "token_file", "canaries"}
-    if set(config) - required - {"oidc_issuer"} or required - set(config) or config["schema"] != 1:
+    required = {"schema", "pilot_id", "owner", "host", "management_url", "token_file", "canaries"}
+    if type(config.get('schema')) is not int or config['schema'] not in (1,2):
+        raise ValueError('invalid pilot manifest schema')
+    required |= {'qualification_evidence','capacity_evidence'} if config['schema']==1 else {'readiness','policy_revision','application_ids'}
+    if set(config) - required - {"oidc_issuer"} or required - set(config):
         raise ValueError("invalid pilot manifest schema")
-    for name in ("pilot_id", "owner", "host", "qualification_evidence", "capacity_evidence"):
+    for name in ["pilot_id", "owner", "host"]+(["qualification_evidence","capacity_evidence"] if config['schema']==1 else []):
         value = config[name]
         if not isinstance(value, str) or not value.strip() or len(value) > 500 or "REPLACE" in value:
             raise ValueError("supply a concrete " + name)
@@ -64,6 +66,23 @@ def load_manifest(path):
     credential = Path(config["token_file"])
     if not credential.is_absolute():
         raise ValueError("token_file must be an absolute path to a restricted monitoring credential")
+    if config['schema']==2:
+        if type(config['policy_revision']) is not int or config['policy_revision']<1:
+            raise ValueError('business pilot requires a pinned policy revision')
+        identities=config['application_ids']
+        if (not isinstance(identities,list) or not 1<=len(identities)<=8
+            or any(not isinstance(value,str) or not re.fullmatch(r'[a-zA-Z0-9_-]{1,64}',value) for value in identities)
+            or len(set(identities))!=len(identities)):
+            raise ValueError('business pilot requires unique protected application identifiers')
+        entry=config['readiness']
+        if not isinstance(entry,dict) or set(entry)!={'plan_file','plan_sha256','report_file','report_sha256'}:
+            raise ValueError('business pilot requires pinned preflight references')
+        for name in ['plan_file','report_file']:
+            if not isinstance(entry[name],str) or not Path(entry[name]).is_absolute():
+                raise ValueError('preflight references must use absolute paths')
+        for name in ['plan_sha256','report_sha256']:
+            if not isinstance(entry[name],str) or not re.fullmatch(r'[a-f0-9]{64}',entry[name]):
+                raise ValueError('preflight references require SHA-256 digests')
     canaries = config["canaries"]
     if not isinstance(canaries, list) or not 1 <= len(canaries) <= 8:
         raise ValueError("supply 1..8 representative business canaries")
@@ -131,13 +150,15 @@ def probe(config):
         status, body = get(base + "/api/v1/me", token)
         value = json.loads(body)
         return (status == 200 and bool(value.get("automation_id")) and not value.get("bootstrap")
-                and value.get("scopes") == ["monitoring:read"])
+                and value.get("scopes") == ["monitoring:read"] and value.get('access') is None)
 
     def health():
         status, body = get(base + "/api/v1/health", token)
         value = json.loads(body)
         revision = value.get("revision")
         if type(revision) is not int or revision < 1:
+            return False
+        if config['schema']==2 and revision!=config['policy_revision']:
             return False
         detail["revision"] = revision
         return (status == 200 and value.get("ready") is True and value.get("healthy") is True
@@ -158,6 +179,15 @@ def probe(config):
     check("monitoring_credential", identity)
     check("gateway_health", health)
     check("metrics", metrics)
+    if config['schema']==2:
+        def applications():
+            status,body=get(base+'/api/v1/status',token);value=json.loads(body)
+            apps=value.get('applications')
+            return (status==200 and type(value.get('revision')) is int and value.get('revision')==config['policy_revision'] and isinstance(apps,list)
+                    and len(apps)==len(config['application_ids'])
+                    and {app['application_id'] for app in apps}==set(config['application_ids'])
+                    and all(app.get('mode')=='enforcing' for app in apps))
+        check('deployed_applications',applications)
     for item in config["canaries"]:
         def canary(item=item):
             status, body = get(item["url"])
@@ -171,8 +201,11 @@ def probe(config):
     return all(value["ok"] for value in detail["checks"].values()), detail
 
 
-def probe_worker(config, sender):
+def probe_worker(config, sender, verify_entry=False):
     try:
+        if verify_entry and config['schema']==2:
+            from deployment_preflight import entry_integrity
+            entry_integrity(config)
         sender.send(probe(config))
     except Exception:
         sender.send((False, {"checks": {"collector_configuration": {"ok": False}}}))
@@ -180,11 +213,11 @@ def probe_worker(config, sender):
         sender.close()
 
 
-def bounded_probe(config, timeout=45):
+def bounded_probe(config, timeout=45, verify_entry=False):
     """Supervise DNS, slow headers and trickled bodies with an overall deadline."""
     context = multiprocessing.get_context("spawn")
     receiver, sender = context.Pipe(duplex=False)
-    worker = context.Process(target=probe_worker, args=(config, sender), daemon=True)
+    worker = context.Process(target=probe_worker, args=(config, sender, verify_entry), daemon=True)
     worker.start()
     sender.close()
     try:
@@ -215,7 +248,14 @@ def connect(path):
     return connection
 
 
-def initialize(path, config, now):
+def initialize(path, config, now, lab_only=False):
+    if config['schema']==1:
+        if not lab_only: raise ValueError('schema-1 start is lab-only; explicit lab mode required')
+        mode,entry='lab_observation',{}
+    else:
+        if lab_only: raise ValueError('business manifest cannot be started as a lab window')
+        from deployment_preflight import require_entry
+        mode,entry='business_pilot',require_entry(config,now)
     # Exclusive creation prevents replacing an earlier observation window.
     descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     os.close(descriptor)
@@ -226,14 +266,24 @@ def initialize(path, config, now):
             healthy INTEGER NOT NULL, detail TEXT NOT NULL);
           CREATE TABLE reviews (recorded REAL PRIMARY KEY, day TEXT NOT NULL,
             reviewer TEXT NOT NULL, clear INTEGER NOT NULL, evidence TEXT NOT NULL);
+          CREATE TABLE entry (mode TEXT NOT NULL, evidence TEXT NOT NULL);
         """)
         db.execute("INSERT INTO meta VALUES (?,?)", (digest(config), now))
+        db.execute('INSERT INTO entry VALUES (?,?)',(mode,json.dumps(entry)))
         db.commit()
 
 
 def verify(db, config):
     if db.execute("SELECT config_hash FROM meta").fetchone()[0] != digest(config):
         raise ValueError("manifest changed; use a new evidence database for a new pilot window")
+
+
+def window_mode(db):
+    try:
+        row=db.execute('SELECT mode FROM entry').fetchone()
+        return row[0] if row and row[0] in ['lab_observation','business_pilot'] else 'unverified_legacy'
+    except sqlite3.Error:
+        return 'unverified_legacy'
 
 
 def sample(db, config):
@@ -245,7 +295,7 @@ def sample(db, config):
         raise ValueError("wall clock moved backwards; reconcile time before continuing")
     monotonic = time.monotonic()
     try:
-        healthy, detail = bounded_probe(config)
+        healthy, detail = bounded_probe(config,verify_entry=config['schema']==2)
     except Exception:
         healthy, detail = False, {"checks": {"collector_configuration": {"ok": False}}}
     finished = time.time()
@@ -254,7 +304,7 @@ def sample(db, config):
         detail["clock_jump"] = True
     db.execute("INSERT INTO samples VALUES (?,?,?,?)", (started, finished, int(healthy), json.dumps(detail)))
     db.commit()
-    return {"healthy": healthy, "checks": detail.get("checks", {})}
+    return {"healthy": healthy, "checks": detail.get("checks", {}),'window_mode':window_mode(db)}
 
 
 def assessment(db, now):
@@ -283,7 +333,9 @@ def assessment(db, now):
         required = [(first + timedelta(days=offset)).isoformat() for offset in range((last - first).days + 1)]
     missing = [day for day in required if reviews.get(day) != 1]
     ready = fresh and elapsed >= 30 * DAY and not missing
+    mode=window_mode(db)
     return {"observation_ready_for_review": ready, "samples": count, "failed_samples": failures,
+            'window_mode':mode,'business_pilot_ready_for_review':ready and mode=='business_pilot',
             "coverage_gaps": gaps, "fresh": fresh, "continuous_healthy_days": round(elapsed / DAY, 4),
             "missing_or_blocked_review_days": missing,
             "note": "Human review, application tuning, recovery/rollback evidence and independent security review remain M4 gates."}
@@ -298,10 +350,13 @@ def main():
     parser.add_argument("--reviewer")
     parser.add_argument("--evidence", help="Reference to the reviewed workflows/events/findings; no secrets")
     parser.add_argument("--clear", action="store_true", help="No unresolved blocking finding in this review")
+    parser.add_argument('--lab-only',action='store_true',help='Explicitly start a schema-1 lab observation, never a business pilot')
     args = parser.parse_args()
     config = load_manifest(args.manifest)
     if args.operation == "start":
-        initialize(args.database, config, time.time())
+        initialize(args.database, config, time.time(),lab_only=args.lab_only)
+    elif args.lab_only:
+        raise ValueError('lab-only applies only to start')
     if not args.database.is_file():
         raise ValueError("initialize an evidence database with start first")
     with closing(connect(args.database)) as db:

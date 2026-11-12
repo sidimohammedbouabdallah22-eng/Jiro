@@ -1,5 +1,17 @@
 # Jiro roadmap toward a dependable small-business WAF
 
+12 November 2026, deployment-readiness preflight is implemented. Business
+pilot entry now requires eight deployment-bound reviews and current bounded
+HTTPS checks before creating its evidence database. Lab windows require an
+explicit flag and cannot satisfy the business-pilot assessment. The current
+local reference is correctly blocked: platform stability, deployment-scoped
+reviews, real recipient delivery and independent supervision remain unqualified.
+All 110 focused operator-tooling checks pass, including real local HTTPS and
+supervised-worker tests. No business pilot started; manual testing stays deferred.
+Next: qualify the selected deployment host, TLS/identity and administrator
+recovery, actual alert recipients and off-host supervision; obtain independent
+review before the reviewed 30-day pilot. [Entry gate and limits](docs/DEPLOYMENT-PREFLIGHT.md).
+
 M4 diagnostic update on 12 November 2026. Bounded owned-VM failure handling
 now preserves serial/partial output and shuts down after lost SSH. Controlled
 cleanup and two-vCPU boot-deadline probes verify; the latter stays failed. A

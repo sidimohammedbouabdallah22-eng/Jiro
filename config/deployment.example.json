@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "deployment_id": "REPLACE-with-the-same-pilot-id",
+  "operator": "REPLACE-with-the-same-accountable-operator",
+  "scope": "lab",
+  "package_sha256": "REPLACE-with-reviewed-package-SHA256",
+  "server_sha256": "REPLACE-with-reviewed-running-server-SHA256",
+  "policy_sha256": "REPLACE-with-reviewed-policy-file-SHA256",
+  "policy_revision": 1,
+  "host": {
+    "name": "REPLACE-with-the-same-qualified-host-name",
+    "identity_sha256": "REPLACE-with-reviewed-host-identity-SHA256",
+    "failure_domain": "REPLACE-with-physical-host-or-failure-domain"
+  },
+  "management_origin": "https://console.example.invalid",
+  "applications": [
+    {
+      "application_id": "business",
+      "origin": "https://application.example.invalid"
+    }
+  ],
+  "oidc_issuer": "https://identity.example.invalid/realms/company",
+  "alert_destination_id": "REPLACE-with-reviewed-recipient-route-identifier",
+  "observer": {
+    "identity_sha256": "REPLACE-with-reviewed-observer-host-identity-SHA256",
+    "failure_domain": "REPLACE-with-a-separate-failure-domain"
+  },
+  "evidence": {}
+}

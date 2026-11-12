@@ -27,7 +27,7 @@ class PilotTests(unittest.TestCase):
                                          status=200, sha256=hashlib.sha256(b"canary").hexdigest())])
         self.database = self.root / "evidence.db"
         self.start = 1767225600.0  # Fixed UTC midnight, exclusively synthetic.
-        pilot.initialize(self.database, self.config, self.start)
+        pilot.initialize(self.database, self.config, self.start,lab_only=True)
         self.db = pilot.connect(self.database)
 
     def tearDown(self):
@@ -47,6 +47,7 @@ class PilotTests(unittest.TestCase):
     def test_month_requires_coverage_freshness_and_all_daily_reviews(self):
         self.month()
         self.assertTrue(pilot.assessment(self.db, self.now)["observation_ready_for_review"])
+        self.assertFalse(pilot.assessment(self.db,self.now)['business_pilot_ready_for_review'])
         self.assertFalse(pilot.assessment(self.db, self.now + 181)["observation_ready_for_review"])
         self.db.execute("DELETE FROM reviews WHERE day=?", (pilot.utc_day(self.start + 10 * pilot.DAY),))
         self.assertFalse(pilot.assessment(self.db, self.now)["observation_ready_for_review"])
@@ -72,7 +73,7 @@ class PilotTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             pilot.verify(self.db, changed)
         with self.assertRaises(FileExistsError):
-            pilot.initialize(self.database, self.config, self.now)
+            pilot.initialize(self.database, self.config, self.now,lab_only=True)
 
     def test_failed_probe_is_committed_without_secret_or_exception_text(self):
         with patch.object(pilot, "bounded_probe", side_effect=ValueError("private-monitoring-secret")):
@@ -99,6 +100,12 @@ class PilotTests(unittest.TestCase):
             self.assertFalse(pilot.probe(self.config)[0])
         with patch.object(pilot, "get", return_value=(200, b'{"bootstrap":true}')):
             self.assertFalse(pilot.probe(self.config)[0])
+        def restricted(target,token=None):
+            if target.endswith('/me'):return 200,b'{"automation_id":"scope","scopes":["monitoring:read"],"access":{"application_ids":["limited"]}}'
+            return response(target,token)
+        with patch.object(pilot,'get',side_effect=restricted):
+            _,detail=pilot.probe(self.config)
+            self.assertFalse(detail['checks']['monitoring_credential']['ok'])
 
     def test_http_bounds_and_redirect_do_not_forward_credential(self):
         seen = []
@@ -134,6 +141,19 @@ class PilotTests(unittest.TestCase):
         for value in ("http://example.invalid", "https://user:secret@example.invalid", "https://example.invalid/?token=secret"):
             with self.assertRaises(ValueError):
                 pilot.url(value)
+
+    def test_old_database_stays_unverified_and_business_revision_drift_fails(self):
+        self.db.execute('DROP TABLE entry');self.db.commit()
+        self.assertEqual(pilot.assessment(self.db,self.start)['window_mode'],'unverified_legacy')
+        config=dict(self.config,schema=2,policy_revision=2)
+        def response(target,token=None):
+            if target.endswith('/me'):return 200,b'{"automation_id":"scope","scopes":["monitoring:read"]}'
+            if target.endswith('/health'):return 200,b'{"ready":true,"healthy":true,"mode":"enforcing","revision":1,"checks":{"storage":true}}'
+            if target.endswith('/metrics'):return 200,b'openwaf_requests_total 1\n'
+            return 200,b'canary'
+        with patch.object(pilot,'get',side_effect=response):
+            healthy,detail=pilot.probe(config)
+        self.assertFalse(healthy);self.assertFalse(detail['checks']['gateway_health']['ok'])
 
     def test_worker_deadline_persists_failure_instead_of_hanging(self):
         healthy, detail = pilot.bounded_probe(self.config, timeout=0)

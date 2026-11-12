@@ -1,5 +1,17 @@
 # Current source and qualification ledger
 
+12 November 2026, deployment-readiness preflight is implemented. Business
+pilot entry now requires eight deployment-bound reviews and current bounded
+HTTPS checks before creating its evidence database. Lab windows require an
+explicit flag and cannot satisfy the business-pilot assessment. The current
+local reference is correctly blocked: platform stability, deployment-scoped
+reviews, real recipient delivery and independent supervision remain unqualified.
+All 110 focused operator-tooling checks pass, including real local HTTPS and
+supervised-worker tests. No business pilot started; manual testing stays deferred.
+Next: qualify the selected deployment host, TLS/identity and administrator
+recovery, actual alert recipients and off-host supervision; obtain independent
+review before the reviewed 30-day pilot. [Entry gate and limits](DEPLOYMENT-PREFLIGHT.md).
+
 12 November 2026, qualification failure handling is bounded. The deployment
 recovery runner now detects serial kernel panics, bounds SSH startup, preserves
 partial output and enforces verified owned-VM shutdown after SSH loss. A live

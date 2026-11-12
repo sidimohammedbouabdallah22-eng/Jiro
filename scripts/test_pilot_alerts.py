@@ -24,7 +24,7 @@ class AlertTests(unittest.TestCase):
         (self.root/'webhook-token').write_text('webhook-private-secret')
         (self.root/'webhook-token').chmod(0o600)
         self.config = dict(schema=1,deployment='synthetic',pilot_manifest=str(self.root/'manifest.json'),pilot_database=str(self.root/'pilot.db'),webhook_url='http://localhost:1234/alerts',webhook_token_file=str(self.root/'webhook-token'))
-        pilot.initialize(self.root/'pilot.db', self.manifest, time.time())
+        pilot.initialize(self.root/'pilot.db', self.manifest, time.time(),lab_only=True)
         self.state = self.root/'alerts.db'
         alerts.initialize(self.state,self.config)
 

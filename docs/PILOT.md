@@ -1,5 +1,17 @@
 # Preparing the 30-day pilot
 
+12 November 2026, deployment-readiness preflight is implemented. Business
+pilot entry now requires eight deployment-bound reviews and current bounded
+HTTPS checks before creating its evidence database. Lab windows require an
+explicit flag and cannot satisfy the business-pilot assessment. The current
+local reference is correctly blocked: platform stability, deployment-scoped
+reviews, real recipient delivery and independent supervision remain unqualified.
+All 110 focused operator-tooling checks pass, including real local HTTPS and
+supervised-worker tests. No business pilot started; manual testing stays deferred.
+Next: qualify the selected deployment host, TLS/identity and administrator
+recovery, actual alert recipients and off-host supervision; obtain independent
+review before the reviewed 30-day pilot. [Entry gate and limits](DEPLOYMENT-PREFLIGHT.md).
+
 12 November 2026 diagnostic update. The guarded browser recovery repeat now
 passes with graceful shutdown and independently reconciled records. Controlled
 failure handling is verified, including bounded shutdown when SSH is lost.
@@ -68,7 +80,7 @@ before pilot entry. [Reference drill and remaining boundaries](M4-BUSINESS-RECOV
 
 ## Evidence collector
 
-`scripts/pilot.py` uses Python's standard library. Copy and complete `config/pilot.example.json`; placeholders are rejected. Reference reviewed qualification and sizing evidence, and define 1–8 read-only canaries with explicit success status and reviewed SHA-256 response-body digests. Choose stable, meaningful application responses. Dynamic pages need a dedicated stable canary; hashing changing pages creates failures. The collector sends no application credentials and supports no redirect following. Authenticated business workflows require separate controlled probes and daily evidence references.
+`scripts/pilot.py` uses Python's standard library. For a business window, copy and complete `config/pilot.business.example.json` and pass the [deployment preflight](DEPLOYMENT-PREFLIGHT.md) first; placeholders are rejected. The schema-1 `config/pilot.example.json` is lab-only and requires `start --lab-only`. Record reviewed qualification and sizing evidence in the deployment bundle, and define 1–8 read-only canaries with explicit success status and reviewed SHA-256 response-body digests. Choose stable, meaningful application responses. Dynamic pages need a dedicated stable canary; hashing changing pages creates failures. The collector sends no application credentials and supports no redirect following. Authenticated business workflows require separate controlled probes and daily evidence references.
 
 Issue an expiring automation token with **only `monitoring:read`**, owned by a dedicated enabled account with no application restrictions. Store it in an absolute file path readable only by the collector owner (0600 on Linux; restrict its Windows ACL). Bootstrap credentials and broader tokens fail the credential check. Plan renewal before token expiry; changing the token file contents permits rotation without changing the pinned manifest. Account changes can revoke tokens. Never put bearer secrets, login data or personal payloads in a manifest, review note or command line.
 
@@ -80,7 +92,7 @@ python3 /opt/openwaf-pilot/pilot.py sample --manifest /etc/openwaf-pilot/manifes
 python3 /opt/openwaf-pilot/pilot.py status --manifest /etc/openwaf-pilot/manifest.json --database /var/lib/openwaf-pilot/evidence.db
 ```
 
-`start` exclusively creates a new database and records the first sample. It cannot overwrite an earlier window. `sample` stores failed observations as well as successful ones, and exits 1 when unhealthy. Configuration/storage failures exit 2. Do not discard failed runs. A changed manifest requires a new evidence database; retain the previous one and record why the deployment changed.
+Business `start` verifies the fresh pinned preflight and reruns live health before database creation. Schema-1 starts require explicit `--lab-only`; historical databases without an entry receipt remain `unverified_legacy`. `start` exclusively creates a new database and records the first sample. It cannot overwrite an earlier window. `sample` stores failed observations as well as successful ones, and exits 1 when unhealthy. Configuration/storage failures exit 2. Do not discard failed runs. A changed manifest requires a new evidence database; retain the previous one and record why the deployment changed.
 
 Samples check the scoped identity, gateway health in enforcing mode, selected numeric metrics, exact canary responses and optional OIDC discovery issuer. Requests use verified HTTPS remotely, permit HTTP only on loopback, ignore proxy environment variables, reject redirects, apply three-second socket timeouts and read at most 1 MiB each. A supervised worker bounds the complete probe sequence to 45 seconds, including stalled DNS or trickled responses; timeout records a failed sample. Samples persist check outcomes/timings, numeric counters and policy revision. They omit response bodies, error pages, URLs, bearer tokens, cookies and raw exception messages. An origin in the manifest is still operational information: protect the manifest and database.
 
@@ -89,7 +101,7 @@ SQLite transactions use FULL synchronization and a 512-MiB page quota; overlappi
 The example systemd service and timer in `deploy/linux/openwaf-pilot.*` run once per minute. They are deployment templates and are not automatically installed by the gateway package. Before enabling them:
 
 1. Create a dedicated `openwaf-pilot` system account, a 0700 `/var/lib/openwaf-pilot` directory it owns, and a restricted `/etc/openwaf-pilot` directory.
-2. Install the script at `/opt/openwaf-pilot/pilot.py`, the completed manifest at `/etc/openwaf-pilot/manifest.json`, and the 0600 monitoring token owned by that account. Grant the account read access to the manifest.
+2. Install both `pilot.py` and `deployment_preflight.py` at `/opt/openwaf-pilot/`, the restricted pinned deployment evidence bundle, the completed manifest at `/etc/openwaf-pilot/manifest.json`, and the 0600 monitoring token owned by that account. Grant the account read access to the manifest.
 3. Run `start` as that account. Verify one healthy sample and inspect the canary responses yourself.
 4. Install the service/timer, run `systemctl daemon-reload`, then `systemctl enable --now openwaf-pilot.timer`.
 5. Deploy and qualify the independent [alert watchdog](PILOT-ALERTS.md), or integrate equivalent monitoring. Its separate timer, durable outbox and exact-ID webhook acknowledgement now have deployed lab fault evidence. Monitor watchdog failure/missing executions externally too. Verify actual recipient notification by an agreed harmless probe failure and restore the probe; a timer or local receiver receipt alone does not prove that delivery.
@@ -106,6 +118,6 @@ python3 /opt/openwaf-pilot/pilot.py review --manifest /etc/openwaf-pilot/manifes
 
 Use `--clear` only after reviewing business workflow results, false positives, unexplained passes/blocks, security events, gateway/storage/export health, load/headroom and any authentication or policy changes. Omit it for an unresolved blocking finding. Reviews append; the latest recorded decision for that day applies. Historical review backfill beyond yesterday is unavailable. A busy sample stream cannot replace human review.
 
-`status` reports **observation_ready_for_review** only after at least 30 elapsed days in the current continuous healthy window, fresh evidence within 180 seconds, and clear reviews for every UTC date touched by that window. Failed samples, samples lasting over 60 seconds or inter-sample coverage gaps over 180 seconds restart the continuous healthy interval. Backward clock movement rejects samples; detected wall-clock jumps during probes fail the observation. Keep host time synchronized and investigate time changes. All failed samples and gaps remain counted. This is a conservative local gate, not independent attestation that traffic or the host was uncompromised.
+`status` includes the window mode; **business_pilot_ready_for_review** requires verified business entry as well as the observation requirements below. Lab and unverified legacy windows cannot satisfy it. `status` reports **observation_ready_for_review** only after at least 30 elapsed days in the current continuous healthy window, fresh evidence within 180 seconds, and clear reviews for every UTC date touched by that window. Failed samples, samples lasting over 60 seconds or inter-sample coverage gaps over 180 seconds restart the continuous healthy interval. Backward clock movement rejects samples; detected wall-clock jumps during probes fail the observation. Keep host time synchronized and investigate time changes. All failed samples and gaps remain counted. This is a conservative local gate, not independent attestation that traffic or the host was uncompromised.
 
 Before M4 exit, additionally record a successful backup restore and actual upgrade/rollback drill for the deployed artifact and configuration; demonstrate alert delivery and incident response; review measured capacity against actual traffic; and resolve release-blocking findings from independent security review. Review application errors and false positives with the application owner. A short lab run, a synthetic month in unit tests or `observation_ready_for_review` alone cannot close M4 or justify a business-ready claim.

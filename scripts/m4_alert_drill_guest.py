@@ -85,7 +85,7 @@ def main():
     save(root/'probes/manifest.json',manifest);save(root/'probes/alerts.json',alert_config)
     for path in [root/'probes/manifest.json',root/'probes/alerts.json']:
         os.chown(path,identity.pw_uid,identity.pw_gid)
-    pilot.initialize(root/'probes/evidence.db',manifest,time.time())
+    pilot.initialize(root/'probes/evidence.db',manifest,time.time(),lab_only=True)
     os.chown(root/'probes/evidence.db',identity.pw_uid,identity.pw_gid)
     hosts=Path('/etc/hosts')
     if not re.search(r'^127\.0\.0\.1\s+application\.test(?:\s|$)',hosts.read_text(),re.M):

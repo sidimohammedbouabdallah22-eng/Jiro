@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "gate": "host_stability",
+  "scope": "lab",
+  "deployment_sha256": "REPLACE-with-preflight-binding-only-output",
+  "observed_at": 0,
+  "reviewed_by": "REPLACE-with-actual-reviewer",
+  "review_reference": "REPLACE-with-reviewed-test-or-report-reference",
+  "observations": {
+    "continuous_availability_reviewed": false,
+    "endurance_passed": false,
+    "no_unresolved_platform_failure": false
+  },
+  "blocking_findings": ["REPLACE-with-actual-unresolved-finding-identifiers"],
+  "attachments": []
+}

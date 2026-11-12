@@ -95,7 +95,8 @@ directories. Existing evidence is retained. The guard applies to the deployment
 recovery and diagnostic runners; other lab runners still need their existing
 idle-lab discipline and cleanup procedures.
 
-Next: deployment-readiness preflight covering supported host evidence, DNS/TLS
-trust, administrator recovery, actual recipient delivery and off-host supervision,
-then independent review and the reviewed pilot. Unresolved host limitations must
-remain visible in that preflight. [Roadmap](../ROADMAP.md).
+Deployment-readiness preflight is now implemented and correctly blocks this
+lab from business pilot entry. Next: collect selected-host stability/capacity,
+DNS/TLS trust, administrator recovery, actual recipient delivery and off-host
+supervision evidence, then independent review and the reviewed pilot. Unresolved
+host limitations remain visible. [Entry gate](DEPLOYMENT-PREFLIGHT.md). [Roadmap](../ROADMAP.md).

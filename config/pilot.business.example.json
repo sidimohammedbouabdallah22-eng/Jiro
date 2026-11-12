@@ -1,0 +1,25 @@
+{
+  "schema": 2,
+  "pilot_id": "REPLACE-with-deployment-window-name",
+  "owner": "REPLACE-with-accountable-operator",
+  "host": "REPLACE-with-qualified-host-name",
+  "management_url": "https://console.example.invalid",
+  "token_file": "/etc/openwaf-pilot/monitoring-token",
+  "policy_revision": 1,
+  "application_ids": ["business"],
+  "oidc_issuer": "https://identity.example.invalid/realms/company",
+  "canaries": [
+    {
+      "name": "business-canary",
+      "url": "https://application.example.invalid/approved-canary",
+      "status": 200,
+      "sha256": "REPLACE-with-reviewed-stable-response-body-SHA256"
+    }
+  ],
+  "readiness": {
+    "plan_file": "/etc/openwaf-pilot/deployment/plan.json",
+    "plan_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "report_file": "/etc/openwaf-pilot/deployment/preflight.json",
+    "report_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}
