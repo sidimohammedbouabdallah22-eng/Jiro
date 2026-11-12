@@ -1,5 +1,14 @@
 # Jiro roadmap toward a dependable small-business WAF
 
+M4 diagnostic update on 12 November 2026. Bounded owned-VM failure handling
+now preserves serial/partial output and shuts down after lost SSH. Controlled
+cleanup and two-vCPU boot-deadline probes verify; the latter stays failed. A
+full guarded browser recovery repeat passes with graceful shutdown and exact
+record reconciliation. The underlying kernel/boot instability remains open.
+Next are deployment-readiness preflight, actual host/trust/recovery/recipient/
+off-host qualification, independent review and the reviewed pilot. Manual
+testing stays deferred. [Evidence and limits](docs/M4-PLATFORM-DIAGNOSTICS.md).
+
 M4 browser update on 12 November 2026. The named local reference now passes
 actual headless browser SSO, certificate rejection/trust, provider-outage local
 MFA and both sign-in methods after restoration. Exact security/audit records

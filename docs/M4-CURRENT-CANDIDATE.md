@@ -1,5 +1,22 @@
 # Current source and qualification ledger
 
+12 November 2026, qualification failure handling is bounded. The deployment
+recovery runner now detects serial kernel panics, bounds SSH startup, preserves
+partial output and enforces verified owned-VM shutdown after SSH loss. A live
+one-vCPU screen completes 15 seconds of CPU work and ten offline browser
+launches with Jiro stopped; a deliberately unreachable shutdown channel tests
+fallback poweroff. A two-vCPU boot still exceeds its 120-second deadline, but
+capture/shutdown/CPU restoration finish in 135.80 seconds. Both diagnostic
+captures independently verify and remain explicitly unqualified. The complete
+four-phase browser recovery then passes normally, with four security events,
+107 audit records, graceful shutdown and fourteen rejected invalid claims.
+All 94 focused checks pass. NEM/Windows Hypervisor Platform is confirmed in
+local logs; kernel/boot root cause and platform stability remain open. Next is
+deployment-readiness preflight, with actual host/recipient/off-host gates,
+independent review and the pilot still required. Personal manual testing is
+deferred. [Diagnostics and boundaries](M4-PLATFORM-DIAGNOSTICS.md).
+
+
 12 November 2026, automated browser TLS/identity recovery passes the named
 local reference. Chromium verifies the private-CA chain, rejects untrusted and
 wrong-name connections, signs in as a scoped viewer, and recovers local

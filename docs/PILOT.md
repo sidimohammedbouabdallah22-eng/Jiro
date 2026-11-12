@@ -1,5 +1,12 @@
 # Preparing the 30-day pilot
 
+12 November 2026 diagnostic update. The guarded browser recovery repeat now
+passes with graceful shutdown and independently reconciled records. Controlled
+failure handling is verified, including bounded shutdown when SSH is lost.
+The two-vCPU boot deadline still fails and the prior kernel panic remains
+unresolved. These lab results do not establish selected-host stability or pilot
+readiness. [Diagnostic evidence](M4-PLATFORM-DIAGNOSTICS.md).
+
 12 November 2026 browser update. Automated local browser recovery now verifies
 private-CA trust, scoped organization SSO, visible fail-closed provider outage
 and local administrator MFA before/after restoration. This does not qualify an

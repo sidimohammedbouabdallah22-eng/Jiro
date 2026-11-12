@@ -10,6 +10,9 @@ import subprocess
 import tarfile
 import time
 import uuid
+import traceback
+
+from owned_vm_watch import OwnedVMWatch
 
 
 def main():
@@ -28,7 +31,7 @@ def main():
     spec=importlib.util.spec_from_file_location('permissions',repo/'scripts/qualify-applications.py')
     permissions=importlib.util.module_from_spec(spec);spec.loader.exec_module(permissions);permissions.restrict_artifacts(out)
     source=out/'source';source.mkdir();hashes={}
-    relatives = ['scripts/qualify-deployment-recovery.py', 'scripts/m4_identity_recovery_guest.py', 'scripts/m4_identity_client.py', 'scripts/m2_guest.py', 'scripts/m4_guest.py', 'scripts/m4_business_recovery_guest.py', 'scripts/m4_business_guest.py', 'scripts/owned_lab_environment.py', 'tools/application-check/images.lock.json']
+    relatives = ['scripts/qualify-deployment-recovery.py', 'scripts/owned_vm_watch.py', 'scripts/m4_identity_recovery_guest.py', 'scripts/m4_identity_client.py', 'scripts/m2_guest.py', 'scripts/m4_guest.py', 'scripts/m4_business_recovery_guest.py', 'scripts/m4_business_guest.py', 'scripts/owned_lab_environment.py', 'tools/application-check/images.lock.json']
     if args.browser:
         relatives += ['scripts/m4_identity_browser.py', 'scripts/prepare-identity-browser.py', 'tools/ui-check/identity-recovery.cjs']
     for relative in relatives:
@@ -40,8 +43,12 @@ def main():
         (source/'browser-runtime.json').write_bytes(data)
         report['browser_runtime_sha256']=hashlib.sha256(data).hexdigest()
     vbox=r'C:\Program Files\Oracle\VirtualBox\VBoxManage.exe'
+    guard=None
     def run(argv,timeout=120,check=True):
-        result=subprocess.run([str(x) for x in argv],capture_output=True,text=True,timeout=timeout)
+        if guard is not None and Path(str(argv[0])).name.lower() in ['ssh','ssh.exe','scp','scp.exe']:
+            result=guard.run(argv,timeout=timeout)
+        else:
+            result=subprocess.run([str(x) for x in argv],capture_output=True,text=True,timeout=timeout)
         if check and result.returncode:
             (out/'failure.private.txt').write_text(result.stdout+result.stderr)
             raise RuntimeError('Qualification command failed; private details retained at '+str(out))
@@ -54,18 +61,15 @@ def main():
         raise RuntimeError('VM metadata unavailable')
     vm_dir=repo/'artifacts/m2-vms'/args.vm
     settings=info()
-    report['vm_profile']=dict(cpus=int(re.search(r'^cpus=(\d+)$',settings,re.M)[1]),
-                             memory_mib=int(re.search(r'^memory=(\d+)$',settings,re.M)[1]))
     port=re.search(r'Forwarding\(0\)="ssh,tcp,127\.0\.0\.1,(\d+),,22"',settings)[1]
     options=['-i',vm_dir/'identity','-o','BatchMode=yes','-o','ConnectTimeout=5','-o','ServerAliveInterval=5','-o','ServerAliveCountMax=3','-o','StrictHostKeyChecking=yes','-o',f'UserKnownHostsFile={vm_dir/"known_hosts"}']
     ssh=['ssh',*options,'-p',port,'qualifier@127.0.0.1'];scp=['scp',*options,'-P',port]
     root='/var/lib/owaf-m2-'+tag
     try:
-        if 'VMState="poweroff"' in info():run([vbox,'startvm',args.vm,'--type','headless'])
-        for attempt in range(90):
-            if run([*ssh,'true'],check=False).returncode==0:break
-            time.sleep(2)
-        else:raise RuntimeError('SSH unavailable')
+        guard=OwnedVMWatch(vm_dir,out,vbox)
+        report['vm_profile']=dict(cpus=int(guard.before['cpus']),memory_mib=int(guard.before['memory']))
+        guard.start()
+        guard.wait_ssh(ssh,timeout=180)
         remote_sources='/tmp/owaf-identity-sources-'+tag
         run([*ssh,'mkdir -m 700 '+remote_sources])
         run([*scp,*source.iterdir(),'qualifier@127.0.0.1:'+remote_sources+'/'])
@@ -82,15 +86,26 @@ def main():
         if args.browser:
             assert hashlib.sha256(args.browser_runtime.read_bytes()).hexdigest()==report['browser_runtime_sha256']
         report['passed']=True
+    except BaseException as error:
+        report.update(passed=False,failure_type=type(error).__name__)
+        if getattr(error,'output',None) or getattr(error,'stderr',None):
+            (out/'partial-command.private.log').write_text(str(getattr(error,'output','') or '')+'\n'+str(getattr(error,'stderr','') or ''))
+        with (out/'failure.private.txt').open('a') as failure:
+            failure.write('\n'+traceback.format_exc())
+        raise
     finally:
-        if 'VMState="running"' in info():
-            run([*ssh,'sudo poweroff'],check=False)
-            for attempt in range(60):
-                if 'VMState="poweroff"' in info():break
-                time.sleep(1)
-        report['vm_powered_off']='VMState="poweroff"' in info()
-        (out/'result.json').write_text(json.dumps(report,indent=2)+'\n')
-        print(out/'result.json',flush=True)
+        try:
+            report['cleanup']=guard.shutdown(ssh) if guard is not None else dict(vm_powered_off=False)
+            report['vm_powered_off']=report['cleanup']['vm_powered_off']
+            if not report['vm_powered_off'] or report['cleanup'].get('forced_poweroff') or report['cleanup'].get('serial_kernel_panic'):
+                report['passed']=False
+        except BaseException as error:
+            report.update(passed=False,vm_powered_off=False,cleanup_error=type(error).__name__)
+            (out/'cleanup-failure.private.txt').write_text(traceback.format_exc())
+        finally:
+            if guard is not None:guard.close()
+            (out/'result.json').write_text(json.dumps(report,indent=2)+'\n')
+            print(out/'result.json',flush=True)
 
 
 if __name__=='__main__':

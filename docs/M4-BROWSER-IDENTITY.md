@@ -113,7 +113,14 @@ these platform failures or establish guest endurance. Platform stability and
 selected-deployment qualification remain open. No Windows hypervisor or security
 settings were changed to obtain the functional pass.
 
-Next: investigate the retained lab platform failures and run selected-deployment readiness checks for actual DNS/trust, recovery
-access, human alert delivery and independent supervision, followed by external
-review and the reviewed pilot. Reference browser evidence cannot close those
-organization-specific gates. [M4 roadmap](../ROADMAP.md).
+The subsequent guarded run `05b13e6b` repeats all four browser phases and
+independent record checks with graceful shutdown. It rejects fourteen invalid
+claims, including forced or missing cleanup evidence. The one-vCPU offline
+screen does not reproduce the panic; the bounded two-vCPU boot screen still
+fails. [Runner safeguards and diagnostic scope](M4-PLATFORM-DIAGNOSTICS.md).
+
+Next: deployment-readiness preflight for actual host/trust/recovery evidence,
+human alert delivery and off-host supervision, followed by external review and
+the reviewed pilot. The unresolved lab failures must stay visible in that
+preflight. Reference browser evidence cannot close organization-specific gates.
+[Roadmap](../ROADMAP.md).

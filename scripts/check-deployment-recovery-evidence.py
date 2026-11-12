@@ -43,8 +43,21 @@ def browser_proof(browsers):
     assert len(executable) == len(versions) == 1
 
 
+def cleanup_proof(report):
+    assert not report.get('failure_type') and not report.get('cleanup_error')
+    assert not report.get('cleanup',{}).get('forced_poweroff',False)
+    assert not report.get('cleanup',{}).get('serial_kernel_panic',False)
+    if 'scripts/owned_vm_watch.py' in report.get('sources',{}):
+        assert 'cleanup' in report
+        cleanup=report['cleanup']
+        assert set(cleanup)=={'forced_poweroff','vm_powered_off','serial_kernel_panic'}
+        assert all(type(value) is bool for value in cleanup.values())
+        assert cleanup['vm_powered_off'] is True
+
+
 def proof(report):
     assert report['passed'] and report['vm_powered_off']
+    cleanup_proof(report)
     native = report['drill']
     assert native['passed'] and native['protocol_client']
     assert native['browser_qualification'] == bool(report.get('browser_requested', False))
@@ -150,6 +163,13 @@ def check(path, package):
     assert json.loads(data['identity-report.json']) == native
     for relative, expected in report['sources'].items():
         assert sha(data['measurement-sources/'+Path(relative).name]) == expected
+    if b'from owned_vm_watch import OwnedVMWatch' in data['measurement-sources/qualify-deployment-recovery.py']:
+        assert 'scripts/owned_vm_watch.py' in report['sources']
+        cleanup_proof(report)
+        assert json.loads((out/'vm-cleanup.json').read_text())==report['cleanup']
+        assert b'Kernel panic - not syncing:' not in (out/'serial.private.log').read_bytes()
+        before=json.loads((out/'vm-before.private.json').read_text())
+        assert int(before['cpus'])==report['vm_profile']['cpus'] and int(before['memory'])==report['vm_profile']['memory_mib']
     if native['browser_qualification']:
         runtime = data['measurement-sources/browser-runtime.json']
         assert sha(runtime) == report['browser_runtime_sha256'] == digest(out/'source/browser-runtime.json')
@@ -243,6 +263,8 @@ def check(path, package):
             lambda r:r['drill']['browsers']['restored']['identity'].update(role='administrator'),
             lambda r:r['drill']['browsers'].pop('restored-local'),
             lambda r:r['vm_profile'].update(cpus=r['vm_profile']['cpus']+1)]
+    if 'scripts/owned_vm_watch.py' in report['sources']:
+        mutations += [lambda r:r['cleanup'].update(forced_poweroff=True),lambda r:r.pop('cleanup')]
     for mutate in mutations:
         changed = copy.deepcopy(report)
         mutate(changed)
@@ -256,6 +278,7 @@ def check(path, package):
         security_events=4, checkpoint_pending_events=checkpoint_pending,
         checkpoint_received_pending_overlap=checkpoint_overlap,
         audit_records=len(records), negative_claims_rejected=len(mutations),
+        guarded_shutdown='scripts/owned_vm_watch.py' in report['sources'],
         protocol_client=True, browser_qualification=native['browser_qualification'], real_operator_delivery_qualified=False,
         business_pilot_started=False)
 

@@ -20,6 +20,14 @@ spec.loader.exec_module(evidence)
 
 
 class IdentityRecoveryTests(unittest.TestCase):
+    def test_guarded_capture_cannot_hide_forced_or_missing_cleanup(self):
+        report=dict(sources={'scripts/owned_vm_watch.py':'fixture'},cleanup=dict(forced_poweroff=False,vm_powered_off=True,serial_kernel_panic=False))
+        evidence.cleanup_proof(report)
+        for mutate in [lambda r:r['cleanup'].update(forced_poweroff=True),lambda r:r['cleanup'].update(serial_kernel_panic=True),
+                       lambda r:r.pop('cleanup'),lambda r:r.update(failure_type='TimeoutError')]:
+            changed=copy.deepcopy(report);mutate(changed)
+            with self.assertRaises(AssertionError): evidence.cleanup_proof(changed)
+
     def test_owned_assertion_entrypoints_refuse_optimized_python(self):
         for name in ['qualify-deployment-recovery.py', 'prepare-identity-browser.py']:
             result=subprocess.run([sys.executable,'-O',str(Path(__file__).with_name(name)),'--help'],capture_output=True,text=True,timeout=20)
