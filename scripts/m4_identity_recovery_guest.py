@@ -4,6 +4,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import platform
 from pathlib import Path
 import re
 import secrets
@@ -86,6 +87,7 @@ def main():
         parser.add_argument('--'+name, type=Path, required=True)
     parser.add_argument('--package-sha256', required=True)
     parser.add_argument('--server-sha256', required=True)
+    parser.add_argument('--browser', action='store_true')
     args = parser.parse_args()
     root, scripts = args.root, args.sources
     assert os.geteuid() == 0 and re.fullmatch(r'/var/lib/owaf-m2-[a-f0-9]{8}', str(root))
@@ -118,6 +120,7 @@ def main():
     report = dict(passed=False, origin=origin, issuer=issuer, protocol_client=True, browser_qualification=False,
         package_sha256=args.package_sha256, server_sha256=args.server_sha256,
         business_pilot_started=False, real_operator_delivery_qualified=False, checks={})
+    report['guest'] = dict(kernel=platform.release(), architecture=platform.machine(), cpus=os.cpu_count())
     save(root/'identity-fixture.private.json', dict(provider_password=provider_password, otp_secret=provider_otp,
         client_secret=client_secret, subject=subject, origin=origin, issuer=issuer))
     spec = importlib.util.spec_from_file_location('realm_source', scripts/'m4_guest.py')
@@ -242,6 +245,14 @@ def main():
         assert identity['strong_authentication'] and identity['role'] == 'administrator'
         return step
 
+    def browser(phase, local_secret='', previous=-1):
+        from m4_identity_browser import exercise
+        result = exercise(root, scripts, phase, dict(origin=origin, provider=provider,
+            password=fixture['password'], local_secret=local_secret, previous_step=previous,
+            provider_password=provider_password, provider_secret=provider_otp))
+        report.setdefault('browsers', {})[phase] = result
+        return result
+
     try:
         for image in [images['db']['image'], images['keycloak']['image']]:
             if recovery.run(['docker', 'image', 'inspect', image], check=False).returncode != 0:
@@ -345,6 +356,8 @@ def main():
         api('accounts', dict(revision=directory['revision'], username='qa-viewer', role='viewer', disabled=False,
             password='', access=dict(application_ids=['qa-0']), reason='Owned identity scope qualification'))
         report['source_sso'] = client().sso(provider_password, provider_otp)
+        if args.browser:
+            browser('source')
         local = client()
         local.api('login', dict(username='qa-admin', password=fixture['password']))
         enrolled = local.api('me/mfa/setup', dict(password=fixture['password']))
@@ -357,6 +370,8 @@ def main():
         ready()
         step = local_login(enrolled['secret'], step)
         traffic()
+        if args.browser:
+            step = browser('outage', enrolled['secret'], step)['local_step']
         try:
             client().sso(provider_password, provider_otp)
             raise AssertionError('stopped provider accepted SSO')
@@ -433,6 +448,10 @@ def main():
         assert api('security-policy')['require_admin_mfa']
         traffic()
         traffic(True)
+        if args.browser:
+            browser('restored')
+            step = browser('restored-local', enrolled['secret'], step)['local_step']
+            report['browser_qualification'] = True
         deadline = time.monotonic()+90
         while time.monotonic()<deadline:
             status = api('status')

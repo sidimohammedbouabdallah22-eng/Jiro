@@ -3,6 +3,11 @@ import unittest
 import importlib.util
 import json
 import sqlite3
+import copy
+import tempfile
+import subprocess
+import sys
+from m4_identity_browser import browser_executable
 from pathlib import Path
 from pathlib import PurePosixPath
 
@@ -15,6 +20,53 @@ spec.loader.exec_module(evidence)
 
 
 class IdentityRecoveryTests(unittest.TestCase):
+    def test_owned_assertion_entrypoints_refuse_optimized_python(self):
+        for name in ['qualify-deployment-recovery.py', 'prepare-identity-browser.py']:
+            result=subprocess.run([sys.executable,'-O',str(Path(__file__).with_name(name)),'--help'],capture_output=True,text=True,timeout=20)
+            self.assertNotEqual(result.returncode,0)
+            self.assertIn('requires assertions',result.stderr)
+
+    def test_headless_only_install_resolves_actual_pinned_executable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);metadata=root/'node_modules/playwright-core/browsers.json'
+            metadata.parent.mkdir(parents=True)
+            metadata.write_text(json.dumps(dict(browsers=[dict(name='chromium-headless-shell',revision='1248')])))
+            executable=root/'browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell'
+            executable.parent.mkdir(parents=True);executable.write_bytes(b'owned fixture')
+            self.assertEqual(browser_executable(root),executable)
+            executable.unlink()
+            with self.assertRaises(AssertionError): browser_executable(root)
+            metadata.write_text(json.dumps(dict(browsers=[dict(name='chromium-headless-shell',revision='../escape')])))
+            with self.assertRaises(AssertionError): browser_executable(root)
+
+    def test_browser_proof_rejects_trust_scope_and_coverage_shortcuts(self):
+        browsers = {}
+        for phase in ['source', 'outage', 'restored', 'restored-local']:
+            local = phase in ['outage', 'restored-local']
+            checks = dict(untrusted_ca_rejected=True, wrong_hostname_rejected=True,
+                trusted_https_loaded=True, logout_revoked=True)
+            checks.update(dict(password_only_no_privileged_session=True, local_mfa_ui_recovery=True)
+                          if local else dict(sso_ui_and_scope=True))
+            if phase == 'outage': checks['provider_outage_no_session'] = True
+            browsers[phase] = dict(passed=True, phase=phase, ignore_https_errors=False,
+                private_homes_removed=True, browser_user='qualifier', browser_executable_sha256='a'*64,
+                browser_version='156.0.8078.4', checks=checks,
+                identity=dict(role='administrator' if local else 'viewer', method='local' if local else 'oidc',
+                    strong=True, secure_cookie=True))
+            if phase == 'outage': browsers[phase]['provider_start_status'] = 503
+        evidence.browser_proof(browsers)
+        mutations = [lambda b:b['source'].update(ignore_https_errors=True),
+            lambda b:b['source']['checks'].update(untrusted_ca_rejected=False),
+            lambda b:b['restored']['identity'].update(role='administrator'),
+            lambda b:b['outage']['checks'].update(password_only_no_privileged_session=False),
+            lambda b:b['outage']['checks'].update(provider_outage_no_session=False),
+            lambda b:b['outage'].update(provider_start_status=200),
+            lambda b:b['restored-local'].update(browser_executable_sha256='b'*64),
+            lambda b:b.pop('restored-local')]
+        for mutate in mutations:
+            changed=copy.deepcopy(browsers);mutate(changed)
+            with self.assertRaises(AssertionError): evidence.browser_proof(changed)
+
     def test_checkpoint_accounts_for_pending_delivery_without_accepting_loss(self):
         sender, receiver = sqlite3.connect(':memory:'), sqlite3.connect(':memory:')
         self.addCleanup(sender.close)
@@ -28,6 +80,15 @@ class IdentityRecoveryTests(unittest.TestCase):
             table = 'collected_events' if name == 'delivered' else 'export_outbox'
             target.execute('INSERT INTO '+table+' VALUES(?,?)', (name, raw))
         self.assertEqual(evidence.reconcile_events(sender, receiver, 2, True)[1], 1)
+        raw=sender.execute("SELECT data FROM events WHERE id='pending'").fetchone()[0]
+        receiver.execute("INSERT INTO collected_events VALUES('pending',?)",(raw,))
+        receiver.execute('UPDATE collector_totals SET records=2,occurrences=2')
+        self.assertEqual(evidence.reconcile_events(sender, receiver, 2, True)[1], 1)
+        with self.assertRaises(AssertionError): evidence.reconcile_events(sender, receiver, 2)
+        receiver.execute("UPDATE collected_events SET data=? WHERE id='pending'",(b'conflicting receipt',))
+        with self.assertRaises(AssertionError): evidence.reconcile_events(sender, receiver, 2, True)
+        receiver.execute("DELETE FROM collected_events WHERE id='pending'")
+        receiver.execute('UPDATE collector_totals SET records=1,occurrences=1')
         with self.assertRaises(AssertionError):
             evidence.reconcile_events(sender, receiver, 2)
         sender.execute('DELETE FROM export_outbox')

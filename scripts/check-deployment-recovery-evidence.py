@@ -4,6 +4,7 @@ import copy
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import sqlite3
@@ -20,10 +21,38 @@ CHECKS = {'tls_untrusted_and_wrong_name_rejected', 'expiring_certificate_degrade
     'restored_local_mfa_enforcement_and_traffic'}
 
 
+def browser_proof(browsers):
+    assert set(browsers) == {'source', 'outage', 'restored', 'restored-local'}
+    executable = set()
+    versions = set()
+    for phase, result in browsers.items():
+        assert result['passed'] and result['phase'] == phase
+        assert result['ignore_https_errors'] is False and result['private_homes_removed'] is True
+        assert result['browser_user'] == 'qualifier'
+        assert re.fullmatch(r'[a-f0-9]{64}', result['browser_executable_sha256'])
+        executable.add(result['browser_executable_sha256']); versions.add(result['browser_version'])
+        expected = {'untrusted_ca_rejected', 'wrong_hostname_rejected', 'trusted_https_loaded', 'logout_revoked'}
+        local = phase in ['outage', 'restored-local']
+        expected |= {'password_only_no_privileged_session', 'local_mfa_ui_recovery'} if local else {'sso_ui_and_scope'}
+        if phase == 'outage':
+            expected.add('provider_outage_no_session')
+            assert result['provider_start_status'] == 503
+        assert set(result['checks']) == expected and all(value is True for value in result['checks'].values())
+        assert result['identity'] == dict(role='administrator' if local else 'viewer',
+            method='local' if local else 'oidc', strong=True, secure_cookie=True)
+    assert len(executable) == len(versions) == 1
+
+
 def proof(report):
     assert report['passed'] and report['vm_powered_off']
     native = report['drill']
-    assert native['passed'] and native['protocol_client'] and not native['browser_qualification']
+    assert native['passed'] and native['protocol_client']
+    assert native['browser_qualification'] == bool(report.get('browser_requested', False))
+    if native['browser_qualification']:
+        browser_proof(native['browsers'])
+        assert native['guest']['cpus'] == report['vm_profile']['cpus'] > 0
+        assert report['vm_profile']['memory_mib'] >= 4096
+        assert native['guest']['architecture'] == 'x86_64' and native['guest']['kernel']
     assert not native['business_pilot_started'] and not native['real_operator_delivery_qualified']
     assert set(native['checks']) == CHECKS and all(native['checks'].values())
     assert native['origin'].startswith('https://console.jiro.test:')
@@ -59,8 +88,10 @@ def reconcile_events(sender, receiver, count, allow_pending=False):
     pending = dict(sender.execute('SELECT id,data FROM export_outbox'))
     assert len(events) == count
     assert not pending or allow_pending
-    assert not (delivered.keys() & pending.keys())
-    assert events == delivered | pending
+    # At-least-once export can stop after receipt but before acknowledgement
+    # cleanup. Overlapping IDs are valid only when BOTH copies match the event.
+    assert events.keys() == delivered.keys() | pending.keys()
+    assert all(events.get(key) == value for records in [delivered, pending] for key, value in records.items())
     assert receiver.execute('SELECT records,occurrences FROM collector_totals').fetchone() == (
         len(delivered), sum(json.loads(raw)['occurrences'] for raw in delivered.values()))
     return events, len(pending)
@@ -119,6 +150,15 @@ def check(path, package):
     assert json.loads(data['identity-report.json']) == native
     for relative, expected in report['sources'].items():
         assert sha(data['measurement-sources/'+Path(relative).name]) == expected
+    if native['browser_qualification']:
+        runtime = data['measurement-sources/browser-runtime.json']
+        assert sha(runtime) == report['browser_runtime_sha256'] == digest(out/'source/browser-runtime.json')
+        for phase, result in native['browsers'].items():
+            assert result == json.loads(data['browser-'+phase+'.json'])
+            assert result['runtime'] == json.loads(runtime)
+            assert result['runtime']['playwright'] == '1.64.1'
+            assert result['ca_sha256'] == sha(data['trust/root.pem'])
+            assert result['runner_sha256'] == sha(data['measurement-sources/identity-recovery.cjs'])
     verify_certificates(data)
     for kind in ['schema', 'data']:
         assert data['provider.source.'+kind+'.sql'] == data['provider.restored.'+kind+'.sql']
@@ -163,12 +203,16 @@ def check(path, package):
     assert before == after
     original_events = None
     checkpoint_pending = None
+    checkpoint_overlap = None
     for prefix, count in [('waf-checkpoint/state/', 2), ('restored/state/', 4)]:
         sender, receiver = database(data[prefix+'events.db']), database(data[prefix+'collector.db'])
         try:
             events, pending = reconcile_events(sender, receiver, count, allow_pending=original_events is None)
             if original_events is None:
                 checkpoint_pending = pending
+                pending_ids = {row[0] for row in sender.execute('SELECT id FROM export_outbox')}
+                received_ids = {row[0] for row in receiver.execute('SELECT id FROM collected_events')}
+                checkpoint_overlap = len(pending_ids & received_ids)
             if original_events is not None:
                 assert all(events.get(key) == value for key,value in original_events.items())
             original_events = events
@@ -193,6 +237,12 @@ def check(path, package):
         lambda r:r['drill']['restored_sso'].update(role='administrator'),
         lambda r:r['drill'].update(real_operator_delivery_qualified=True),
         lambda r:r['drill']['status']['administration_certificate'].update(healthy=False)]
+    if native['browser_qualification']:
+        mutations += [lambda r:r['drill']['browsers']['source'].update(ignore_https_errors=True),
+            lambda r:r['drill']['browsers']['outage']['checks'].update(provider_outage_no_session=False),
+            lambda r:r['drill']['browsers']['restored']['identity'].update(role='administrator'),
+            lambda r:r['drill']['browsers'].pop('restored-local'),
+            lambda r:r['vm_profile'].update(cpus=r['vm_profile']['cpus']+1)]
     for mutate in mutations:
         changed = copy.deepcopy(report)
         mutate(changed)
@@ -204,8 +254,9 @@ def check(path, package):
     return dict(passed=True, checker_sha256=digest(Path(__file__)), verified_private_ca_chain=True,
         confidential_client_and_signing_keys_restored=True, local_mfa_preserved=True,
         security_events=4, checkpoint_pending_events=checkpoint_pending,
+        checkpoint_received_pending_overlap=checkpoint_overlap,
         audit_records=len(records), negative_claims_rejected=len(mutations),
-        protocol_client=True, browser_qualification=False, real_operator_delivery_qualified=False,
+        protocol_client=True, browser_qualification=native['browser_qualification'], real_operator_delivery_qualified=False,
         business_pilot_started=False)
 
 

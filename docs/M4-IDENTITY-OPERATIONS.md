@@ -61,8 +61,13 @@ Private captures include CA/client keys, tokens and provider SQL. They stay
 outside the public source tree. The checker verifies certificate chains and
 key correspondence, captured SQL bytes, signing keys, checkpoint hashes,
 credential permissions, local MFA state, service paths and receiver databases.
-This is protocol-client qualification. A browser login/recovery rehearsal on
-the chosen business deployment remains required.
+The original run is protocol-client qualification. The new automated reference
+browser rehearsal now passes all four before/outage/after-restoration phases,
+with private NSS trust and no TLS bypass, scoped SSO and local MFA recovery.
+Four security events and 107 audit records verify; twelve invalid claims reject.
+This remains a local headless functional reference, with retained guest kernel/
+boot failures. The chosen business deployment's browser/trust/factor rehearsal
+remains required. [Browser proof, reproduction and limits](M4-BROWSER-IDENTITY.md).
 
 ## Independent watchdog supervision
 

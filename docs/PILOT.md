@@ -1,5 +1,13 @@
 # Preparing the 30-day pilot
 
+12 November 2026 browser update. Automated local browser recovery now verifies
+private-CA trust, scoped organization SSO, visible fail-closed provider outage
+and local administrator MFA before/after restoration. This does not qualify an
+organization's deployment or resolve retained guest kernel/boot failures.
+[Browser evidence](M4-BROWSER-IDENTITY.md). Actual host stability, DNS/trust/factor
+choices, human alert receipt, off-host supervision and independent review remain
+entry gates. No business pilot has started.
+
 12 November 2026 update. Named local private-CA TLS and real Keycloak recovery,
 including local administrator TOTP during provider outage, now pass independent
 verification. Separate-account watchdog supervision passes missing, stalled

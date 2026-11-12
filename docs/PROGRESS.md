@@ -1,5 +1,20 @@
 # Progress toward an SMB deployment
 
+12 November 2026, automated browser TLS/identity recovery passes the named
+local reference. Chromium verifies the private-CA chain, rejects untrusted and
+wrong-name connections, signs in as a scoped viewer, and recovers local
+administrator MFA during provider outage and after restoration. All four
+security events and 107 administration records reconcile; twelve invalid claims
+reject. The evidence checker now correctly accepts identical pending/received
+overlap during at-least-once replay, while rejecting loss/conflicts/final backlog.
+Eighty-two focused checks and browser OTP vectors pass. Guest kernel panic and
+two-vCPU boot-stall attempts stay failed; the functional pass establishes no
+platform stability or sizing. Manual testing remains deferred. Next are lab
+platform investigation and actual deployment readiness, recipient/off-host
+qualification, external review and the reviewed pilot.
+[Browser qualification and limits](M4-BROWSER-IDENTITY.md).
+
+
 12 November 2026, current-package clean-OS business recovery passes native and
 independent verification. Dolibarr/PrestaShop schemas, rows and both application
 volumes match the cold checkpoint with the source stopped. All 182 existing

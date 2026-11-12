@@ -1,5 +1,14 @@
 # Jiro roadmap toward a dependable small-business WAF
 
+M4 browser update on 12 November 2026. The named local reference now passes
+actual headless browser SSO, certificate rejection/trust, provider-outage local
+MFA and both sign-in methods after restoration. Exact security/audit records
+verify. These are functional local results; retained kernel-panic and boot-stall
+attempts leave platform stability open. Next are lab platform investigation and
+selected-deployment readiness/recipient/off-host checks, external review and
+the reviewed pilot. Personal manual testing stays deferred.
+[Browser proof and boundaries](docs/M4-BROWSER-IDENTITY.md).
+
 M4 priority correction on 12 November 2026. The maintainer deferred personal
 manual testing until the WAF is ready. The early manual workspace is stopped,
 its data is preserved, and it is outside the current execution queue. The exact
