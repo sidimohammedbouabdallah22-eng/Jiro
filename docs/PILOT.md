@@ -6,8 +6,8 @@ verification. Separate-account watchdog supervision passes missing, stalled
 primary delivery and unreadable-state fault/recovery cases. This closes those
 local reference gaps in the historical entry notes below. The certificate-health
 fix creates a new candidate whose full business/endurance repeat now passes.
-Package-sensitive fresh-host, power-cut and upgrade/rollback repeats remain
-required. Peak minute CPU in the local repeat is 79.44% against an 80% cap.
+The controlled-backend power-cut, replacement and upgrade/rollback repeats
+now pass. Exact-build fresh-OS coordinated business recovery remains required. Peak minute CPU in the local repeat is 79.44% against an 80% cap.
 Actual deployment configuration, browser recovery, human recipient
 delivery and off-host supervision remain pilot entry gates.
 [Qualification scope](M4-IDENTITY-OPERATIONS.md).

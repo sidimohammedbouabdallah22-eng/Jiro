@@ -173,9 +173,10 @@ attempt whose shared source changed during measurement remains invalidated.
 
 Earlier full business endurance, fresh-host business recovery and power-cut/
 upgrade qualification identify the preceding `f7efe1e9` package. Repeat the
-remaining fresh-host, power-cut and upgrade/rollback gates on this
-new candidate before release or pilot entry. Its business/endurance repeat is
-verified above.
+remaining exact-build fresh-OS coordinated business recovery gate before
+release or pilot entry. Its business/endurance repeat is verified above; the
+new power-cut/replacement/upgrade/rollback repetition is recorded in
+[M4 recovery evidence](M4-RECOVERY-REHEARSAL.md).
 Actual host sizing, DNS/trust/IdP recovery, browser qualification, human alert
 delivery, external supervision, independent security review and the reviewed
 30-day observation window remain open. M4 remains open.

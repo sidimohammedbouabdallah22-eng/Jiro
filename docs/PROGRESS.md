@@ -1,5 +1,14 @@
 # Progress toward an SMB deployment
 
+12 November 2026, exact-build interruption/replacement/upgrade/rollback
+repetition passes on a retained Ubuntu VM. Three power cuts preserve acknowledged
+state, replacement verifies twelve events and 122 audit records, and MFA/scoped
+credentials survive. A manual operator lab uses separate Windows Jiro state and
+retained real application recovery copies. Browser sign-ins, real CRS blocks and
+policy/event persistence are verified before handoff. Operator testing can begin
+while fresh-OS business recovery and remaining deployment/review/pilot gates stay
+open. [Manual checklist](MANUAL-TESTING.md), [recovery](M4-RECOVERY-REHEARSAL.md).
+
 12 November 2026, the new candidate's full 21-minute shared-NAT business
 endurance repeat passes after an owned-lab time synchronization correction.
 Independent verification reconciles 19,346 requests, 178 exact uploads and
@@ -14,7 +23,7 @@ during provider outage and independent watchdog supervision pass byte-level
 verification on the new candidate. A security event pending at backup reaches
 the receiver after restoration, with all four final events reconciled. Six
 secondary watchdog transitions acknowledge. These remain local qualification.
-New-candidate fresh-host/upgrade repeats, actual deployment choices and human
+New-candidate fresh-host recovery, actual deployment choices and human
 notification, independent review and the 30-day pilot remain open.
 [Evidence and exact candidate](M4-IDENTITY-OPERATIONS.md).
 

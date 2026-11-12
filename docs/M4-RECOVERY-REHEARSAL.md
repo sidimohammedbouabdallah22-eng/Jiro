@@ -1,5 +1,28 @@
 # Corrected-build recovery rehearsal
 
+## Management TLS health candidate, 12 November 2026
+
+The current `d8414dc6` package / `9dfe4297` server passes the full functional
+sequence in `m2-operational-f04e68e9`. The exact previous package is `f7efe1e9`,
+server `75ee8698`. All three abrupt guest power cuts preserve acknowledged
+state, with recovery in 40.40, 40.65 and 38.59 seconds. Replacement recovery
+verifies twelve security events, 122 administration records, all six deployment
+assets and six historical service definitions. Passkey/TOTP, scoped-token and
+application-assignment checks pass. Actual previous-to-current upgrade and
+coordinated rollback pass. The independent report/source checker passes.
+
+This uses the retained one-vCPU/two-GiB Ubuntu 24.04 lab. Its original record
+describes a prepared OS rather than a completed qualification. The runner now
+accepts that explicitly identified preparation state only with matching VM,
+release/architecture and image/package/provisioner identities. It records
+`initial_preparation_kind=prepared-only` and never rewrites the original record
+as a pass. A regression rejects incomplete or mismatched preparation records.
+
+This closes the new candidate's controlled-backend interruption, replacement,
+upgrade and rollback repetition. It is functional recovery evidence. Clean-OS
+coordinated business recovery on this exact package, actual deployment
+qualification and capacity are separate gates. No new VM was created.
+
 ## Selected upload-reservation build, 9 November 2026
 
 `artifacts/m2-operational-9dffe4f1/result.json` passes the full functional

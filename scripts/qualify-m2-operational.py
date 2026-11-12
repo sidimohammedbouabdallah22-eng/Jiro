@@ -38,14 +38,28 @@ class TLSConnection(http.client.HTTPSConnection):
         self.sock = self.fixture_context.wrap_socket(raw, server_hostname=self.host)
 
 
+def validate_vm_record(record, vm):
+    if record.get('vm') != vm.name or not re.fullmatch(r'openwaf-m2-(22|24)\.04-[a-f0-9]{8}', vm.name):
+        raise RuntimeError('requires an owned disposable qualification VM')
+    if record.get('passed') is True:
+        return 'previously-qualified'
+    prepared = (record.get('passed') is False and record.get('prepared') is True and
+        record.get('qualification_performed') is False and record.get('architecture') == 'amd64' and
+        record.get('release') == vm.name.split('-')[2] and record.get('memory_mib', 0) >= 2048 and
+        record.get('cpus') in [1, 2] and all(re.fullmatch(r'[a-f0-9]{64}', record.get(key, ''))
+        for key in ['image_sha256', 'package_sha256', 'provisioner_sha256']))
+    if not prepared:
+        raise RuntimeError('requires a prepared or previously qualified owned VM')
+    return 'prepared-only'
+
+
 class Qualification:
     def __init__(self, args):
         self.args = args
         self.repo = Path(__file__).resolve().parents[1]
         self.vm = args.vm_dir.resolve(strict=True)
         record = json.loads((self.vm / "result.json").read_text())
-        if record["vm"] != self.vm.name or not record["passed"] or not re.fullmatch(r"openwaf-m2-(22|24)\.04-[a-f0-9]{8}", self.vm.name):
-            raise RuntimeError("requires an owned passing disposable qualification VM")
+        preparation_kind = validate_vm_record(record, self.vm)
         allowed = (self.repo / "artifacts/m2-vms").resolve()
         if self.vm.parent != allowed:
             raise RuntimeError("VM is outside the qualification workspace")
@@ -83,6 +97,7 @@ class Qualification:
                            guest_helper_sha256=hashlib.sha256((self.repo / "scripts/m2_guest.py").read_bytes()).hexdigest(),
                            sizing_performed=not args.functional_only, phases=[], power_cuts=[], passed=False)
         self.report["package_inputs"] = self.package_inputs
+        self.report['initial_preparation_kind'] = preparation_kind
 
     def execute(self, arguments, timeout=300, input_data=None, check=True):
         result = subprocess.run([str(value) for value in arguments], input=input_data, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)

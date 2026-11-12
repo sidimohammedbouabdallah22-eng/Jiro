@@ -1,5 +1,6 @@
 """Keep qualification fixture replacement confined to owned service identities."""
 import json
+import importlib.util
 import os
 from pathlib import Path
 import sys
@@ -17,6 +18,20 @@ else:
 
 
 class OperationalFixtureTests(unittest.TestCase):
+    def test_prepared_vm_is_eligible_without_claiming_a_previous_pass(self):
+        spec = importlib.util.spec_from_file_location('operational_guard', Path(__file__).with_name('qualify-m2-operational.py'))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        vm = Path('openwaf-m2-24.04-1234abcd')
+        record = dict(vm=vm.name,passed=False,prepared=True,qualification_performed=False,
+            architecture='amd64',release='24.04',memory_mib=2048,cpus=1,
+            image_sha256='1'*64,package_sha256='2'*64,provisioner_sha256='3'*64)
+        self.assertEqual(module.validate_vm_record(record,vm), 'prepared-only')
+        for changes in [dict(qualification_performed=True),dict(prepared=False),
+                        dict(image_sha256='missing'),dict(vm='other'),dict(architecture='arm64')]:
+            with self.subTest(changes=changes),self.assertRaises(RuntimeError):
+                module.validate_vm_record(dict(record,**changes),vm)
+
     def test_service_override_directory_created_on_first_use(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -1,5 +1,16 @@
 # Jiro roadmap toward a dependable small-business WAF
 
+M4 operator-testing update on 12 November 2026. The current candidate passes
+three guest power cuts, replacement recovery and exact previous-to-current
+upgrade/rollback. A dedicated manual lab now runs the Windows candidate with
+separate policy/event storage and retained Dolibarr/PrestaShop recovery copies.
+Its local browser, real CRS blocks, business sign-ins and policy/event persistence
+are checked before operator handoff. Operator feedback can begin now. Next are
+exact-build fresh-OS coordinated business recovery, selected-deployment browser/
+TLS/identity/recipient/off-host checks, independent review and the 30-day pilot.
+[Manual testing](docs/MANUAL-TESTING.md),
+[recovery evidence](docs/M4-RECOVERY-REHEARSAL.md).
+
 M4 update on 12 November 2026. Management certificate health now participates
 in gateway health/status/metrics. The resulting candidate passes full tests,
 vet and 5,193 CRS cases on both platforms, named local TLS and Keycloak recovery,
@@ -7,8 +18,9 @@ and independent watchdog supervision. Exact pending-event recovery and all final
 receiver bytes verify. The new candidate also passes full business/endurance
 repetition after fixing the owned WSL time-sync conflict and resource replay
 boundary. Peak minute CPU is 79.44% against an 80% cap. Next are package-sensitive
-fresh-host, power-cut and upgrade/rollback repeats, actual deployment browser/
-recipient/off-host qualification, independent review and the 30-day pilot.
+exact-build fresh-OS business recovery and actual deployment browser/recipient/
+off-host qualification, independent review and the 30-day pilot. The controlled-
+backend power-cut and upgrade/rollback repetition now passes as recorded above.
 M4 remains open.
 [Operational evidence and candidate boundaries](docs/M4-IDENTITY-OPERATIONS.md).
 

@@ -8,9 +8,13 @@ The new candidate also passes the full 21-minute business/endurance repeat
 after correcting competing time synchronization in the owned WSL lab. All
 19,346 requests, 178 uploads and 5,868 event occurrences reconcile. The busiest
 minute uses 79.44% of the allocation against an 80% cap, leaving narrow margin.
-The older package below retains historical fresh-host, power-cut and upgrade/
-rollback evidence. Repeat those package-sensitive gates before release or pilot
-entry. [Current operational evidence and limits](M4-IDENTITY-OPERATIONS.md).
+The new candidate now also passes three power cuts, replacement recovery and
+the actual previous-to-current upgrade/rollback pair. Exact-build coordinated
+fresh-OS business recovery remains open. An isolated manual lab is available
+with real business recovery copies and persistent console state.
+[Recovery evidence](M4-RECOVERY-REHEARSAL.md),
+[manual testing checklist](MANUAL-TESTING.md),
+[current operational scope](M4-IDENTITY-OPERATIONS.md).
 
 9 November 2026, coordinated fresh-host business recovery passes on a new
 one-vCPU/four-GiB Ubuntu 24.04 VM. Both databases, installed applications,
