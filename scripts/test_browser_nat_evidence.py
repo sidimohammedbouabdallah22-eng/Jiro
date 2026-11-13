@@ -37,6 +37,30 @@ class BrowserEvidenceTests(unittest.TestCase):
             changed=dict(schedule);changed[key]=value
             with self.assertRaises(AssertionError):checker.schedule_seconds(dict(endurance_schedule=changed),'nat-shared-abuse')
 
+    def test_persistence_failure_does_not_masquerade_as_an_undrained_queue(self):
+        for counter in ['event_persistence_errors','queue_dropped','write_failed','ingest_timeouts']:
+            storage=dict(healthy=False,pending_writes=0,queue_dropped=0,write_failed=0,ingest_timeouts=0,
+                         export=dict(healthy=True,pending_records=0))
+            status=dict(summary=dict(event_persistence_errors=0),storage=storage,
+                        resources=dict(active=0,pending_admissions=0,reserved_buffer_bytes=0))
+            if counter=='event_persistence_errors':status['summary'][counter]=1
+            else:storage[counter]=1
+            lab=Lab.__new__(Lab);lab.admin=Mock(return_value=status)
+            with patch('joint_business_lab.time.sleep') as wait,self.assertRaisesRegex(AssertionError,'security event persistence failed'):
+                lab.drain()
+            wait.assert_not_called();lab.admin.assert_called_once_with('status')
+
+    def test_recovered_export_retry_is_not_an_ingest_failure(self):
+        import copy
+        status=dict(summary=dict(event_persistence_errors=0),
+            storage=dict(healthy=True,pending_writes=0,queue_dropped=0,write_failed=0,ingest_timeouts=0,
+                         export=dict(healthy=True,pending_records=0,failures=1)),
+            resources=dict(active=0,pending_admissions=0,reserved_buffer_bytes=0))
+        waiting=copy.deepcopy(status);waiting['storage']['export'].update(healthy=False,pending_records=1)
+        lab=Lab.__new__(Lab);lab.admin=Mock(side_effect=[waiting,status])
+        with patch('joint_business_lab.time.sleep') as wait:self.assertEqual(lab.drain(),status)
+        wait.assert_called_once()
+
     def test_later_phase_samples_cannot_fill_an_incomplete_resource_window(self):
         raw = '\n'.join(json.dumps(dict(monotonic=i, cpus=4, processes={}, containers={},
             host_cpu_ticks=[i+1]*8,host_available_kib=1024)) for i in range(122))

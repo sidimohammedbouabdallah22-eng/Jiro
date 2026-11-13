@@ -27,11 +27,20 @@ class BrowserProxy:
             def log_message(self, *args):
                 pass
 
+            def deny(self, status):
+                # Cancellation of a denied request must not escape the handler.
+                try:
+                    self.send_error(status)
+                except OSError:
+                    pass
+                finally:
+                    self.close_connection = True
+
             def do_CONNECT(self):
                 target = urlsplit('http://' + self.path)
                 if target.hostname not in ['erp.joint.test','shop.joint.test'] or target.port != lab.ports['proxy']:
                     owner.blocked.append(dict(profile=owner.profile, host=target.hostname))
-                    self.send_error(403)
+                    self.deny(403)
                     return
                 self.tunnel_origin = 'http://' + self.path
                 self.send_response(200,'Connection established')
@@ -45,22 +54,22 @@ class BrowserProxy:
                 apps = {'erp.joint.test': 'dolibarr', 'shop.joint.test': 'prestashop'}
                 if target.scheme != 'http' or target.hostname not in apps or target.port != lab.ports['proxy']:
                     owner.blocked.append(dict(profile=owner.profile, host=target.hostname))
-                    self.send_error(403)
+                    self.deny(403)
                     return
                 app = apps[target.hostname]
                 lane_name = owner.lane_name
                 lane = lab.lanes[lane_name]
                 length = int(self.headers.get('Content-Length', '0'))
                 if length < 0 or length > 2 << 20 or self.headers.get('Transfer-Encoding'):
-                    self.send_error(400)
+                    self.deny(400)
                     return
                 body = self.rfile.read(length)
                 if len(body) != length:
-                    self.send_error(400)
+                    self.deny(400)
                     return
                 if not owner.slots.acquire(timeout=10):
                     owner.saturated += 1
-                    self.send_error(503)
+                    self.deny(503)
                     return
                 with owner.condition:
                     owner.active += 1

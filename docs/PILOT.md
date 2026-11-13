@@ -1,5 +1,19 @@
 # Preparing the 30-day pilot
 
+13 November 2026: the longer browser run is retained as FAILED. The 15-minute
+ERP and storefront phases each pass their native checks, but joint abuse
+exceeds its schedule and wave-latency budgets and records five ingest ACK
+timeouts. All 41,246 captured requests and 11,912 security occurrences reconcile
+across 3,519 identical sender/receiver records; the export outbox is empty.
+No event loss is found in this capture. The 30-minute shared-source phase did
+not run. CPU windows remain below budget, while high guest I/O pressure motivates
+storage-path investigation; a unique cause is not established. The lab restores
+its configuration and stops. Proxy cancellation and misleading drain diagnostics
+are fixed with regressions; all 125 focused tests pass. Next: isolate storage
+and artifact-write latency, correct the cause, then rerun the full sequence.
+M4 remains open; no business pilot or manual testing started.
+[Failure evidence and next investigation](M4-EXTENDED-ENDURANCE.md).
+
 12 November 2026, live Linux service observations pass before checkpoint and
 after restoration in the owned reference lab. The running/installed binary and
 policy, process continuity, non-root/no-capability operation, sandbox and finite

@@ -210,6 +210,8 @@ class Lab:
         while True:
             status = self.admin('status')
             storage = status['storage']
+            if status['summary']['event_persistence_errors'] or any(storage[key] for key in ['queue_dropped','write_failed','ingest_timeouts']):
+                raise AssertionError('security event persistence failed; inspect retained counters and commit latency')
             if not status['resources']['active'] and not status['resources'].get('pending_admissions', 0) and not storage['pending_writes'] and not storage['export']['pending_records'] and storage['healthy'] and storage['export']['healthy']:
                 break
             assert time.monotonic() < deadline, 'inspection or delivery did not drain'
