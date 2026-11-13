@@ -1,5 +1,50 @@
 # Extended browser and shared-source endurance
 
+## 13 November: complete instrumented repeat passes
+
+The selected unchanged runtime completes the full 76-minute workload in the
+owned four-CPU/four-GiB WSL service slice: baseline 60 seconds, ERP/storefront/
+joint abuse 900 seconds each, then shared-source abuse 1,800 seconds.
+Independent verification of `m4-business-abuse-3bf23102` accepts every phase and
+reconciles 73,156 requests, 1,216 authenticated browser sessions, 618 exact files
+(442,982,400 bytes), 7,160 identical sender/receiver security records and 24,520
+occurrences. The export outbox is empty. There are zero ingest timeouts, queue
+drops or write failures. Four export attempts fail transiently and recover;
+this is not a zero-retry result. Original policies and business state restore,
+prior-file integrity checks pass, and owned WSL shuts down gracefully.
+
+| Profile | Seconds | Navigation p95 ms | File p95 ms | Maximum minute CPU % |
+| --- | ---: | ---: | ---: | ---: |
+| Baseline | 60 | 1697.217 | 3188.305 | 23.49 |
+| ERP abuse | 900 | 1023.883 | 3466.597 | 28.28 |
+| Storefront abuse | 900 | 1149.155 | 3708.389 | 56.06 |
+| Joint abuse | 900 | 1137.137 | 3984.437 | 53.10 |
+| Shared-source abuse | 1800 | 1116.166 | 4100.485 | 63.26 |
+
+All individual wave and file limits also pass: maximum wave 13,088.634 ms and
+maximum file round trip 5,474.491 ms. Report-publication timings include a maximum
+per-wave write of 10.810 ms, serialization of 38.993 ms and final write of
+41.632 ms. Maximum browser shutdown is 1,265.392 ms. All publication overhead
+remains within the existing end-to-end schedule budget. The 4,597 guest samples
+have a maximum gap of 1.025 seconds and maximum collection cost of 49.900 ms.
+
+Event commit time still reaches 4,602.022 ms. Auxiliary read-only Windows and
+administration observations cover only part of the run; they are diagnostic,
+not additional qualification gates. Around the observed commit-maximum increase,
+host disk counters reach 55.059 ms per transfer and queue depth nine. This is a
+correlation, not proof of a unique cause. Sampling is too coarse to attribute a
+particular filesystem operation or establish that the old failure is fixed.
+
+This is one complete retained pass. The earlier `m4-business-abuse-13f08d52`
+failure remains failed and its cause remains unresolved. No WAF runtime, rules,
+schema, acknowledgement deadline or durability setting changes in this repeat.
+M4 remains open. Next: correlate retained guest/process I/O and recovered export
+errors with the host-storage spike, then test a bounded controlled I/O-contention
+case before claiming the intermittent delay is resolved. Deployment-specific
+qualification, real alert delivery, external review and the reviewed pilot
+remain separate open gates.
+
+
 ## 13 November: publication and I/O diagnosis
 
 The browser observer now records serialization and write intervals for every

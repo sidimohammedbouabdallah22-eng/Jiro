@@ -1,5 +1,16 @@
 # Progress toward an SMB deployment
 
+13 November 2026: the complete instrumented 76-minute endurance repeat passes
+all five native and independent gates. Exact accounting covers 73,156 requests,
+618 files and 24,520 security occurrences across 7,160 sender/receiver records.
+Zero ingest timeouts or dropped writes; four transient export failures recover
+and the outbox drains. The owned lab restores and stops gracefully. Commit tails
+still reach 4.602 seconds and correlate with a host disk spike; no unique cause
+or fix for the earlier failed run is claimed. No runtime or durability change.
+Next: investigate that retained I/O/export correlation and controlled contention;
+M4 remains open, with deployment qualification, external review and pilot pending.
+[Full-run evidence and limits](M4-EXTENDED-ENDURANCE.md).
+
 13 November 2026: browser-publication and Linux process/cgroup I/O timing
 now verify against retained source and report bytes. The five one-minute browser
 profiles pass; independent checking reconciles 4,314 requests, 50 files and
