@@ -1,5 +1,15 @@
 # Jiro roadmap toward a dependable small-business WAF
 
+13 November 2026: browser-publication and Linux process/cgroup I/O timing
+now verify against retained source and report bytes. The five one-minute browser
+profiles pass; independent checking reconciles 4,314 requests, 50 files and
+1,091 security occurrences, with zero ingest timeouts or export failures.
+Maximum per-wave report write is 2.717 ms in this short run. The long-run stall
+is not reproduced or fixed. No WAF runtime, rules or durability change.
+Next: run the complete extended sequence with these measurements, isolate any
+recurring stall and correct its demonstrated cause. M4 remains open.
+[Timing evidence and limits](docs/M4-EXTENDED-ENDURANCE.md).
+
 13 November 2026: actual Go event-store/export diagnostics use unchanged
 candidate packages and seeded 3,500/10,000-row profiles. Idle and timed Windows
 artifact-publication comparisons have zero ingest ACK errors, exact captured

@@ -43,3 +43,25 @@ test('an overloaded wave retains lateness and runs every scheduled wave', () => 
   assert.deepEqual(delays, [0, 5000, 10000]);
   assert.equal(now, 60000);
 });
+
+
+test('publication timing binds UTF-8 bytes and separates serialization from writes', async () => {
+  const { timedPublication } = require('./browser-nat.cjs');
+  const { createHash } = require('node:crypto');
+  const values = [100, 102, 107];
+  let written;
+  const result = await timedPublication({ label: 'é' }, 'synthetic', 90, 2,
+    () => values.shift(), async (path, data) => { assert.equal(path, 'synthetic'); written = data; });
+  assert.equal(result.started_ms, 10);
+  assert.equal(result.serialization_ms, 2);
+  assert.equal(result.write_ms, 5);
+  assert.equal(result.finished_ms, 17);
+  assert.equal(result.bytes, Buffer.byteLength(written));
+  assert.equal(result.sha256, createHash('sha256').update(written).digest('hex'));
+});
+
+test('failed publication cannot return a successful timing record', async () => {
+  const { timedPublication } = require('./browser-nat.cjs');
+  await assert.rejects(timedPublication({}, 'synthetic', 0, 0, () => 1,
+    async () => { throw new Error('synthetic write failure'); }), /synthetic write failure/);
+});

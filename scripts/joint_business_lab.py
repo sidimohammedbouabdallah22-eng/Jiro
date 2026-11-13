@@ -184,6 +184,7 @@ class Lab:
         self.fixture = self.guest('setup', self.fixture)
         self.report['backend_keepalive_directives']=self.fixture.get('backend_keepalive_directives',{})
         self.report['sampler_version']=self.fixture.get('sampler_version',1)
+        if 'io_schema' in self.fixture:self.report['io_schema']=self.fixture['io_schema']
         self.report['guest_clocksource']=self.fixture['guest_clocksource']
         self.report['guest_kernel']=self.fixture['guest_kernel']
         if 'allocation_profile' in self.fixture:

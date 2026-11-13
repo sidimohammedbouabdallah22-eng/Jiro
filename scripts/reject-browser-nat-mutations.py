@@ -32,6 +32,11 @@ def main():
         'business-state':lambda r:r['store_after']['orders'].__setitem__('sha256','0'*64),
         'cpu-restoration':lambda r:r.__setitem__('original_cpu_restored',False),
     }
+    if original.get('io_schema')==1:
+        mutations['missing-io-coverage'] = lambda r:r.pop('io_schema')
+    if 'browser_publication_sha256' in original['phases'][0]:
+        mutations['publication-binding'] = lambda r:r['phases'][0].__setitem__('browser_publication_sha256','0'*64)
+        mutations['missing-publication'] = lambda r:r['phases'][0].pop('browser_publication_file')
     if 'gomaxprocs' in original.get('gateway_cpu_control',{}):
         mutations['gateway-parallelism'] = lambda r:r['gateway_cpu_control'].__setitem__(
             'gomaxprocs',2 if r['gateway_cpu_control']['gomaxprocs']==0 else 0)
@@ -86,6 +91,16 @@ def main():
             changed = copy.deepcopy(original)
             changed['phases'][0]['browser_result'] = data_path.name
             changed['phases'][0]['browser_result_sha256'] = checker.sha(data_path.read_bytes())
+            if 'browser_publication_file' in original['phases'][0]:
+                metadata=json.loads((args.report.parent/original['phases'][0]['browser_publication_file']).read_text())
+                metadata['report_sha256']=changed['phases'][0]['browser_result_sha256']
+                metadata['final']['sha256']=metadata['report_sha256']
+                metadata['final']['bytes']=len(data_path.read_bytes())
+                sidecar=Path(str(data_path)+'.publication.json')
+                assert not sidecar.exists(), 'retain existing negative publication evidence'
+                sidecar.write_text(json.dumps(metadata))
+                changed['phases'][0]['browser_publication_file']=sidecar.name
+                changed['phases'][0]['browser_publication_sha256']=checker.sha(sidecar.read_bytes())
             path = args.report.parent/('rejected-browser-'+name+'.json')
             assert not path.exists(), 'retain existing negative evidence'
             path.write_text(json.dumps(changed))

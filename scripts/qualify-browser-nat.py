@@ -149,6 +149,13 @@ def phase(lab, proxies, name, controls, shared, waves, sequential=False,
                  elapsed_seconds=time.monotonic()-started,
                  proxy_errors=sum('error' in row for row in rows),
                  blocked_external=[row for proxy in proxies for row in proxy.blocked if row['profile']==name])
+    publication_path=Path(str(result_path)+'.publication.json')
+    publication_raw=publication_path.read_bytes(); assert len(publication_raw)<=65536
+    publication=json.loads(publication_raw)
+    assert publication['schema']==1 and publication['profile']==name
+    assert publication['report_sha256']==facts['browser_result_sha256']
+    facts.update(browser_publication_file=publication_path.name,
+                 browser_publication_sha256=sha(publication_raw))
     if seconds:
         abuse_rows = [row for row in rows if row['role'] == 'abuse']
         browser_rows = [row for row in rows if row['role'] == 'browser']

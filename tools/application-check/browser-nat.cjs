@@ -24,6 +24,17 @@ async function saveFailureArtifacts(page, directory, prefix, clean) {
   return errors;
 }
 
+async function timedPublication(report, outputPath, epoch, wave, clock = () => performance.now(), write = fs.writeFile) {
+  const begin = clock();
+  const data = JSON.stringify(report, null, 2);
+  const serialized = clock();
+  await write(outputPath, data);
+  const end = clock();
+  return { wave, started_ms: begin - epoch, serialization_ms: serialized - begin,
+    write_ms: end - serialized, finished_ms: end - epoch, bytes: Buffer.byteLength(data),
+    sha256: createHash('sha256').update(data).digest('hex') };
+}
+
 async function main() {
   const [privatePath, outputPath] = process.argv.slice(2);
   const f = JSON.parse(await fs.readFile(privatePath, 'utf8'));
@@ -162,8 +173,10 @@ async function main() {
     }
     return facts;
   }
+  const epoch = performance.now();
+  report.publication_version = 1;
+  report.publications = [];
   try {
-    const epoch = performance.now();
     report.schedule_version = 2;
     report.interval_ms = f.intervalMs;
     const apiContext = await browser.newContext({ proxy: { server: f.proxies[0], bypass: '<-loopback>' } });
@@ -185,7 +198,7 @@ async function main() {
       report.waves.push({ wave, sessions: results, elapsed_ms: performance.now() - start,
         scheduled_start_ms: scheduledStart, started_ms: start - epoch,
         start_delay_ms: Math.max(0, start - epoch - scheduledStart) });
-      await fs.writeFile(outputPath, JSON.stringify(report, null, 2));
+      report.publications.push(await timedPublication(report, outputPath, epoch, wave));
     }
     report.work_elapsed_ms = performance.now() - epoch;
     report.passed = report.waves.every(wave => wave.sessions.every(session => session.passed)) &&
@@ -195,11 +208,15 @@ async function main() {
     report.harness_error = clean(error.message).slice(0, 2400);
     throw error;
   } finally {
+    const closing = performance.now();
     await browser.close();
-    await fs.writeFile(outputPath, JSON.stringify(report, null, 2));
+    report.browser_close_ms = performance.now() - closing;
+    const publication = await timedPublication(report, outputPath, epoch, -1);
+    await fs.writeFile(outputPath + '.publication.json', JSON.stringify({ schema: 1, profile: f.profile,
+      report_sha256: publication.sha256, final: publication }));
   }
 }
-module.exports = { waveDelay, saveFailureArtifacts };
+module.exports = { waveDelay, saveFailureArtifacts, timedPublication };
 if (require.main === module) {
   main().catch(error => { console.error(error.name); process.exitCode = 1; });
 }

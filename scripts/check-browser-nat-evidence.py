@@ -4,6 +4,8 @@ import base64
 from collections import Counter
 import hashlib
 import json
+import math
+import re
 from pathlib import Path
 import sqlite3
 import tarfile
@@ -29,6 +31,64 @@ def schedule_seconds(report,name):
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def publication_proof(browser, metadata, report_hash):
+    """Validate publication intervals without excluding them from workload budgets."""
+    assert type(browser.get('publication_version')) is int and browser['publication_version']==1
+    assert set(metadata)=={'schema','profile','report_sha256','final'}
+    assert type(metadata['schema']) is int and metadata['schema']==1
+    assert metadata['profile']==browser['profile'] and metadata['report_sha256']==report_hash
+    def number(value):
+        assert type(value) in (int,float) and math.isfinite(value) and value>=0
+        return value
+    def item(value, wave):
+        assert set(value)=={'wave','started_ms','serialization_ms','write_ms','finished_ms','bytes','sha256'}
+        assert type(value['wave']) is int and value['wave']==wave
+        for key in ['started_ms','serialization_ms','write_ms','finished_ms']:number(value[key])
+        assert abs(value['finished_ms']-value['started_ms']-value['serialization_ms']-value['write_ms'])<.01
+        assert type(value['bytes']) is int and 0<value['bytes']<=32<<20
+        assert re.fullmatch('[0-9a-f]{64}',value['sha256'])
+    publications=browser['publications']; assert len(publications)==len(browser['waves'])
+    previous=0
+    for index,(wave,publication) in enumerate(zip(browser['waves'],publications)):
+        item(publication,index)
+        assert number(wave['started_ms'])+.01>=previous
+        assert publication['started_ms']+.01>=wave['started_ms']+number(wave['elapsed_ms'])
+        assert publication['finished_ms']<=number(browser['work_elapsed_ms'])+.01
+        previous=publication['finished_ms']
+    final=metadata['final']; item(final,-1)
+    assert final['started_ms']+.01>=number(browser['work_elapsed_ms'])+number(browser['browser_close_ms'])
+    assert final['sha256']==report_hash
+    return final['finished_ms']
+
+
+def io_proof(samples):
+    """Require process trace coverage; expose unsupported cgroup accounting."""
+    previous={}
+    for sample in samples:
+        assert type(sample.get('io_schema')) is int and sample['io_schema']==1
+        for name in ['gateway','collector']:
+            process=sample['processes'][name]; trace=process['io']
+            assert trace['available'] is True and set(trace)=={'available','counters'}
+            counters=trace['counters']
+            assert set(counters)=={'rchar','wchar','syscr','syscw','read_bytes','write_bytes','cancelled_write_bytes'}
+            assert all(type(value) is int and value>=0 for value in counters.values())
+            identity=(name,process['pid'],process['start_ticks'])
+            if identity in previous:
+                assert all(counters[key]>=previous[identity][key] for key in counters)
+            previous[identity]=counters
+        assert set(sample['cgroup_io'])==set(sample['containers'])
+        for trace in [sample['gateway_io'],*sample['cgroup_io'].values()]:
+            assert type(trace['available']) is bool
+            if not trace['available']:
+                assert set(trace)=={'available','reason'} and trace['reason'] in ['unreadable','malformed']
+                continue
+            assert set(trace)=={'available','counters'}
+            for device,values in trace['counters'].items():
+                assert re.fullmatch(r'\d+:\d+',device)
+                assert set(values)=={'rbytes','wbytes','rios','wios'}
+                assert all(type(value) is int and value>=0 for value in values.values())
 
 
 def p95(values):
@@ -128,6 +188,9 @@ def check(path, package):
     raw = (out/'resources.jsonl').read_bytes()
     assert sha(raw) == report['capture']['resources_sha256']
     native = [json.loads(line) for line in raw.splitlines()]
+    if b"f['io_schema']=1" in (out/'source/m4_joint_business_guest.py').read_bytes():
+        assert type(report.get('io_schema')) is int and report['io_schema']==1
+        io_proof(native)
     assert all(('allocation' in sample) == (report.get('lab_environment') == 'wsl2') for sample in native)
     if report.get('lab_environment') == 'wsl2':
         assert all(sample['host_cpus'] == report['guest_logical_cpus'] for sample in native)
@@ -180,6 +243,16 @@ def check(path, package):
         browser_path = out/phase['browser_result']
         assert sha(browser_path.read_bytes()) == phase['browser_result_sha256']
         browser = json.loads(browser_path.read_text())
+        if b'report.publication_version = 1' in (out/'source/browser-nat.cjs').read_bytes():
+            assert {'browser_publication_file','browser_publication_sha256'} <= phase.keys()
+            publication_path=out/phase['browser_publication_file']
+            assert publication_path.name==browser_path.name+'.publication.json' and publication_path.parent==out
+            publication_raw=publication_path.read_bytes(); assert len(publication_raw)<=65536
+            assert sha(publication_raw)==phase['browser_publication_sha256']
+            publication_metadata=json.loads(publication_raw)
+            final_ms=publication_proof(browser,publication_metadata,phase['browser_result_sha256'])
+            assert publication_metadata['final']['bytes']==browser_path.stat().st_size
+            assert final_ms<=phase.get('browser_active_seconds',phase['active_work_seconds'])*1000+.01
         assert browser['profile'] == phase['name'] and browser['browser_version']
         assert len(browser['waves']) == phase['waves']
         schedule_version = browser.get('schedule_version',1)

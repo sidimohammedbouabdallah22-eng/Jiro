@@ -18,6 +18,38 @@ spec.loader.exec_module(checker)
 
 
 class BrowserEvidenceTests(unittest.TestCase):
+    def test_publication_proof_rejects_missing_or_impossible_timing(self):
+        import copy
+        digest='a'*64
+        publication=dict(wave=0,started_ms=10,serialization_ms=1,write_ms=2,finished_ms=13,bytes=10,sha256=digest)
+        browser=dict(profile='test',publication_version=1,publications=[publication],
+                     waves=[dict(started_ms=0,elapsed_ms=10)],work_elapsed_ms=14,browser_close_ms=2)
+        final=dict(publication,wave=-1,started_ms=16,finished_ms=19)
+        metadata=dict(schema=1,profile='test',report_sha256=digest,final=final)
+        self.assertEqual(checker.publication_proof(browser,metadata,digest),19)
+        mutations=[lambda b,m:b.pop('publication_version'),lambda b,m:b.update(publications=[]),
+            lambda b,m:m.update(report_sha256='b'*64),
+            lambda b,m:b['publications'][0].update(write_ms=float('nan')),
+            lambda b,m:b['publications'][0].update(started_ms=9,finished_ms=12),
+            lambda b,m:m['final'].update(started_ms=15,finished_ms=18),
+            lambda b,m:b['publications'][0].update(bytes=True)]
+        for mutate in mutations:
+            b,m=copy.deepcopy(browser),copy.deepcopy(metadata);mutate(b,m)
+            with self.assertRaises((AssertionError,KeyError)):checker.publication_proof(b,m,digest)
+
+    def test_io_trace_rejects_missing_and_regressing_process_counters(self):
+        import copy
+        values={key:10 for key in ['rchar','wchar','syscr','syscw','read_bytes','write_bytes','cancelled_write_bytes']}
+        process=dict(pid=1,start_ticks=2,io=dict(available=True,counters=values))
+        sample=dict(io_schema=1,processes=dict(gateway=process,collector=copy.deepcopy(process)),
+                    containers={},cgroup_io={},gateway_io=dict(available=True,counters={}))
+        checker.io_proof([sample,copy.deepcopy(sample)])
+        for missing in [False,True]:
+            changed=copy.deepcopy(sample)
+            if missing:changed['processes']['gateway']['io']=dict(available=False,reason='unreadable')
+            else:changed['processes']['gateway']['io']['counters']['write_bytes']=9
+            with self.assertRaises(AssertionError):checker.io_proof([sample,changed])
+
     def test_extended_schedule_is_bounded_and_independently_reconstructed(self):
         spec=importlib.util.spec_from_file_location('duration_runner',Path(__file__).with_name('qualify-browser-nat.py'))
         runner=importlib.util.module_from_spec(spec);spec.loader.exec_module(runner)

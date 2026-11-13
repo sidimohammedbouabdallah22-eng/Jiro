@@ -34,6 +34,28 @@ def docker_file(container,path):
     with tarfile.open(fileobj=io.BytesIO(p.stdout)) as tar:return tar.extractfile(next(m for m in tar if m.isfile())).read()
 
 
+def io_sample(path, cgroup=False):
+    """Retain explicit missing/malformed counters rather than inventing zero I/O."""
+    try:
+        text=Path(path).read_text()
+        if cgroup:
+            counters={}
+            for line in text.splitlines():
+                device,*fields=line.split()
+                if not re.fullmatch(r'\d+:\d+',device) or device in counters:raise ValueError()
+                values=dict(field.split('=',1) for field in fields)
+                counters[device]={key:int(values[key]) for key in ['rbytes','wbytes','rios','wios']}
+            values=[v for device in counters.values() for v in device.values()]
+        else:
+            fields=dict(line.split(':',1) for line in text.splitlines())
+            counters={key:int(fields[key]) for key in ['rchar','wchar','syscr','syscw','read_bytes','write_bytes','cancelled_write_bytes']}
+            values=counters.values()
+        if any(value<0 for value in values):raise ValueError()
+        return dict(available=True,counters=counters)
+    except OSError:return dict(available=False,reason='unreadable')
+    except (ValueError,KeyError):return dict(available=False,reason='malformed')
+
+
 def restore(root,f):
     if (root/'dolibarr-conf.private.php').exists():
         data=(root/'dolibarr-conf.private.php').read_text()
@@ -72,6 +94,7 @@ def main():
         assert set(command(['docker','ps','--format','{{.Names}}']).split())==expected
         f['units']={name:'owaf-joint-'+tag+'-'+name+'.service' for name in ['gateway','collector','monitor']}
         f['sampler_version']=3
+        f['io_schema']=1
         f['guest_clocksource']=Path('/sys/devices/system/clocksource/clocksource0/current_clocksource').read_text().strip()
         f['guest_kernel']=os.uname().release
         f['original_images']={name:json.loads(command(['docker','inspect',f[name]['containers']['app']]))[0]['Image'] for name in ['dolibarr','prestashop']}
@@ -147,7 +170,7 @@ def main():
         with (root/'resources.jsonl').open('a',buffering=1) as stream:
             # Four-hour ceiling covers extended schedules; cleanup stops sampling earlier.
             for _ in range(14400):
-                row=dict(time=time.time(),monotonic=time.monotonic(),cpus=len(os.sched_getaffinity(0)),host_cpus=os.cpu_count(),sampler_version=3,processes={},containers={})
+                row=dict(time=time.time(),monotonic=time.monotonic(),cpus=len(os.sched_getaffinity(0)),host_cpus=os.cpu_count(),sampler_version=3,io_schema=1,processes={},containers={})
                 if environment_kind=='wsl2':
                     row['allocation']=owned_lab_environment.allocation_sample()
                 row['clocksource']=Path('/sys/devices/system/clocksource/clocksource0/current_clocksource').read_text().strip()
@@ -160,6 +183,7 @@ def main():
                         status=Path(f'/proc/{pid}/status').read_text()
                         start_ticks=int(fields[19])
                         row['processes'][name]=dict(pid=pid,start_ticks=start_ticks,cpu_seconds=(int(fields[11])+int(fields[12]))/ticks,rss_kib=int(re.search(r'VmRSS:\s+(\d+)',status)[1]))
+                        row['processes'][name]['io']=io_sample(f'/proc/{pid}/io')
                         row['processes'][name]['schedstat_ns']=[int(value) for value in Path(f'/proc/{pid}/schedstat').read_text().split()]
                         if name=='gateway':
                             path=Path(f'/proc/{pid}/exe')
@@ -177,6 +201,8 @@ def main():
                         path=Path(group);cpu=dict(line.split() for line in (path/'cpu.stat').read_text().splitlines());events=dict(line.split() for line in (path/'memory.events').read_text().splitlines())
                         row['containers'][name]=dict(cpu_seconds=int(cpu['usage_usec'])/1e6,memory_bytes=int((path/'memory.current').read_text()),oom_kill=int(events['oom_kill']))
                     except OSError:row['containers'][name]=dict(unavailable=True)
+                row['cgroup_io']={name:io_sample(Path(group)/'io.stat',True) for name,group in m['cgroups'].items()}
+                row['gateway_io']=io_sample(Path(m['gateway_cgroup'])/'io.stat',True)
                 row['host_cpu_ticks']=[int(x) for x in Path('/proc/stat').read_text().splitlines()[0].split()[1:]];row['host_available_kib']=int(re.search(r'MemAvailable:\s+(\d+)',Path('/proc/meminfo').read_text())[1])
                 if 'gateway_cgroup' in m:
                     group=Path(m['gateway_cgroup'])

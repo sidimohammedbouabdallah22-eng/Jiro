@@ -1,5 +1,48 @@
 # Extended browser and shared-source endurance
 
+## 13 November: publication and I/O diagnosis
+
+The browser observer now records serialization and write intervals for every
+wave report. A separate final-publication record binds the final report bytes
+with SHA-256 and records its write interval. Browser shutdown has its own timing.
+The parent still measures the complete browser process: report publication,
+hashing, shutdown and sidecar publication remain inside the existing schedule
+budget. No latency, CPU, upload, acknowledgement or durability limit is relaxed.
+
+The Linux observer adds one-second process I/O counters for the gateway and
+collector, and cgroup device I/O counters for the gateway and application
+containers. Missing or malformed counters are explicit; the independent checker
+requires complete process I/O coverage for captures made with this observer.
+Empty cgroup device tables mean no counters exposed, not proof of no disk work.
+Process logical bytes must not be confused with physical device bytes.
+
+The independent checker binds timing metadata to the retained report and checks
+interval ordering, durations and process counter continuity. Frozen source
+markers require this evidence even if a report's version flag is removed.
+Historical captures remain verifiable using their original observer format.
+134 focused Python checks and five browser harness tests pass. A retained older
+capture independently re-verifies without modifying its raw files.
+
+The five-profile, 60-second-per-profile screen `m4-business-abuse-ee0efc7f`
+passes all native browser, schedule, latency and CPU gates. Independent checking
+reconciles 4,314 requests, 80 sessions, 50 exact files (35,840,000 bytes),
+334 exported records and 1,091 occurrences. There are zero ingestion timeouts,
+write failures, export failures or pending records. Maximum event commit is
+335.676 ms. All 321 resource samples have process and cgroup I/O coverage.
+Maximum per-wave serialization is 1.877 ms, per-wave write 2.717 ms and final
+report write 0.891 ms. Browser shutdown ranges 161.570?195.742 ms.
+Shared-source file p95 is 7,701.556 ms, below the unchanged 10-second budget.
+These measurements validate the observer; they do not reproduce the long-run
+stall. Gateway logical reads total 305,390,820 bytes while process physical
+read bytes remain zero; counters describe different operations and cannot
+establish the cause of the earlier I/O pressure. Configuration and business
+state restore, prior-file integrity checks pass, and owned WSL shutdown is
+graceful. The independent checker explicitly reports
+`endurance_profile_qualified: false` for this short screen.
+It cannot close the failed extended endurance gate. No runtime, rules, database
+schema or durability changes have been made in this instrumentation step.
+
+
 Idle storage comparisons now retain bounded Windows and owned-WSL evidence.
 They do not reproduce or resolve this failure.
 [Storage investigation](M4-STORAGE-DIAGNOSTICS.md).
