@@ -1,5 +1,9 @@
 # Extended browser and shared-source endurance
 
+Idle storage comparisons now retain bounded Windows and owned-WSL evidence.
+They do not reproduce or resolve this failure.
+[Storage investigation](M4-STORAGE-DIAGNOSTICS.md).
+
 ## Retained failure, 13 November 2026
 
 Run `m4-business-abuse-13f08d52` uses the selected M4 package without changes to

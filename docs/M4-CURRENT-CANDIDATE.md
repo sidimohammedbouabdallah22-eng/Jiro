@@ -1,5 +1,15 @@
 # Current source and qualification ledger
 
+13 November 2026: bounded idle Windows/owned-WSL storage diagnostics do not
+reproduce the extended failure. The Linux FULL/DELETE comparison peaks at
+66.64 ms; the Windows comparison peaks at 370.79 ms. Small fresh Python-SQLite
+samples cannot qualify the actual Go event/export pipeline or rule out
+contention. No production journaling, durability, security or hypervisor setting
+changes. Ownership/busy-lab guards and six diagnostic regressions pass. Next:
+actual-driver contention and artifact-publication timing, then a corrected
+short screen/full endurance repeat. M4 remains open.
+[Measurements and limits](M4-STORAGE-DIAGNOSTICS.md).
+
 13 November 2026: the longer browser run is retained as FAILED. The 15-minute
 ERP and storefront phases each pass their native checks, but joint abuse
 exceeds its schedule and wave-latency budgets and records five ingest ACK
