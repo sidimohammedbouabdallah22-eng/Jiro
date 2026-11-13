@@ -63,6 +63,20 @@ class StorageProbeTests(unittest.TestCase):
         self.assertFalse(any('stop' in part for call in command.call_args_list for part in call.args[0]))
 
 
+    def test_artifact_pressure_is_bounded_and_refuses_existing_files(self):
+        spec=importlib.util.spec_from_file_location('pressure_driver',Path(__file__).with_name('diagnose-owned-storage.py'))
+        driver=importlib.util.module_from_spec(spec);spec.loader.exec_module(driver)
+        class StopAfterOne:
+            def is_set(self):return False
+            def wait(self,seconds):return True
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/'pressure.json';samples=[]
+            driver.artifact_pressure(path,StopAfterOne(),samples)
+            self.assertEqual(len(samples),1);self.assertEqual(samples[0]['bytes'],path.stat().st_size)
+            original=path.read_bytes();errors=[]
+            driver.artifact_pressure(path,StopAfterOne(),errors)
+            self.assertEqual(errors,[dict(error_type='FileExistsError')]);self.assertEqual(path.read_bytes(),original)
+
     def test_registered_distribution_must_use_the_owned_storage_directory(self):
         spec=importlib.util.spec_from_file_location('storage_driver',Path(__file__).with_name('diagnose-owned-storage.py'))
         driver=importlib.util.module_from_spec(spec);spec.loader.exec_module(driver)

@@ -1,5 +1,15 @@
 # Jiro roadmap toward a dependable small-business WAF
 
+13 November 2026: actual Go event-store/export diagnostics use unchanged
+candidate packages and seeded 3,500/10,000-row profiles. Idle and timed Windows
+artifact-publication comparisons have zero ingest ACK errors, exact captured
+payload/sequence/retention/totals accounting. A capture-integration repeat
+retains larger ACK tails up to 351.35 ms, with no acknowledgement errors.
+These short component runs do not reproduce the integrated endurance failure.
+No runtime/schema/durability changes are promoted. Next: full-browser publication
+and relevant I/O timing during controlled joint workload, then a measured fix
+and complete extended repeat. [Component evidence](docs/M4-GO-PERSISTENCE-PROBE.md).
+
 13 November 2026: bounded idle Windows/owned-WSL storage diagnostics do not
 reproduce the extended failure. The Linux FULL/DELETE comparison peaks at
 66.64 ms; the Windows comparison peaks at 370.79 ms. Small fresh Python-SQLite

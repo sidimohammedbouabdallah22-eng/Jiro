@@ -1,5 +1,7 @@
 """Compare Windows and owned WSL storage timing with business services stopped."""
 import argparse
+import base64
+import threading
 import hashlib
 import importlib.util
 import json
@@ -37,9 +39,25 @@ def registered_owned_distribution(config,manifest):
     if Path(base).resolve()!=(manifest.parent/'distribution').resolve():raise ValueError('distribution_storage_outside_owned_fixture')
 
 
+def artifact_pressure(path,stop,samples):
+    payload=json.dumps(dict(synthetic='x'*(6<<20)),separators=(',',':')).encode()
+    try:
+        for index in range(16):
+            if stop.is_set():break
+            begin=time.perf_counter()
+            with path.open('xb' if index==0 else 'wb') as output:
+                if output.write(payload)!=len(payload):raise OSError('partial_artifact_write')
+            samples.append(dict(milliseconds=(time.perf_counter()-begin)*1000,bytes=len(payload)))
+            if stop.wait(15):break
+    except OSError as error:samples.append(dict(error_type=type(error).__name__))
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--manifest',type=Path,required=True)
+    parser.add_argument('--component-binary',type=Path)
+    parser.add_argument('--artifact-contention',action='store_true')
     args=parser.parse_args()
+    if args.artifact_contention and args.component_binary is None:raise ValueError('component_binary_required')
     if os.name!='nt':raise ValueError('windows_host_required')
     repo=Path(__file__).resolve().parents[1];manifest=args.manifest.resolve(strict=True)
     if manifest.parent.parent!=repo/'artifacts' or not re.fullmatch('m4-wsl-qualification-[0-9]{8}',manifest.parent.name) or manifest.name!='fixture.private.json':
@@ -81,6 +99,46 @@ def main():
             '--unit=jiro-storage-'+tag,'--property=RuntimeMaxSec=120','--property=MemoryMax=128M','--slice=jiro-m4.slice',
             'python3',remote,'--root','/var/lib/owaf-storage-'+tag,'--owned-wsl-lab-id',config['lab_id']],seconds=140)
         result['linux']=json.loads(response.stdout.splitlines()[-1]);result['linux_host_elapsed_seconds']=time.monotonic()-begin
+        if args.component_binary is not None:
+            binary=args.component_binary.resolve(strict=True)
+            if binary.stat().st_size>64<<20:raise ValueError('bounded_linux_component_binary_required')
+            binary_data=binary.read_bytes()
+            if not binary_data.startswith(bytes([127,69,76,70])):raise ValueError('bounded_linux_component_binary_required')
+            result['component_binary_sha256']=hashlib.sha256(binary_data).hexdigest()
+            phase='component-preflight'
+            run(['wsl','-d',distribution,'-u','root','--exec','python3','-c',"import shutil;assert shutil.disk_usage('/var/lib').free>256<<20"])
+            phase='component-transfer';component_remote='/tmp/jiro-component-'+tag
+            code="import os,sys,base64,hashlib;os.umask(0o077);data=base64.b64decode(sys.stdin.buffer.read());f=open("+repr(component_remote)+",'xb');f.write(data);f.close();os.chmod("+repr(component_remote)+",0o700);print(hashlib.sha256(data).hexdigest())"
+            transferred=run(['wsl','-d',distribution,'-u','root','--exec','python3','-c',code],data=base64.b64encode(binary_data).decode('ascii'))
+            if transferred.stdout.strip()!=result['component_binary_sha256']:raise ValueError('component_binary_transfer_changed')
+            result['component_transfer_verified']=True
+            pressure_stop=threading.Event();pressure_samples=[];writer=None
+            if args.artifact_contention:
+                writer=threading.Thread(target=artifact_pressure,args=(out/'pressure.json',pressure_stop,pressure_samples),daemon=True);writer.start()
+            phase='component';begin=time.monotonic()
+            try:
+                response=run(['wsl','-d',distribution,'-u','root','--exec','systemd-run','--quiet','--wait','--pipe','--collect',
+                    '--unit=jiro-component-'+tag,'--property=RuntimeMaxSec=240','--property=MemoryMax=512M','--slice=jiro-m4.slice',
+                    component_remote,'--root','/var/lib/owaf-component-'+tag,'--seconds','20','--rate','8'],seconds=260)
+                result['component']=json.loads(response.stdout.splitlines()[-1]);result['component_host_elapsed_seconds']=time.monotonic()-begin
+            finally:
+                pressure_stop.set()
+                if writer is not None:
+                    writer.join(timeout=30)
+                    if writer.is_alive():raise TimeoutError('artifact_writer_stalled')
+                result['artifact_contention']=dict(enabled=args.artifact_contention,interval_seconds=15,samples=pressure_samples)
+            if any('error_type' in item for item in pressure_samples):raise ValueError('artifact_writer_failed')
+            if len(result['component']['profiles'])!=2 or any(p.get('failure') for p in result['component']['profiles']):raise ValueError('component_profile_incomplete')
+            if any(not p['accounting_exact'] or not p['drained'] for p in result['component']['profiles']):raise ValueError('component_accounting_did_not_reconcile')
+            phase='component-capture';component_root='/var/lib/owaf-component-'+tag
+            members=['3500/events.db','3500/collector.db','10000/events.db','10000/collector.db']
+            check="from pathlib import Path;r=Path("+repr(component_root)+");assert r.resolve()==r;names="+repr(members)+";assert all((r/n).is_file() and not (r/n).is_symlink() and (r/n).stat().st_size<=64<<20 for n in names)"
+            run(['wsl','-d',distribution,'-u','root','--exec','python3','-c',check])
+            captured=subprocess.run(['wsl','-d',distribution,'-u','root','--exec','tar','-C',component_root,'-cf','-',*members],capture_output=True,check=True,timeout=60)
+            if len(captured.stdout)>257<<20:raise ValueError('component_capture_too_large')
+            with (out/'component-databases.private.tar').open('xb') as capture:capture.write(captured.stdout)
+            result['component_capture_sha256']=hashlib.sha256(captured.stdout).hexdigest()
+
         result['completed']=True
     except BaseException as error:
         result.update(completed=False,failure_phase=phase,failure_type=type(error).__name__)

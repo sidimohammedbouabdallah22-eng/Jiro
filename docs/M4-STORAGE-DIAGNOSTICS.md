@@ -61,6 +61,10 @@ at 5.37 ms; the original tail latencies remain retained. Its latency summaries
 are recomputed from raw samples, and Windows file bytes/SQLite contents verify.
 The idle observations remain diagnostic only. All 131 focused checks pass.
 
+The actual Go persistence packages now have separate seeded-row and timed
+artifact-publication observations. Those also do not resolve the failure.
+[Component investigation](M4-GO-PERSISTENCE-PROBE.md).
+
 ## Reproduction and boundaries
 
 On the Windows development host with the explicitly owned idle WSL fixture:
@@ -76,14 +80,14 @@ deadlines, and retains small files for inspection. A stuck flush can exceed a
 soft operation deadline; the outer supervisor remains necessary. Linux runs in
 the existing bounded lab slice. Diagnostics always report qualification false.
 
-Six focused regressions cover real writes/SQLite, existing-directory refusal,
+Seven focused regressions cover real writes/SQLite, existing-directory refusal,
 flush failure, busy/unverified Linux rejection, read-only idle preconditions and
-registered-storage ownership checks. No result starts or qualifies a pilot.
+registered-storage ownership checks and bounded artifact-publication controls. No result starts or qualifies a pilot.
 
-Next: measure the actual Go event-store/export pipeline at representative row
-counts under controlled contention. Capture guest/host I/O and browser artifact
-publication timing, then correct the measured cause and pass a short joint
-screen before repeating the full endurance sequence. Keep FULL durability,
-acknowledgement deadlines, latency and headroom budgets unchanged until evidence
-supports a reviewed implementation change. Independent deployment/review/pilot
-gates remain open; personal manual testing stays deferred.
+Next: instrument full-browser serialization, publication and shutdown, plus
+relevant process/host I/O during a controlled joint workflow. The actual Go
+component comparisons are retained separately and have not reproduced the
+integrated stall. Correct the measured cause, pass a short joint screen and
+repeat the full extended sequence. Keep FULL durability, acknowledgement
+budgets, latency and headroom requirements unchanged. Independent deployment,
+review and pilot gates remain open; personal manual testing stays deferred.
