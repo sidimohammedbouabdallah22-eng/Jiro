@@ -41,6 +41,8 @@ With an OIDC issuer, administrator recovery also requires
 than the deployment operator. Evidence must concern the selected deployment,
 not merely a source unit test, synthetic month or functional lab rehearsal.
 Reviewers must examine the underlying test results and unresolved incidents.
+Use the [independent security review handoff](INDEPENDENT-SECURITY-REVIEW.md)
+to define source/artifact scope and required reviewer deliverables.
 Do not change false observations to true simply to produce a passing report.
 
 ## Prepare immutable evidence and run checks
