@@ -22,6 +22,23 @@ fair = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fair)
 
 
+def endurance_schedule(abuse_seconds, shared_seconds=0, extended=False):
+    if abuse_seconds==0:
+        if shared_seconds or extended: raise ValueError('endurance_duration_required')
+        return None
+    maximum=1800 if extended else 300
+    shared=shared_seconds or abuse_seconds
+    for value,limit in [(abuse_seconds,maximum),(shared,3600 if extended else 300)]:
+        if type(value) is not int or not 60<=value<=limit or value%60:
+            raise ValueError('unsupported_endurance_duration')
+    return dict(schema=1,extended=extended,baseline_seconds=60,
+        external_seconds=abuse_seconds,shared_seconds=shared)
+
+
+def browser_deadline(seconds):
+    return max(900,seconds+120)
+
+
 def application_seed(lab, app, payload):
     container = lab.fixture[app]['containers']['app']
     target = '/tmp/openwaf-browser-seed.php'
@@ -91,7 +108,7 @@ def phase(lab, proxies, name, controls, shared, waves, sequential=False,
         thread.start()
     try:
         process = subprocess.run(['node',str(source),str(private_path),str(result_path)],
-                                 capture_output=True,text=True,timeout=900)
+                                 capture_output=True,text=True,timeout=browser_deadline(seconds))
         browser_seconds = time.monotonic()-started
         time.sleep(max(0,seconds-browser_seconds))
     finally:
@@ -158,6 +175,7 @@ def phase(lab, proxies, name, controls, shared, waves, sequential=False,
                      abuse_requests=len(abuse_rows),abuse_body_sha256=sha(heavy),abuse_body_bytes=len(heavy),
                      abuse_statuses=dict(Counter(str(row['status']) for row in abuse_rows)),
                      browser_requests=len(browser_rows),browser_active_seconds=browser_seconds,
+                     browser_deadline_seconds=browser_deadline(seconds),
                      minimum_observation_seconds=observation_seconds,errors=errors,latency=latency,
                      integrity_passed=not errors and all(row['valid'] for row in abuse_rows),
                      responsiveness_passed=responsive,
@@ -191,15 +209,16 @@ def main():
     parser.add_argument('--nat-body-burst-kib',type=int,choices=[0,2048,3072,4096,5120],default=0)
     parser.add_argument('--reserve-upload-body',action='store_true')
     parser.add_argument('--shared-abuse-seconds',type=int,default=0)
+    parser.add_argument('--extended-endurance',action='store_true',help='Allow bounded 30-minute external and 60-minute shared-source phases')
     args = parser.parse_args()
     assert args.disposable_vm or args.wsl_fixture, 'select the disposable VM or an owned WSL2 fixture'
     assert 1 <= args.waves <= 20
-    assert args.abuse_seconds == 0 or (60 <= args.abuse_seconds <= 300 and args.abuse_seconds%60 == 0)
+    schedule=endurance_schedule(args.abuse_seconds,args.shared_abuse_seconds,args.extended_endurance)
     assert args.abuse_seconds or (args.gateway_cpu_quota == 0 and args.nat_client_buffer_mib == 12)
     assert not args.reserve_upload_body or (args.nat_body_rate_kib,args.nat_body_burst_kib) in [(160,4096),(160,5120),(192,5120)]
     assert (args.nat_body_rate_kib,args.nat_body_burst_kib) in [(0,0),(160,2048),(160,3072),(160,4096),(160,5120),(192,5120)], 'unsupported body-rate qualification profile'
     assert args.abuse_seconds or args.nat_body_rate_kib == 0
-    assert args.shared_abuse_seconds == 0 or (args.abuse_seconds and 60 <= args.shared_abuse_seconds <= 300 and args.shared_abuse_seconds%60 == 0)
+
     sources = ['qualify-browser-nat.py','browser_proxy.py','joint_fair_lab.py','joint_business_lab.py',
                'm4_joint_business_guest.py','m4_joint_fair_guest.py','m4_joint_domains.php','m4_joint_files.php',
                'm4_business_guest.py','m4_browser_seed.php','joint_upload_data.py','qualify-joint-fairness.py',
@@ -215,6 +234,7 @@ def main():
     lab.fixture['gateway_gomaxprocs'] = args.gateway_gomaxprocs
     lab.report.update(experiment='Chromium authenticated asset bursts and real shared TCP source',
                       qualification_resources=lab.fixture['qualification_resources'],files=[],screen_only=True)
+    if schedule is not None: lab.report['endurance_schedule']=schedule
     lab.files = []
     source = lab.repo/'tools/application-check/browser-nat.cjs'
     lab.report['browser_source_sha256'] = sha(source.read_bytes())

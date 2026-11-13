@@ -18,6 +18,25 @@ spec.loader.exec_module(checker)
 
 
 class BrowserEvidenceTests(unittest.TestCase):
+    def test_extended_schedule_is_bounded_and_independently_reconstructed(self):
+        spec=importlib.util.spec_from_file_location('duration_runner',Path(__file__).with_name('qualify-browser-nat.py'))
+        runner=importlib.util.module_from_spec(spec);spec.loader.exec_module(runner)
+        schedule=runner.endurance_schedule(900,1800,True)
+        report=dict(endurance_schedule=schedule)
+        expected=[60,900,900,900,1800]
+        names=['nat-baseline','nat-erp-abuse','nat-shop-abuse','nat-both-abuse','nat-shared-abuse']
+        self.assertEqual([checker.schedule_seconds(report,name) for name in names],expected)
+        self.assertEqual(sum(expected),4560)
+        self.assertEqual(runner.browser_deadline(1800),1920)
+        self.assertEqual(runner.browser_deadline(60),900)
+        self.assertIsNone(runner.endurance_schedule(0))
+        self.assertIsNone(checker.schedule_seconds({},'nat-baseline'))
+        for arguments in [(900,0,False),(1801,0,True),(1800,3660,True),(60,61,True),(0,60,False),(0,0,True),(True,0,True)]:
+            with self.assertRaises(ValueError):runner.endurance_schedule(*arguments)
+        for key,value in [('external_seconds',1860),('shared_seconds',3660),('baseline_seconds',120),('extended',1)]:
+            changed=dict(schedule);changed[key]=value
+            with self.assertRaises(AssertionError):checker.schedule_seconds(dict(endurance_schedule=changed),'nat-shared-abuse')
+
     def test_later_phase_samples_cannot_fill_an_incomplete_resource_window(self):
         raw = '\n'.join(json.dumps(dict(monotonic=i, cpus=4, processes={}, containers={},
             host_cpu_ticks=[i+1]*8,host_available_kib=1024)) for i in range(122))

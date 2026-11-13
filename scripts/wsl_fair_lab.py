@@ -68,7 +68,7 @@ class WSLFairLab(FairLab):
             'cat','/etc/jiro-m4-owned-lab.json']).stdout)
         assert marker == dict(lab_id=self.wsl['lab_id'],scope='owned-jiro-m4-lab')
         self.owned=True
-        self.keepalive=subprocess.Popen(['wsl','-d',distribution,'-u','root','--exec','sleep','3600'],
+        self.keepalive=subprocess.Popen(['wsl','-d',distribution,'-u','root','--exec','sleep','14400'],
             stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         clock = lab_clock.observe(lambda code:self.run(
             ['wsl','-d',distribution,'-u','root','--exec','python3','-c',code],timeout=10).stdout)

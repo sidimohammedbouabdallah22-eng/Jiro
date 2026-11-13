@@ -145,7 +145,8 @@ def main():
         image_key=None
         image_sha=None
         with (root/'resources.jsonl').open('a',buffering=1) as stream:
-            for _ in range(4000):
+            # Four-hour ceiling covers extended schedules; cleanup stops sampling earlier.
+            for _ in range(14400):
                 row=dict(time=time.time(),monotonic=time.monotonic(),cpus=len(os.sched_getaffinity(0)),host_cpus=os.cpu_count(),sampler_version=3,processes={},containers={})
                 if environment_kind=='wsl2':
                     row['allocation']=owned_lab_environment.allocation_sample()

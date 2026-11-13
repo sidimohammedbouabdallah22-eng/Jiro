@@ -13,6 +13,20 @@ import lab_clock
 from joint_business_lab import resources
 
 
+def schedule_seconds(report,name):
+    schedule=report.get('endurance_schedule')
+    if schedule is None: return None
+    assert set(schedule)=={'schema','extended','baseline_seconds','external_seconds','shared_seconds'}
+    assert type(schedule['schema']) is int and schedule['schema']==1 and type(schedule['extended']) is bool
+    assert type(schedule['baseline_seconds']) is int and schedule['baseline_seconds']==60
+    for key,limit in [('external_seconds',1800 if schedule['extended'] else 300),
+                      ('shared_seconds',3600 if schedule['extended'] else 300)]:
+        value=schedule[key]
+        assert type(value) is int and 60<=value<=limit and value%60==0
+    assert name in ['nat-baseline','nat-erp-abuse','nat-shop-abuse','nat-both-abuse','nat-shared-abuse']
+    return schedule['baseline_seconds' if name=='nat-baseline' else 'shared_seconds' if name=='nat-shared-abuse' else 'external_seconds']
+
+
 def sha(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -236,7 +250,12 @@ def check(path, package):
                 assert controls.get('client_body_reservation') == reservations.get(app['application_id'])
         if endurance:
             assert phase['shared_nat'] and not phase['sequential'] and phase['waves']*15 == phase['seconds']
-            assert 60 <= phase['seconds'] <= 300
+            expected_seconds=schedule_seconds(report,phase['name'])
+            if expected_seconds is None:
+                assert 60 <= phase['seconds'] <= 300
+            else:
+                assert phase['seconds']==expected_seconds
+                assert phase['browser_deadline_seconds']==max(900,expected_seconds+120)
             target_map = {'nat-baseline':[],'nat-erp-abuse':['dolibarr'],
                           'nat-shop-abuse':['prestashop'],'nat-both-abuse':['dolibarr','prestashop'],
                           'nat-shared-abuse':['dolibarr','prestashop']}

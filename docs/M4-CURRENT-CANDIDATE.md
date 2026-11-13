@@ -1,5 +1,14 @@
 # Current source and qualification ledger
 
+13 November 2026: extended browser/shared-source endurance is running after a
+passing one-minute baseline. Its remaining schedule is three 15-minute abuse
+phases followed by 30 minutes of shared-source pressure. No extended pass is
+claimed yet. Bounded duration validation, independent schedule reconstruction,
+longer browser deadlines, sampler coverage and WSL keepalive now support this
+run without relaxing workload budgets. All 116 focused checks pass. Next:
+verify the complete retained result, reconcile files/events and fix failures.
+[Schedule and limits](M4-EXTENDED-ENDURANCE.md).
+
 12 November 2026, live Linux service observations pass before checkpoint and
 after restoration in the owned reference lab. The running/installed binary and
 policy, process continuity, non-root/no-capability operation, sandbox and finite
