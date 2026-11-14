@@ -69,7 +69,7 @@ def restore(root,f):
 
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('operation',choices=['setup','mark','monitor','capture','cleanup','files','spool']);p.add_argument('--root',type=Path,required=True);p.add_argument('--sources',type=Path,required=True)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('operation',choices=['setup','mark','monitor','capture','cleanup','files','spool','io-start','io-stop','io-worker']);p.add_argument('--root',type=Path,required=True);p.add_argument('--sources',type=Path,required=True)
     args=p.parse_args();root=args.root;tag=root.name.rsplit('-',1)[1]
     assert os.geteuid()==0 and re.fullmatch(r'/var/lib/owaf-joint-[a-f0-9]{8}',str(root))
     assert re.fullmatch(r'/tmp/owaf-joint-[a-f0-9]{8}',str(args.sources))
@@ -93,6 +93,9 @@ def main():
         expected={container for name in ['dolibarr','prestashop'] for container in f[name]['containers'].values()}
         assert set(command(['docker','ps','--format','{{.Names}}']).split())==expected
         f['units']={name:'owaf-joint-'+tag+'-'+name+'.service' for name in ['gateway','collector','monitor']}
+        if f.get('joint_io_screen'):
+            assert environment_kind=='wsl2'
+            f['units']['io']='owaf-joint-'+tag+'-io.service'
         f['sampler_version']=3
         f['io_schema']=1
         f['guest_clocksource']=Path('/sys/devices/system/clocksource/clocksource0/current_clocksource').read_text().strip()
@@ -158,6 +161,29 @@ def main():
         print(json.dumps(f));return
     f=json.loads((root/'fixture.private.json').read_text())
     assert owned_lab_environment.environment(f)==environment_kind
+    if args.operation in ['io-start','io-stop','io-worker']:
+        assert f.get('joint_io_screen') and environment_kind=='wsl2'
+        from joint_io_probe import pressure
+        unit=f['units']['io']
+        if args.operation=='io-start':
+            assert not (root/'io-pressure.jsonl').exists() and not (root/'io-pressure.stop').exists()
+            command(['systemd-run','--collect','--unit='+unit,'--property=Slice=jiro-m4.slice',
+                '--property=MemoryMax=128M','--property=TasksMax=32','--property=RuntimeMaxSec=120',
+                '--property=NoNewPrivileges=yes','/usr/bin/python3',Path(__file__),'io-worker',
+                '--root',root,'--sources',args.sources])
+            print(json.dumps(dict(started=True)));return
+        if args.operation=='io-worker':pressure(root,90);return
+        (root/'io-pressure.stop').touch()
+        deadline=time.monotonic()+15
+        while time.monotonic()<deadline:
+            if (root/'io-pressure-result.json').exists():break
+            time.sleep(.05)
+        assert (root/'io-pressure-result.json').exists(),'pressure worker did not finish'
+        command(['systemctl','stop',unit],check=False)
+        assert command(['systemctl','is-active',unit],check=False) in ['inactive','failed','unknown']
+        result=json.loads((root/'io-pressure-result.json').read_text())
+        assert result['completed'] and result['file_verified'] and result['stopped_by']=='request'
+        print(json.dumps(dict(result=result,unit_stopped=True)));return
     if args.operation=='spool':
         pid=int(command(['systemctl','show',f['units']['gateway'],'-p','MainPID','--value']));tmp=Path(f'/proc/{pid}/root/tmp')
         paths=[path for pattern in ['body*','crzmp*'] for path in tmp.glob(pattern) if path.is_file()]
@@ -210,6 +236,9 @@ def main():
                     row['gateway_cpu_control']=dict(cpu_max=(group/'cpu.max').read_text().strip(),
                         usage_usec=int(cpu['usage_usec']),nr_throttled=int(cpu.get('nr_throttled',0)),
                         throttled_usec=int(cpu.get('throttled_usec',0)))
+                if f.get('joint_io_screen'):
+                    from joint_io_probe import observe_status
+                    row['storage_observation']=observe_status(f['ports']['admin'],f['token'])
                 row['collection_ms']=(time.monotonic()-row['monotonic'])*1000
                 stream.write(json.dumps(row)+'\n')
                 time.sleep(max(0,row['monotonic']+1-time.monotonic()))
@@ -218,13 +247,26 @@ def main():
         output=command(['docker','exec','-i','-u','www-data',app,'php','/tmp/openwaf-joint-files.php'],__import__('sys').stdin.read())
         print(output.split('OPENWAF_FILES:')[1])
     elif args.operation=='capture':
+        if f.get('joint_io_screen') and (root/'io-pressure.jsonl').exists() and not (root/'io-pressure-result.json').exists():
+            (root/'io-pressure.stop').touch()
+            deadline=time.monotonic()+5
+            while time.monotonic()<deadline and not (root/'io-pressure-result.json').exists():time.sleep(.05)
+            command(['systemctl','stop',f['units']['io']],check=False)
         command(['systemctl','stop',f['units']['monitor'],f['units']['gateway'],f['units']['collector']])
         archive=root/'databases.tar';assert not archive.exists()
         with tarfile.open(archive,'w') as tar:
             for name in ['events.db','collector.db']:tar.add(root/'state'/name,arcname=name)
         identity=pwd.getpwnam('qualifier')
         for path in [archive,root/'resources.jsonl']:path.chmod(0o600);os.chown(path,identity.pw_uid,identity.pw_gid)
-        print(json.dumps(dict(sha256=digest(archive),resources_sha256=digest(root/'resources.jsonl'))))
+        capture=dict(sha256=digest(archive),resources_sha256=digest(root/'resources.jsonl'))
+        if f.get('joint_io_screen'):
+            for name in ['io-pressure.jsonl','io-pressure-result.json']:
+                path=root/name
+                if path.exists():
+                    assert path.stat().st_size<=256<<10
+                    path.chmod(0o600);os.chown(path,identity.pw_uid,identity.pw_gid)
+                    capture[name]=digest(path)
+        print(json.dumps(capture))
     else:
         for unit in f.get('units',{}).values():command(['systemctl','stop',unit],check=False)
         restored=restore(root,f)

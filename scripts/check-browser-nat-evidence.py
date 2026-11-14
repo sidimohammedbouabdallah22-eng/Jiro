@@ -91,6 +91,77 @@ def io_proof(samples):
                 assert all(type(value) is int and value>=0 for value in values.values())
 
 
+def joint_io_evidence(report,out,samples):
+    assert report['lab_environment']=='wsl2' and report.get('endurance_schedule') is None
+    assert report['qualification_performed'] is False
+    assert report['abuse_profile_qualified'] is False and report['external_source_profile_qualified'] is False
+    assert report['joint_io_protocol']==dict(schema=1,seconds=60,profiles=['nat-baseline','nat-joint-reference','nat-joint-io','nat-joint-recovery'],pressure_write_mib=1,pressure_file_mib=16,pressure_interval_seconds=.25,pressure_ceiling_seconds=90)
+    assert {'joint_io_probe.py','joint_io_host.ps1'}<=report['sources'].keys()
+    host=report['host_io_observation'];assert host['completed'] and not host.get('forced')
+    assert set(host['files'])=={'host-io.private.jsonl','host-io-result.json'}
+    for name,digest in host['files'].items():assert sha((out/name).read_bytes())==digest
+    observations=[json.loads(line) for line in (out/'host-io.private.jsonl').read_bytes().splitlines()]
+    control=json.loads((out/'host-io-result.json').read_text())
+    assert control==dict(schema=1,completed=True,samples=len(observations),stopped_by='request')
+    valid=[]
+    for row in observations:
+        assert row['schema']==1 and type(row['available']) is bool
+        assert 0<=row['host_wall_end_ms']-row['host_wall_begin_ms']<=5000
+        if row['available']:
+            assert set(row['values'])=={'disk_seconds_per_transfer','disk_queue_length','available_memory_mib','host_cpu_percent'}
+            assert all(v['status']==0 and type(v['value']) in (int,float) and math.isfinite(v['value']) and v['value']>=0 for v in row['values'].values())
+            valid.append(row)
+    assert valid
+    for a,b in zip(valid,valid[1:]):assert 0<b['host_wall_begin_ms']-a['host_wall_end_ms']<12000
+    status_samples=0
+    for phase in report['phases']:
+        assert phase['seconds']==60 and phase['waves']==4
+        for key,guest in [('host_clock_begin','guest_begin'),('host_clock_end','guest_end')]:
+            anchor=phase[key];assert 0<=anchor['after']-anchor['before']<=2
+            assert anchor['before']-.25<=phase[guest]['time']<=anchor['after']+.25
+        lower,upper=phase['guest_begin']['time'],phase['guest_end']['time']
+        selected=[row for row in valid if lower-12<=row['host_wall_begin_ms']/1000<=upper+12]
+        assert selected and any(abs(row['host_wall_begin_ms']/1000-lower)<12 for row in selected)
+        assert any(abs(row['host_wall_end_ms']/1000-upper)<12 for row in selected)
+        browser=json.loads((out/phase['browser_result']).read_text())
+        assert lower-.25<=browser['epoch_wall_ms']/1000<=upper+.25
+        guest_rows=[row for row in samples if phase['guest_begin']['monotonic']<=row['monotonic']<=phase['guest_end']['monotonic']]
+        assert guest_rows
+        status_samples+=len(guest_rows)
+        for row in guest_rows:
+            status=row['storage_observation'];assert status['available'] is True
+            assert row['monotonic']<=status['monotonic']<=row['monotonic']+row['collection_ms']/1000
+            assert 0<=status['elapsed_ms']<=row['collection_ms']+.1
+            assert abs((status['wall']-row['time'])-(status['monotonic']-row['monotonic']))<.1
+            for group in ['storage','export']:
+                fields=status[group]
+                expected={'healthy','error_class'}|({'pending_writes','queued','queue_dropped','write_failed','committed_records','committed_occurrences','ingest_timeouts','write_retries','max_commit_ms'} if group=='storage' else {'pending_records','pending_bytes','acked_records','acked_occurrences','attempts','failures'})
+                assert set(fields)==expected
+                assert fields['error_class'] in ['none','collector_transport','collector_http','collector_acknowledgement','local_deadline_ambiguous','local_database_busy','redacted_other']
+                assert type(fields['healthy']) is bool
+                assert all(type(v) in (int,float) and math.isfinite(v) and v>=0 for k,v in fields.items() if k not in ['healthy','error_class'])
+        if phase['name']!='nat-joint-io':assert 'io_pressure' not in phase
+    phase=report['phases'][2];control=phase['io_pressure'];assert control['unit_stopped'] is True
+    for name in ['io-pressure.jsonl','io-pressure-result.json']:
+        raw=(out/name).read_bytes();assert len(raw)<=256<<10 and sha(raw)==report['capture'][name]
+    result=json.loads((out/'io-pressure-result.json').read_text());assert result==control['result']
+    assert result['schema']==1 and result['completed'] and result['file_verified'] and result['stopped_by']=='request'
+    trace=[json.loads(line) for line in (out/'io-pressure.jsonl').read_bytes().splitlines()]
+    assert 1<=len(trace)==result['writes']<=360
+    assert result['written_bytes']==len(trace)*(1<<20) and result['file_bytes']==min(16,len(trace))*(1<<20)
+    assert re.fullmatch('[0-9a-f]{64}',result['file_sha256'])
+    assert phase['guest_begin']['monotonic']<=result['begin']<=trace[0]['started']
+    assert trace[-1]['finished']<=result['end']<=phase['guest_end']['monotonic']
+    assert trace[0]['started']-phase['guest_begin']['monotonic']<3
+    assert trace[-1]['finished']>=phase['guest_begin']['monotonic']+58
+    for row in trace:
+        assert row['bytes']==1<<20 and row['finished']>=row['started']
+        assert abs((row['finished']-row['started'])*1000-row['write_ms']-row['sync_ms'])<.01
+        assert row['write_ms']>=0 and row['sync_ms']>=0
+    for a,b in zip(trace,trace[1:]):assert b['started']>=a['finished']+.249
+    return dict(host_samples=len(valid),pressure_writes=len(trace),phase_status_samples=status_samples)
+
+
 def p95(values):
     values = sorted(values)
     return round(values[int((len(values)-1)*.95)],3) if values else None
@@ -141,6 +212,8 @@ def check(path, package):
     assert not report.get('shutdown_forced',False), 'forced lab shutdown requires diagnostic review'
     assert not report.get('lab_shutdown_forced',False), 'forced WSL2 shutdown requires diagnostic review'
     endurance = report.get('abuse_endurance',False)
+    io_screen=report.get('joint_io_screen',False)
+    assert type(io_screen) is bool
     rows = json.loads((out/'requests.json').read_text())
     files = json.loads((out/'files.json').read_text())
     assert (report.get('completed',False) if endurance else report['passed'])
@@ -177,6 +250,7 @@ def check(path, package):
         assert sha(qualification.read_bytes()) == report['linux_qualification_sha256']
         qualified = json.loads(qualification.read_text())
         assert qualified['passed'] and qualified['package_sha256'] == report['package_sha256']
+    assert 'restored_policy' in report,'completed report missing restoration proof'
     assert report['original_policy']['applications'] == report['restored_policy']['applications']
     assert report['customers_before'] == report['customers_after']
     for name in ['orders','order_detail']:
@@ -217,6 +291,9 @@ def check(path, package):
         assert process['executable']['signature'][:2] == [process['pid'],process['start_ticks']]
     assert len({(s['processes']['gateway']['pid'],s['processes']['gateway']['start_ticks']) for s in native}) == 1
     names = ['nat-baseline','nat-erp-abuse','nat-shop-abuse','nat-both-abuse','nat-shared-abuse'] if endurance else ['reference','strict-separate','strict-shared','nat-candidate']
+    if io_screen:
+        assert endurance
+        names=['nat-baseline','nat-joint-reference','nat-joint-io','nat-joint-recovery']
     assert [p['name'] for p in report['phases']] == names
     if endurance:
         assert report['budgets'] == dict(navigation_p95_ms=5000,wave_p95_ms=20000,file_p95_ms=10000,cpu_percent=80)
@@ -332,6 +409,7 @@ def check(path, package):
             target_map = {'nat-baseline':[],'nat-erp-abuse':['dolibarr'],
                           'nat-shop-abuse':['prestashop'],'nat-both-abuse':['dolibarr','prestashop'],
                           'nat-shared-abuse':['dolibarr','prestashop']}
+            if io_screen:target_map.update({name:['dolibarr','prestashop'] for name in names[1:]})
             assert phase['targets'] == target_map[phase['name']]
             heavy = [row for row in selected if row['role']=='abuse']
             assert {row['app'] for row in heavy} == set(phase['targets'])
@@ -448,17 +526,22 @@ def check(path, package):
     for db in databases.values():
         db.close()
     assert report['candidate_browser_passed'] == (len(accepted)==len(names) if endurance else 'nat-candidate' in accepted)
+    io_observation_proof=joint_io_evidence(report,out,native) if io_screen else None
     qualified = False
     external_qualified = False
     if endurance:
         qualified = all(p['browser_passed'] and p['integrity_passed'] and p['responsiveness_passed'] and
                         p['coverage_passed'] and p['resource_budget_passed'] for p in report['phases'])
+        if io_screen:
+            assert report['io_diagnostic_passed']==qualified
+            qualified=False
         assert report['abuse_profile_qualified'] == qualified
         assert report['passed'] == all(p['resource_evidence_passed'] for p in report['phases'])
         external_qualified = all(p['browser_passed'] and p['integrity_passed'] and p['responsiveness_passed'] and
                         p['coverage_passed'] and p['resource_budget_passed'] for p in report['phases'][:4])
+        if io_screen:external_qualified=False
         assert report['external_source_profile_qualified'] == external_qualified
-    return dict(evidence_verified=True,candidate_browser_passed=report['candidate_browser_passed'],
+    return dict(joint_io_evidence=io_observation_proof,io_diagnostic_passed=bool(io_screen and report['io_diagnostic_passed']),evidence_verified=True,candidate_browser_passed=report['candidate_browser_passed'],
                 accepted_phases=accepted,requests=len(rows),sessions=sessions,cache_hits=cache_hits,
                 files=len(committed),bytes=probe['bytes'],records=len(local),occurrences=occurrences,
                 checker_sha256=sha(Path(__file__).read_bytes()),business_pilot_started=False,

@@ -234,6 +234,11 @@ class Lab:
         for name, key in [('databases.tar', 'sha256'), ('resources.jsonl', 'resources_sha256')]:
             self.run([*self.scp, 'qualifier@127.0.0.1:'+self.root+'/'+name, self.out/name])
             assert sha((self.out/name).read_bytes()) == self.report['capture'][key]
+        if self.report.get('joint_io_screen'):
+            for name in ['io-pressure.jsonl','io-pressure-result.json']:
+                if name in self.report['capture']:
+                    self.run([*self.scp,'qualifier@127.0.0.1:'+self.root+'/'+name,self.out/name])
+                    assert sha((self.out/name).read_bytes())==self.report['capture'][name]
 
     def close(self):
         try:

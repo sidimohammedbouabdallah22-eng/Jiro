@@ -35,6 +35,19 @@ def endurance_schedule(abuse_seconds, shared_seconds=0, extended=False):
         external_seconds=abuse_seconds,shared_seconds=shared)
 
 
+def joint_io_protocol(abuse_seconds,shared_seconds,extended,wsl):
+    if abuse_seconds!=60 or type(abuse_seconds) is not int or shared_seconds or extended or not wsl:
+        raise ValueError('joint_io_requires_owned_wsl_and_60_second_phases')
+    return dict(schema=1,seconds=60,profiles=['nat-baseline','nat-joint-reference','nat-joint-io','nat-joint-recovery'],
+                pressure_write_mib=1,pressure_file_mib=16,pressure_interval_seconds=.25,pressure_ceiling_seconds=90)
+
+
+def diagnostic_mark(lab):
+    before=time.time();guest=lab.guest('mark');after=time.time()
+    assert 0<=after-before<=2 and before-.25<=guest['time']<=after+.25,'host/guest clock anchor invalid'
+    return guest,dict(before=before,after=after)
+
+
 def browser_deadline(seconds):
     return max(900,seconds+120)
 
@@ -61,7 +74,11 @@ def phase(lab, proxies, name, controls, shared, waves, sequential=False,
     for proxy in proxies:
         proxy.profile = name
     before = lab.drain()
-    begin = lab.guest('mark')
+    if lab.report.get('joint_io_screen'):begin,host_begin=diagnostic_mark(lab)
+    else:begin=lab.guest('mark')
+    if name=='nat-joint-io':
+        assert lab.report.get('joint_io_screen')
+        assert lab.guest('io-start')['started']
     first = len(lab.records)
     lab.report['active_phase'] = dict(name=name,policy=applied,guest_begin=begin,
                                      targets=list(targets),seconds=seconds,attack_lane=attack_lane)
@@ -130,8 +147,10 @@ def phase(lab, proxies, name, controls, shared, waves, sequential=False,
     (lab.out/'files.json').write_text(json.dumps(lab.files))
     assert process.returncode == 0, 'browser harness failed, inspect retained private evidence'
     time.sleep(max(0,observation_seconds-active_seconds))
+    io_result=lab.guest('io-stop') if name=='nat-joint-io' else None
     after = lab.drain()
-    end = lab.guest('mark')
+    if lab.report.get('joint_io_screen'):end,host_end=diagnostic_mark(lab)
+    else:end=lab.guest('mark')
     rows = lab.records[first:]
     raw = lab.run([*lab.ssh,'sudo cat '+lab.root+'/resources.jsonl']).stdout
     measured = None
@@ -149,6 +168,9 @@ def phase(lab, proxies, name, controls, shared, waves, sequential=False,
                  elapsed_seconds=time.monotonic()-started,
                  proxy_errors=sum('error' in row for row in rows),
                  blocked_external=[row for proxy in proxies for row in proxy.blocked if row['profile']==name])
+    if lab.report.get('joint_io_screen'):
+        facts.update(host_clock_begin=host_begin,host_clock_end=host_end)
+        if io_result is not None:facts['io_pressure']=io_result
     publication_path=Path(str(result_path)+'.publication.json')
     publication_raw=publication_path.read_bytes(); assert len(publication_raw)<=65536
     publication=json.loads(publication_raw)
@@ -216,11 +238,13 @@ def main():
     parser.add_argument('--nat-body-burst-kib',type=int,choices=[0,2048,3072,4096,5120],default=0)
     parser.add_argument('--reserve-upload-body',action='store_true')
     parser.add_argument('--shared-abuse-seconds',type=int,default=0)
+    parser.add_argument('--joint-io-screen',action='store_true',help='Run the owned four-phase short I/O diagnostic; cannot qualify endurance')
     parser.add_argument('--extended-endurance',action='store_true',help='Allow bounded 30-minute external and 60-minute shared-source phases')
     args = parser.parse_args()
     assert args.disposable_vm or args.wsl_fixture, 'select the disposable VM or an owned WSL2 fixture'
     assert 1 <= args.waves <= 20
-    schedule=endurance_schedule(args.abuse_seconds,args.shared_abuse_seconds,args.extended_endurance)
+    io_protocol=joint_io_protocol(args.abuse_seconds,args.shared_abuse_seconds,args.extended_endurance,args.wsl_fixture) if args.joint_io_screen else None
+    schedule=None if io_protocol else endurance_schedule(args.abuse_seconds,args.shared_abuse_seconds,args.extended_endurance)
     assert args.abuse_seconds or (args.gateway_cpu_quota == 0 and args.nat_client_buffer_mib == 12)
     assert not args.reserve_upload_body or (args.nat_body_rate_kib,args.nat_body_burst_kib) in [(160,4096),(160,5120),(192,5120)]
     assert (args.nat_body_rate_kib,args.nat_body_burst_kib) in [(0,0),(160,2048),(160,3072),(160,4096),(160,5120),(192,5120)], 'unsupported body-rate qualification profile'
@@ -230,12 +254,18 @@ def main():
                'm4_joint_business_guest.py','m4_joint_fair_guest.py','m4_joint_domains.php','m4_joint_files.php',
                'm4_business_guest.py','m4_browser_seed.php','joint_upload_data.py','qualify-joint-fairness.py',
                'qualify-joint-abuse.py','m4_joint_abuse_state.php','m4_joint_store_state.php']
+    if args.joint_io_screen:sources.extend(['joint_io_probe.py','joint_io_host.ps1'])
     if args.wsl_fixture:
         from wsl_fair_lab import WSLFairLab
         sources.append('wsl_fair_lab.py')
         lab = WSLFairLab(args.package,sources,args.wsl_fixture,vcpus=4,lane_connections=64)
     else:
         lab = FairLab(args.package,sources,vcpus=4,lane_connections=64)
+    lab.fixture['joint_io_screen']=args.joint_io_screen
+    lab.report['joint_io_screen']=args.joint_io_screen
+    if io_protocol is not None:
+        lab.report['joint_io_protocol']=io_protocol
+        lab.report['qualification_performed']=False
     lab.fixture['qualification_resources'] = dict(max_concurrent=64,max_connections=128)
     lab.fixture['gateway_cpu_quota_percent'] = args.gateway_cpu_quota
     lab.fixture['gateway_gomaxprocs'] = args.gateway_gomaxprocs
@@ -250,6 +280,7 @@ def main():
     content.write_bytes(upload_content('mixed-csv'))
     proxies = []
     original = None
+    observer=None
     cpu_changed = False
     try:
         if not args.wsl_fixture:
@@ -258,6 +289,9 @@ def main():
             lab.run([lab.vbox,'modifyvm',lab.vm.name,'--cpus','4'])
             cpu_changed = True
         lab.start()
+        if args.joint_io_screen:
+            from joint_io_probe import HostObserver
+            observer=HostObserver(lab);observer.start()
         lab.report['gateway_cpu_control'] = lab.fixture['gateway_cpu_control']
         if args.linux_qualification:
             deadline = time.monotonic()+900
@@ -319,6 +353,8 @@ def main():
                         ('nat-shop-abuse',['prestashop'],'attacker'),
                         ('nat-both-abuse',['dolibarr','prestashop'],'attacker'),
                         ('nat-shared-abuse',['dolibarr','prestashop'],'upload')]
+            if args.joint_io_screen:
+                profiles=[('nat-baseline',[],'attacker')]+[(name,['dolibarr','prestashop'],'attacker') for name in io_protocol['profiles'][1:]]
             for name,targets,lane in profiles:
                 seconds = 60 if name=='nat-baseline' else args.abuse_seconds
                 if name=='nat-shared-abuse' and args.shared_abuse_seconds:
@@ -337,6 +373,10 @@ def main():
                 p['responsiveness_passed'] and p['coverage_passed'] and p['resource_budget_passed'] for p in lab.report['phases'])
             lab.report['external_source_profile_qualified'] = all(p['browser_passed'] and p['integrity_passed'] and
                 p['responsiveness_passed'] and p['coverage_passed'] and p['resource_budget_passed'] for p in lab.report['phases'][:4])
+            if args.joint_io_screen:
+                lab.report['io_diagnostic_passed']=lab.report['abuse_profile_qualified']
+                lab.report['abuse_profile_qualified']=False
+                lab.report['external_source_profile_qualified']=False
         else:
             assert phase(lab,proxies,'reference',permissive,False,1,sequential=True), 'reference browser workflow failed'
             phase(lab,proxies,'strict-separate',strict,False,1)
@@ -357,9 +397,14 @@ def main():
         lab.capture()
         for name,digest in lab.report['sources'].items():
             assert sha((lab.repo/'scripts'/name).read_bytes()) == digest
+        if observer is not None:observer.stop()
         lab.report['completed'] = True
         lab.report['passed'] = all(p.get('resource_evidence_passed',True) for p in lab.report['phases'])
     finally:
+        if observer is not None:
+            try:observer.stop()
+            except Exception as error:
+                lab.report['host_observer_error']=type(error).__name__;lab.report['passed']=False
         for proxy in proxies:
             proxy.close()
         (lab.out/'files.json').write_text(json.dumps(lab.files))

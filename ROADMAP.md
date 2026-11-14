@@ -1,5 +1,16 @@
 # Jiro roadmap toward a dependable small-business WAF
 
+14 November 2026: the integrated joint-I/O screen reproduces six ingestion
+ACK timeouts and a 7.141-second commit. Closed-capture verification reconciles
+all 739 security occurrences with no observed loss. A flat send-attempt counter
+across five failure increments supports at least four local outbox-read errors.
+The identical repeat fails its baseline with two upstream login 502s before
+pressure starts; both failed results are retained, and no pass is claimed.
+The opt-in diagnostic adds aligned timing, redacted error classes and strict
+scope/evidence checks. No WAF runtime or durability change. Next: trace gateway
+sync/commit and local-read waits before selecting a fix. M4-IO-016 stays open.
+[Integrated failure evidence and limits](docs/M4-GO-PERSISTENCE-PROBE.md).
+
 14 November 2026: spike investigation narrows the observed interval to I/O
 stalls rather than CPU or memory pressure. Controlled actual-persistence
 idle/pressure/idle comparisons reconcile every captured database with zero

@@ -1,5 +1,72 @@
 # Actual Go persistence component investigation
 
+## 14 November: integrated joint-application I/O diagnostics
+
+The new opt-in `--joint-io-screen --abuse-seconds 60` mode runs four fixed
+one-minute phases: baseline, joint reference, joint I/O, and joint recovery.
+The three joint phases use the same applications, abuse peers and policy limits.
+This mode cannot claim standard abuse/endurance qualification. It requires the
+owned WSL fixture and rejects extended or shared-duration overrides.
+
+One synthetic worker offers at most four synced MiB writes per second, waits
+250 ms after each completed sync, reuses a 16 MiB file, stops on request or a
+90-second ceiling, and has a hard 120-second systemd unit limit. Process/cgroup
+I/O, pressure and storage counters use the same guest monotonic clock. Host disk
+counters and bounded host/guest anchors align observations. Browser reports
+retain an epoch wall anchor. Status projection stores allowlisted error classes
+and numeric counters only; it never retains arbitrary error text, credentials,
+URLs or paths. A bare local deadline remains explicitly ambiguous between a
+local outbox read and a receipt checkpoint.
+
+**First run `m4-business-abuse-d8f81f32` fails.** Baseline and joint reference
+meet browser, integrity, responsiveness, schedule and CPU gates. The reference
+already has two recovered export failures before synthetic I/O starts.
+During I/O, six ingestion acknowledgements time out and maximum commit time
+reaches 7,141.281 ms. The worker performs 155 synced MiB writes; its slowest
+sync is 3,759.229 ms. Host disk counters peak at 93.393 ms per transfer and queue
+depth sixteen. The reconstructed first-minute slice CPU is 52.25%, with about
+2.17 GB peak slice memory. This does not qualify the failed phase.
+
+The raw browser completes all four I/O waves, but the persistence gate rejects
+the phase before recovery can run. Independent closed-capture checks reconcile
+2,673 requests and all 739 security occurrences across 175 identical sender/
+receiver records, including sequences and six sender totals. The outbox is
+empty. All 30 new files pass the native hash/readback check. Event accounting
+success does not erase the six acknowledgement failures or qualify latency.
+
+The serial exporter remains at send-attempt count 42 while failures increase by
+five across an observed plateau. At most one send can have been in flight at
+plateau entry, so at least four additional failures must originate from local
+outbox loading. `ExportStatus` protects the error/failure snapshot, attempts
+increment before each send, and there is one exporter loop. This is a
+conservative inference from code and counters, not an exact classification of
+all eight export failures. The selected store uses one database connection;
+a slow committing writer can therefore hold local outbox reads behind it.
+
+**Identical repeat `m4-business-abuse-b7d8e645` fails its baseline.** Two
+PrestaShop login navigations receive 502 responses and browser timeouts before
+any synthetic pressure starts. CPU remains below its budget, while host disk
+counters peak around 599.978 ms per transfer and queue depth thirteen. The
+baseline gate correctly stops the run; no pressure/recovery result is claimed.
+Its 542 captured requests and two corresponding upstream-error event records
+reconcile across sender and receiver. It has zero ingestion timeouts. This
+repeat cannot serve as a controlled recovery comparison.
+
+Both runs retain their failed results, restore application configuration and
+stop the owned lab gracefully. False completion claims are rejected; they lack
+required restoration/completion evidence. The diagnostic witness validator also
+has a synthetic positive test and eight rejection cases. Historical retained
+short-run evidence still verifies. All 144 focused Python checks and five Node
+harness checks pass in the reviewed source. No WAF runtime, rules, journaling,
+acknowledgement deadline or durability setting changes.
+
+M4-IO-016 remains open. Next: trace actual gateway sync/commit syscalls and the
+local outbox-read wait under this workload, including a no-pressure baseline,
+before selecting a runtime fix. Host variability and the failed reference
+comparison prevent attributing the full failure uniquely to the synthetic
+writer or declaring the earlier long-run failure resolved.
+
+
 ## 14 November: retained spike correlation and controlled contention
 
 The full-run raw hashes in `m4-business-abuse-3bf23102` re-verify before analysis.

@@ -174,6 +174,7 @@ async function main() {
     return facts;
   }
   const epoch = performance.now();
+  report.epoch_wall_ms = Date.now();
   report.publication_version = 1;
   report.publications = [];
   try {
