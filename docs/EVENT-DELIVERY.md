@@ -4,6 +4,16 @@ OpenWAF now uses acknowledged local group commits and a transactional SQLite exp
 
 ## What is recorded during floods
 
+Current source requires DELETE journaling and `synchronous=EXTRA` in both the
+event store and collector, and fails startup if the effective connection
+settings differ. EXTRA adds a directory sync after journal removal. Earlier
+DELETE/FULL packages and their process-kill tests do not establish retention
+of the latest acknowledged transaction across power loss on all filesystems.
+The selected lab package has not yet been replaced by this source correction.
+Actual deployment power-loss qualification remains open; storage must honor
+flush requests. [SQLite synchronization contract](https://sqlite.org/pragma.html#pragma_synchronous),
+[current candidate ledger](M4-CURRENT-CANDIDATE.md), finding M4-DUR-001.
+
 Inspected blocked/detected/error/cancelled transactions retain individual event IDs and rule evidence. The finalizer waits for its local event commit using bounded backpressure. The 256-entry memory queue does not silently discard gateway events when full. Up to 128 records share a 10 ms group-commit window. The normal inspection admission gate remains held until the transaction finishes logging, so a flood cannot create unlimited waiting inspection transactions.
 
 Capacity rejections occur before inspection and have no rule evidence. They are summarized once a second by policy revision. Every rejection increments both immediate traffic counters and an explicit `occurrences` count; this is aggregation, not sampling. Summary records include `aggregated: true`, first `time`, `last_seen`, and the count. Common IP/path/method fields are retained; `*` means that field varied within the window. A fixed bound of 64 revision buckets prevents policy churn from creating unlimited cardinality. Revision 0 explicitly identifies the overflow bucket containing multiple revisions. Individual rejected requests cannot be reconstructed from these summaries.
@@ -18,7 +28,7 @@ The legacy internal nonblocking Enqueue helper remains for fault-injection tests
 
 When export is enabled, local history and the export record commit in one transaction. A pending export has its own copy of the event and survives local history eviction, retention expiry, process restart and a lost network acknowledgement. Pending exports are never removed by history retention. The exporter removes a batch only after validating the collector's complete acknowledgement and committing the local acknowledgement checkpoint.
 
-Validated acknowledgement checkpoints use the same bounded writer queue as ingestion. The existing ten-millisecond group window can combine receipt deletion, acknowledgement counters and new event/outbox records into one FULL-synchronous transaction. A transaction failure rolls back both operations. A repeated checkpoint only counts receipts actually removed, preserving counters when the first local acknowledgement was uncertain. Queue entries carry at most 32 receipt identifiers without copying their event payloads. The 128-item group limit covers ingestion and checkpoint requests together. The SQLite schema and collector protocol remain unchanged.
+Validated acknowledgement checkpoints use the same bounded writer queue as ingestion. The existing ten-millisecond group window can combine receipt deletion, acknowledgement counters and new event/outbox records into one EXTRA-synchronous transaction in current source. A transaction failure rolls back both operations. A repeated checkpoint only counts receipts actually removed, preserving counters when the first local acknowledgement was uncertain. Queue entries carry at most 32 receipt identifiers without copying their event payloads. The 128-item group limit covers ingestion and checkpoint requests together. The SQLite schema and collector protocol remain unchanged.
 
 Default flags are `-event-db-mib 64`, `-event-export-rows 10000`, and no export URL. Enabling export allocates a logical quarter of the main database budget to local history and another quarter to the outbox, leaving room for indexes/pages and metadata. The main database retains its physical page cap; the rollback journal can require additional temporary disk space. Capacity is constrained by **both rows and bytes**. For an average accounted event size of 2 KiB, a 16 MiB outbox holds approximately 8,000 records; the outage allowance depends on actual event rate and aggregation, not HTTP request rate.
 
@@ -48,7 +58,7 @@ go run ./cmd/waf-server -config config/policy.json `
 
 The existing Windows launcher also accepts `./scripts/start.ps1 -EventExportUrl http://127.0.0.1:9095/v1/events`, with optional `-EventExportRows` and `-EventWriteTimeout`. Set `OPENWAF_EVENT_EXPORT_TOKEN` in that terminal first; the launcher manages the administrator token as before.
 
-Remote receiver binding requires `-tls-cert` and `-tls-key`; configure the sender with the matching HTTPS URL. The receiver's `-db-mib` defaults to 256 MiB (4–1024 MiB). It acknowledges after a SQLite synchronous FULL transaction commits, using `(source_id, event.id)` as the immutable deduplication key. Repeating an identical event does not inflate record or occurrence totals. Reusing an ID for different content returns 409. Full/corrupt/unwritable storage cannot produce a success acknowledgement.
+Remote receiver binding requires `-tls-cert` and `-tls-key`; configure the sender with the matching HTTPS URL. The receiver's `-db-mib` defaults to 256 MiB (4–1024 MiB). Current source acknowledges after a SQLite synchronous EXTRA transaction commits, using `(source_id, event.id)` as the immutable deduplication key. Repeating an identical event does not inflate record or occurrence totals. Reusing an ID for different content returns 409. Full/corrupt/unwritable storage cannot produce a success acknowledgement.
 
 The receiver deliberately does not auto-delete acknowledged data. At its quota it returns 503; archive/manage its database before that point. It is a small reference receiver, not a complete SIEM, searchable remote console, encrypted archive, multi-user service or HA storage system. Do not point the receiver and sender at the same database file. Use existing OS access controls and a network boundary.
 

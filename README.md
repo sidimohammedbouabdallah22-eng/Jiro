@@ -6,6 +6,13 @@ Set with an embedded security administration console.
 **Development preview.** Application, capacity, operational and independent-review
 qualification remains open. The thirty-day pilot has yet to begin.
 
+Current source requires SQLite DELETE/EXTRA synchronization for security-event
+and collector commits, with startup verification. Earlier DELETE/FULL lab
+packages remain historical evidence; process-kill tests do not prove retention
+of the latest commit across power loss. The changed package still needs release
+qualification. See [event delivery](docs/EVENT-DELIVERY.md) and
+[the current candidate ledger](docs/M4-CURRENT-CANDIDATE.md).
+
 ![Security console](docs/images/dashboard.png)
 
 ## Current capabilities

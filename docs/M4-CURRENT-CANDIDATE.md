@@ -1,5 +1,17 @@
 # Current source and qualification ledger
 
+14 November 2026: current event-store and collector source now requires
+DELETE/EXTRA synchronization and verifies effective settings at startup. This
+corrects a last-commit power-loss gap in the historical DELETE/FULL policy;
+process-kill recovery tests do not prove power-loss retention. The selected
+package remains unchanged/FULL. M4-DUR-001 tracks release and deployment
+qualification. Eight isolated pressure profiles reconcile 55,280 records with
+zero ingest timeouts or export failures. The 100-ms batching experiment raises
+p95 latency, so production stays at 10 ms. The earlier integrated stalls remain
+unresolved; M4-IO-016 and M4 stay open. Next: package the EXTRA correction and
+qualify native release/recovery/CRS before repeating integrated endurance.
+[Comparison, exact scope and evidence](M4-COMMIT-STRATEGIES.md).
+
 14 November 2026: the owned gateway sync trace completes all four short
 joint-I/O phases. Independent checking reconciles 3,760 requests, 40 files and
 1,176 security occurrences with zero ingestion timeouts; one export failure
@@ -217,7 +229,9 @@ The selected package SHA-256 is
 `f7efe1e953fac810f932bb7f59fe373b0fb2b0577b328ecca40b33bd3c097063`.
 The Linux server SHA-256 is
 `75ee8698e1ef1b5e5bf9e039943d6d2e80e3076354cee343d5dc67a8c38ad3d8`.
-All 505 runtime source files match the reviewed public source byte-for-byte.
+At that qualification date, all 505 runtime source files matched the reviewed
+public source byte-for-byte. The 14 November EXTRA source correction above
+supersedes that match; it is not present in this historical package.
 Full Windows and native Linux tests/vet, all 5,193 native Linux CRS cases,
 four reservation regressions and real-console save/reload/disable checks pass.
 

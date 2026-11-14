@@ -1,5 +1,14 @@
 # Actual Go persistence component investigation
 
+## 14 November: follow-up durability correction
+
+Current source now requires DELETE/EXTRA, with effective-setting readback.
+The FULL/DELETE measurements below are historical and do not establish
+last-commit retention across power loss. The selected WAF package remains
+unchanged. An isolated paired-arrival comparison retains the 10-ms production
+window; the 100-ms experiment increases p95 latency. Integrated stalls remain
+open. [Correction and exact comparison](M4-COMMIT-STRATEGIES.md).
+
 ## 14 November: gateway sync syscall trace
 
 The opt-in `--trace-sync` flag requires the owned short joint-I/O diagnostic.

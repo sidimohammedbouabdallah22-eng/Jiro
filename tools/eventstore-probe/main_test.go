@@ -93,3 +93,16 @@ func TestIOPressureCannotOverwriteExistingFile(t *testing.T) {
 		t.Fatal("existing pressure file changed")
 	}
 }
+
+func TestPairedArrivalsRetainExactAcknowledgedAccounting(t *testing.T) {
+	result := runProfileWithPattern(filepath.Join(t.TempDir(), "paired"), 2, 2, 4, false, "paired")
+	if result.Failure != "" || result.Errors != 0 || !result.Accounting || result.Records != 10 {
+		t.Fatalf("paired pipeline: %+v", result)
+	}
+	for index, sample := range result.Samples {
+		expected := float64(index/4) + float64((index%4)/2)*.5
+		if sample.DueSeconds != expected || sample.StartedSeconds < sample.DueSeconds {
+			t.Fatalf("paired timing sample: %+v", sample)
+		}
+	}
+}

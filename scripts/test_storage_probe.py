@@ -14,6 +14,12 @@ import storage_probe as probe
 
 
 class StorageProbeTests(unittest.TestCase):
+    def test_paired_arrival_experiment_requires_a_component_binary(self):
+        process=subprocess.run([sys.executable,str(Path(__file__).with_name('diagnose-owned-storage.py')),
+            '--manifest','missing-fixture.json','--component-arrival-pattern','paired'],capture_output=True,text=True)
+        self.assertNotEqual(process.returncode,0)
+        self.assertIn('component_binary_required',process.stderr)
+
     def test_component_pressure_cannot_start_without_a_component_binary(self):
         process=subprocess.run([sys.executable,str(Path(__file__).with_name('diagnose-owned-storage.py')),
             '--manifest','missing-fixture.json','--component-io-pressure'],capture_output=True,text=True)

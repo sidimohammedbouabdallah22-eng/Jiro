@@ -199,11 +199,25 @@ func Open(options Options) (_ *Store, resultErr error) {
 	defer cancel()
 	// DELETE journaling avoids a WAL that could grow behind a pinned reader.
 	// The rollback journal can temporarily add approximately one database's size.
-	for _, pragma := range []string{"PRAGMA busy_timeout=100", "PRAGMA journal_mode=DELETE", "PRAGMA synchronous=FULL", "PRAGMA cache_size=-2048", "PRAGMA temp_store=MEMORY", fmt.Sprintf("PRAGMA max_page_count=%d", o.MaxBytes/4096)} {
+	for _, pragma := range []string{"PRAGMA busy_timeout=100", "PRAGMA journal_mode=DELETE", "PRAGMA synchronous=EXTRA", "PRAGMA cache_size=-2048", "PRAGMA temp_store=MEMORY", fmt.Sprintf("PRAGMA max_page_count=%d", o.MaxBytes/4096)} {
 		stage = pragma
 		if _, err = db.ExecContext(ctx, pragma); err != nil {
 			return nil, err
 		}
+	}
+	// EXTRA also syncs the journal directory after unlink in DELETE mode.
+	// Verify effective pragmas: SQLite can silently ignore unknown settings.
+	stage = "rollback durability policy"
+	var journalMode string
+	var synchronous int
+	if err = db.QueryRowContext(ctx, "PRAGMA journal_mode").Scan(&journalMode); err != nil {
+		return nil, err
+	}
+	if err = db.QueryRowContext(ctx, "PRAGMA synchronous").Scan(&synchronous); err != nil {
+		return nil, err
+	}
+	if journalMode != "delete" || synchronous != 3 {
+		return nil, errors.New("event database requires DELETE journaling with EXTRA synchronization")
 	}
 	var pageSize, version int
 	var integrity string
@@ -279,7 +293,7 @@ func initializeSchema(ctx context.Context, db *sql.DB, version int) error {
 	return tx.Commit()
 }
 
-// Append waits for a FULL-synchronous batch commit, using bounded backpressure
+// Append waits for an EXTRA-synchronous rollback-journal batch commit, using bounded backpressure
 // instead of discarding a record when the memory queue is full. A deadline after
 // enqueue is an uncertain acknowledgement: the record may still commit later.
 func (s *Store) Append(ctx context.Context, r Record) error {
@@ -415,7 +429,7 @@ func (s *Store) run() {
 				}
 			}
 			collect(first)
-			// A short group-commit window amortizes FULL sync across concurrent
+			// A short group-commit window amortizes durable sync across concurrent
 			// producers; there is no unbounded queue or per-event disk flush.
 			window := time.NewTimer(10 * time.Millisecond)
 			for len(batch)+checkpointItems < 128 && len(barriers) == 0 {

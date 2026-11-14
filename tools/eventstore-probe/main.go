@@ -28,6 +28,7 @@ import (
 type measurement struct {
 	Milliseconds   float64 `json:"milliseconds"`
 	StartedSeconds float64 `json:"started_seconds"`
+	DueSeconds     float64 `json:"due_seconds"`
 	Error          bool    `json:"error"`
 }
 type observation struct {
@@ -36,6 +37,7 @@ type observation struct {
 	Pressure string  `json:"io_pressure,omitempty"`
 }
 type profile struct {
+	ArrivalPattern         string          `json:"arrival_pattern"`
 	SeedCommitMax          float64         `json:"seed_commit_max_ms"`
 	CommitMaximumIncreased bool            `json:"commit_max_increased_after_seeding"`
 	IOPressure             *pressureResult `json:"io_pressure,omitempty"`
@@ -156,7 +158,12 @@ func runProfile(root string, seed, seconds, rate int) profile {
 	return runProfileWithPressure(root, seed, seconds, rate, false)
 }
 
-func runProfileWithPressure(root string, seed, seconds, rate int, pressure bool) (result profile) {
+func runProfileWithPressure(root string, seed, seconds, rate int, pressure bool) profile {
+	return runProfileWithPattern(root, seed, seconds, rate, pressure, "paced")
+}
+
+func runProfileWithPattern(root string, seed, seconds, rate int, pressure bool, pattern string) (result profile) {
+	result.ArrivalPattern = pattern
 	result.Seed = seed
 	result.Samples = []measurement{}
 	result.Observations = []observation{}
@@ -165,7 +172,7 @@ func runProfileWithPressure(root string, seed, seconds, rate int, pressure bool)
 			result.Failure = stage
 		}
 	}
-	if seed < 0 || seed > 10000 || seconds < 1 || seconds > 60 || rate < 1 || rate > 16 {
+	if seed < 0 || seed > 10000 || seconds < 1 || seconds > 60 || rate < 1 || rate > 16 || (pattern != "paced" && pattern != "paired") || (pattern == "paired" && rate%2 != 0) {
 		result.Failure = "invalid_bounded_profile"
 		return
 	}
@@ -267,12 +274,15 @@ func runProfileWithPressure(root string, seed, seconds, rate int, pressure bool)
 			for round := 0; round < seconds; round++ {
 				index := round*rate + worker
 				due := start.Add(time.Duration(index) * time.Second / time.Duration(rate))
+				if pattern == "paired" {
+					due = start.Add(time.Duration(round)*time.Second + time.Duration(worker/2)*2*time.Second/time.Duration(rate))
+				}
 				if delay := time.Until(due); delay > 0 {
 					time.Sleep(delay)
 				}
 				begin := time.Now()
 				appendErr := store.Append(context.Background(), record(seed+index))
-				samples[index] = measurement{Milliseconds: float64(time.Since(begin).Microseconds()) / 1000, StartedSeconds: begin.Sub(start).Seconds(), Error: appendErr != nil}
+				samples[index] = measurement{Milliseconds: float64(time.Since(begin).Microseconds()) / 1000, StartedSeconds: begin.Sub(start).Seconds(), DueSeconds: due.Sub(start).Seconds(), Error: appendErr != nil}
 			}
 		}(worker)
 	}
@@ -342,8 +352,9 @@ func main() {
 	seconds := flag.Int("seconds", 20, "Measurement seconds per profile, 1..60")
 	rate := flag.Int("rate", 8, "Acknowledged records per second, 1..16")
 	pressure := flag.Bool("io-pressure", false, "Offer bounded 4 MiB/s fsync traffic during measured append work")
+	pattern := flag.String("arrival-pattern", "paced", "paced or simultaneous pairs, with the same bounded average rate")
 	flag.Parse()
-	if !filepath.IsAbs(*root) || *seconds < 1 || *seconds > 60 || *rate < 1 || *rate > 16 {
+	if !filepath.IsAbs(*root) || *seconds < 1 || *seconds > 60 || *rate < 1 || *rate > 16 || (*pattern != "paced" && *pattern != "paired") || (*pattern == "paired" && *rate%2 != 0) {
 		fmt.Fprintln(os.Stderr, "bounded absolute diagnostic root/profile required")
 		os.Exit(2)
 	}
@@ -363,7 +374,7 @@ func main() {
 		Profiles  []profile `json:"profiles"`
 	}{Schema: 1, Scope: "isolated-synthetic-eventstore-export-diagnostic", Go: runtime.Version()}
 	for _, seed := range []int{3500, 10000} {
-		result.Profiles = append(result.Profiles, runProfileWithPressure(filepath.Join(*root, fmt.Sprint(seed)), seed, *seconds, *rate, *pressure))
+		result.Profiles = append(result.Profiles, runProfileWithPattern(filepath.Join(*root, fmt.Sprint(seed)), seed, *seconds, *rate, *pressure, *pattern))
 	}
 	data, _ := json.MarshalIndent(result, "", "  ")
 	if err := os.WriteFile(filepath.Join(*root, "result.json"), append(data, '\n'), 0600); err != nil {

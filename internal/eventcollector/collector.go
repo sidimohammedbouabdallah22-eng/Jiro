@@ -1,5 +1,5 @@
 // Package eventcollector implements the reference acknowledged-export receiver.
-// It acknowledges only after a FULL-synchronous, idempotent SQLite commit.
+// It acknowledges only after an EXTRA-synchronous rollback-journal, idempotent SQLite commit.
 package eventcollector
 
 import (
@@ -123,11 +123,25 @@ func Open(o Options) (_ *Collector, resultErr error) {
 	if version > 1 {
 		return nil, errors.New("collector database uses a newer schema")
 	}
-	for _, pragma := range []string{"PRAGMA busy_timeout=100", "PRAGMA journal_mode=DELETE", "PRAGMA synchronous=FULL", "PRAGMA cache_size=-2048", fmt.Sprintf("PRAGMA max_page_count=%d", o.MaxBytes/4096)} {
+	for _, pragma := range []string{"PRAGMA busy_timeout=100", "PRAGMA journal_mode=DELETE", "PRAGMA synchronous=EXTRA", "PRAGMA cache_size=-2048", fmt.Sprintf("PRAGMA max_page_count=%d", o.MaxBytes/4096)} {
 		stage = pragma
 		if _, err = db.ExecContext(ctx, pragma); err != nil {
 			return nil, err
 		}
+	}
+	// EXTRA also syncs the journal directory after unlink in DELETE mode.
+	// Verify effective pragmas: SQLite can silently ignore unknown settings.
+	stage = "rollback durability policy"
+	var journalMode string
+	var synchronous int
+	if err = db.QueryRowContext(ctx, "PRAGMA journal_mode").Scan(&journalMode); err != nil {
+		return nil, err
+	}
+	if err = db.QueryRowContext(ctx, "PRAGMA synchronous").Scan(&synchronous); err != nil {
+		return nil, err
+	}
+	if journalMode != "delete" || synchronous != 3 {
+		return nil, errors.New("collector database requires DELETE journaling with EXTRA synchronization")
 	}
 	var pageSize, pages int64
 	var check string

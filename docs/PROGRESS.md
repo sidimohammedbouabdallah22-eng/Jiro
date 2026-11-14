@@ -1,5 +1,17 @@
 # Progress toward an SMB deployment
 
+14 November 2026: current event-store and collector source now requires
+DELETE/EXTRA synchronization and verifies effective settings at startup. This
+corrects a last-commit power-loss gap in the historical DELETE/FULL policy;
+process-kill recovery tests do not prove power-loss retention. The selected
+package remains unchanged/FULL. M4-DUR-001 tracks release and deployment
+qualification. Eight isolated pressure profiles reconcile 55,280 records with
+zero ingest timeouts or export failures. The 100-ms batching experiment raises
+p95 latency, so production stays at 10 ms. The earlier integrated stalls remain
+unresolved; M4-IO-016 and M4 stay open. Next: package the EXTRA correction and
+qualify native release/recovery/CRS before repeating integrated endurance.
+[Comparison, exact scope and evidence](M4-COMMIT-STRATEGIES.md).
+
 14 November 2026: the owned gateway sync trace completes all four short
 joint-I/O phases. Independent checking reconciles 3,760 requests, 40 files and
 1,176 security occurrences with zero ingestion timeouts; one export failure

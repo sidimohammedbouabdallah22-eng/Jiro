@@ -88,6 +88,6 @@ Next: instrument full-browser serialization, publication and shutdown, plus
 relevant process/host I/O during a controlled joint workflow. The actual Go
 component comparisons are retained separately and have not reproduced the
 integrated stall. Correct the measured cause, pass a short joint screen and
-repeat the full extended sequence. Keep FULL durability, acknowledgement
+repeat the full extended sequence. Require EXTRA for DELETE-mode durability (M4-DUR-001); keep acknowledgement
 budgets, latency and headroom requirements unchanged. Independent deployment,
 review and pilot gates remain open; personal manual testing stays deferred.
