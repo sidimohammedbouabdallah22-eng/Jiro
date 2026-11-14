@@ -1,5 +1,76 @@
 # Actual Go persistence component investigation
 
+## 14 November: retained spike correlation and controlled contention
+
+The full-run raw hashes in `m4-business-abuse-3bf23102` re-verify before analysis.
+Coarse counter-increase windows show guest I/O stalls rising through roughly
+24–39% of elapsed time as commit maxima grow from 0.95 to 1.74 seconds. Around
+the 4.602-second maximum, guest full-I/O stall time is about 30%, CPU pressure
+avg10 peaks at 1.6%, and memory pressure is zero. Host disk counters reach
+55.059 ms per transfer and queue depth nine. Three export failures appear in
+that observed window, and one follows later; all recover in the complete run.
+
+These are bounded observation windows, not exact transaction timestamps. The
+counter records the largest completed commit, so its first observed increase
+can lag the actual write. Host counters cover only part of the run. Collector
+process I/O does not advance in the peak window, but this cannot establish
+which export stage failed: the auxiliary sampler did not retain `last_error`.
+Export-load and checkpoint operations have their own two-second contexts while
+the HTTP client defaults to five seconds. Do not classify all four failures as
+HTTP timeouts from the failure counter alone. No matching targeted storage
+warning events were found in the readable Windows System log; that narrow
+observation does not rule out disk contention or hardware problems.
+
+The diagnostic helper now supports `--io-pressure`, enabled by the driver's
+`--component-io-pressure` option. One random synthetic file is rewritten and
+synced, with at least 250 ms after each completed sync, no catch-up bursts,
+a 16 MiB footprint and at most 240 MiB written per profile. The owning systemd
+unit retains its hard 240-second runtime and 512 MiB memory bounds inside the
+owned four-CPU/four-GiB slice. Business services remain stopped. Commit maxima
+before measurement are recorded separately; a large seeding maximum must not
+be attributed to measured contention. The final maximum includes flush/export
+drain; its increase flag is named `commit_max_increased_after_seeding` in the
+reviewed helper. Retained native snapshots use the earlier field name but the
+same before/final counter values. Event append timestamps allow overlap
+analysis on the same monotonic clock. Runtime persistence code, FULL/DELETE,
+five-second ingestion deadline, retention and export semantics stay unchanged.
+
+An initial comparison is retained separately. Review caught catch-up pacing in
+the observer and corrected it before the final comparison. Final build
+`m4-io-contention-bf344fdb` uses the same candidate persistence packages, verified
+byte for byte. Three fresh owned-lab runs use identical component binaries:
+
+| Mode | Seed records | ACK p95 ms | ACK maximum ms | Seed / final commit maximum ms |
+| --- | ---: | ---: | ---: | ---: |
+| Idle before | 3500 | 18.214 | 46.267 | 18.646 / 37.271 |
+| Idle before | 10000 | 28.736 | 419.999 | 337.615 / 409.646 |
+| Bounded I/O | 3500 | 19.769 | 329.455 | 408.961 / 408.961 |
+| Bounded I/O | 10000 | 26.875 | 44.625 | 320.233 / 320.233 |
+| Idle after | 3500 | 17.777 | 24.285 | 1221.792 / 1221.792 |
+| Idle after | 10000 | 24.603 | 34.939 | 305.160 / 305.160 |
+
+Each profile measures 160 acknowledged records after seeding. The I/O profiles
+perform 77/78 synced MiB writes; minimum start gaps exceed 253 ms. A 329.455 ms
+ACK overlaps a 341.326 ms synthetic file sync. Pressure is not a unique cause:
+an idle comparison has a larger measured ACK tail, and idle-after has a large
+seeding tail. These short component runs do not reproduce the multi-second
+application failure or qualify a deployment's disk capacity.
+
+All six runs, including the initial comparison, have independently checked
+closed database captures: canonical payloads, sequence ordering, latest-10,000
+retention, six sender totals, collector totals and empty outboxes reconcile.
+Each comparison receives 3,660 and 10,160 records, retaining 10,000 locally in
+the latter profile. There are zero ingest timeouts, append failures or export
+failures. Pressure-file readback is verified by the helper; the independent
+capture verifier checks the database archives, not those pressure files.
+Five Go helper tests, Go vet and eight Python storage-tooling checks pass.
+
+M4-IO-016 remains open. Next: a short integrated joint-application comparison
+under controlled I/O, with bounded redacted export-error sampling and aligned
+host/guest timing. Preserve the prior failed endurance capture; do not change
+journaling, deadlines or Windows security settings from this correlation.
+
+
 The extended joint-browser run still fails M4 qualification. Its 12.31-second
 commit tail and five ingest acknowledgement timeouts are not resolved by the
 following short component observations. [Failure](M4-EXTENDED-ENDURANCE.md).

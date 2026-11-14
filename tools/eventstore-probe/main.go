@@ -26,8 +26,9 @@ import (
 )
 
 type measurement struct {
-	Milliseconds float64 `json:"milliseconds"`
-	Error        bool    `json:"error"`
+	Milliseconds   float64 `json:"milliseconds"`
+	StartedSeconds float64 `json:"started_seconds"`
+	Error          bool    `json:"error"`
 }
 type observation struct {
 	Seconds  float64 `json:"seconds"`
@@ -35,23 +36,26 @@ type observation struct {
 	Pressure string  `json:"io_pressure,omitempty"`
 }
 type profile struct {
-	Seed           int           `json:"seed_records"`
-	Attempts       int           `json:"measurement_attempts"`
-	Samples        []measurement `json:"samples"`
-	Observations   []observation `json:"observations"`
-	P95            float64       `json:"ack_p95_ms"`
-	Maximum        float64       `json:"ack_max_ms"`
-	Errors         int           `json:"append_errors"`
-	SeedErrors     int           `json:"seed_errors"`
-	IngestTimeouts uint64        `json:"ingest_timeouts"`
-	CommitMax      float64       `json:"commit_max_ms"`
-	ExportFailures uint64        `json:"export_failures"`
-	Records        int           `json:"receiver_records"`
-	Retained       int           `json:"retained_records"`
-	Accounting     bool          `json:"accounting_exact"`
-	Drained        bool          `json:"drained"`
-	SQLite         string        `json:"sqlite_version"`
-	Failure        string        `json:"failure,omitempty"`
+	SeedCommitMax          float64         `json:"seed_commit_max_ms"`
+	CommitMaximumIncreased bool            `json:"commit_max_increased_after_seeding"`
+	IOPressure             *pressureResult `json:"io_pressure,omitempty"`
+	Seed                   int             `json:"seed_records"`
+	Attempts               int             `json:"measurement_attempts"`
+	Samples                []measurement   `json:"samples"`
+	Observations           []observation   `json:"observations"`
+	P95                    float64         `json:"ack_p95_ms"`
+	Maximum                float64         `json:"ack_max_ms"`
+	Errors                 int             `json:"append_errors"`
+	SeedErrors             int             `json:"seed_errors"`
+	IngestTimeouts         uint64          `json:"ingest_timeouts"`
+	CommitMax              float64         `json:"commit_max_ms"`
+	ExportFailures         uint64          `json:"export_failures"`
+	Records                int             `json:"receiver_records"`
+	Retained               int             `json:"retained_records"`
+	Accounting             bool            `json:"accounting_exact"`
+	Drained                bool            `json:"drained"`
+	SQLite                 string          `json:"sqlite_version"`
+	Failure                string          `json:"failure,omitempty"`
 }
 
 func record(index int) eventstore.Record {
@@ -148,7 +152,11 @@ func ledger(root string, total int) (retained, received int, version string, exa
 	return
 }
 
-func runProfile(root string, seed, seconds, rate int) (result profile) {
+func runProfile(root string, seed, seconds, rate int) profile {
+	return runProfileWithPressure(root, seed, seconds, rate, false)
+}
+
+func runProfileWithPressure(root string, seed, seconds, rate int, pressure bool) (result profile) {
 	result.Seed = seed
 	result.Samples = []measurement{}
 	result.Observations = []observation{}
@@ -226,6 +234,7 @@ func runProfile(root string, seed, seconds, rate int) (result profile) {
 		result.Failure = "seed_or_seed_drain"
 		return
 	}
+	result.SeedCommitMax = store.Status().MaxCommitMilliseconds
 	start := time.Now()
 	stop := make(chan struct{})
 	var monitor sync.WaitGroup
@@ -245,6 +254,10 @@ func runProfile(root string, seed, seconds, rate int) (result profile) {
 			}
 		}
 	}()
+	pressureDone := make(chan pressureResult, 1)
+	if pressure {
+		go func() { pressureDone <- runIOPressure(root, stop, start) }()
+	}
 	samples := make([]measurement, seconds*rate)
 	var writers sync.WaitGroup
 	for worker := 0; worker < rate; worker++ {
@@ -259,7 +272,7 @@ func runProfile(root string, seed, seconds, rate int) (result profile) {
 				}
 				begin := time.Now()
 				appendErr := store.Append(context.Background(), record(seed+index))
-				samples[index] = measurement{Milliseconds: float64(time.Since(begin).Microseconds()) / 1000, Error: appendErr != nil}
+				samples[index] = measurement{Milliseconds: float64(time.Since(begin).Microseconds()) / 1000, StartedSeconds: begin.Sub(start).Seconds(), Error: appendErr != nil}
 			}
 		}(worker)
 	}
@@ -273,6 +286,13 @@ func runProfile(root string, seed, seconds, rate int) (result profile) {
 	}
 	close(stop)
 	monitor.Wait()
+	if pressure {
+		measured := <-pressureDone
+		result.IOPressure = &measured
+		if measured.Failure != "" || !measured.Verified || len(measured.Samples) == 0 {
+			result.Failure = "io_pressure"
+		}
+	}
 	ctx, cancel = context.WithTimeout(context.Background(), 30*time.Second)
 	err = store.Flush(ctx)
 	if err == nil {
@@ -283,6 +303,8 @@ func runProfile(root string, seed, seconds, rate int) (result profile) {
 	status := store.Status()
 	result.IngestTimeouts = status.IngestTimeouts
 	result.CommitMax = status.MaxCommitMilliseconds
+	// The final maximum includes flush/export drain, not just timed appends.
+	result.CommitMaximumIncreased = result.CommitMax > result.SeedCommitMax
 	result.ExportFailures = status.Export.Failures
 	values := make([]float64, len(result.Samples))
 	for i, s := range result.Samples {
@@ -319,6 +341,7 @@ func main() {
 	root := flag.String("root", "", "New private diagnostic directory")
 	seconds := flag.Int("seconds", 20, "Measurement seconds per profile, 1..60")
 	rate := flag.Int("rate", 8, "Acknowledged records per second, 1..16")
+	pressure := flag.Bool("io-pressure", false, "Offer bounded 4 MiB/s fsync traffic during measured append work")
 	flag.Parse()
 	if !filepath.IsAbs(*root) || *seconds < 1 || *seconds > 60 || *rate < 1 || *rate > 16 {
 		fmt.Fprintln(os.Stderr, "bounded absolute diagnostic root/profile required")
@@ -340,7 +363,7 @@ func main() {
 		Profiles  []profile `json:"profiles"`
 	}{Schema: 1, Scope: "isolated-synthetic-eventstore-export-diagnostic", Go: runtime.Version()}
 	for _, seed := range []int{3500, 10000} {
-		result.Profiles = append(result.Profiles, runProfile(filepath.Join(*root, fmt.Sprint(seed)), seed, *seconds, *rate))
+		result.Profiles = append(result.Profiles, runProfileWithPressure(filepath.Join(*root, fmt.Sprint(seed)), seed, *seconds, *rate, *pressure))
 	}
 	data, _ := json.MarshalIndent(result, "", "  ")
 	if err := os.WriteFile(filepath.Join(*root, "result.json"), append(data, '\n'), 0600); err != nil {

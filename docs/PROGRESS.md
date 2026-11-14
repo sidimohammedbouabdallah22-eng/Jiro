@@ -1,5 +1,15 @@
 # Progress toward an SMB deployment
 
+14 November 2026: spike investigation narrows the observed interval to I/O
+stalls rather than CPU or memory pressure. Controlled actual-persistence
+idle/pressure/idle comparisons reconcile every captured database with zero
+ingest timeouts, but do not reproduce the multi-second application failure.
+Probe pacing now forbids catch-up bursts, and seeding commit maxima are separate
+from measured work. No runtime/schema/durability change or root-cause closure.
+Next: integrated joint-application I/O contention with redacted export-error
+sampling and aligned host/guest observations. M4-IO-016 and M4 remain open.
+[Evidence and limitations](M4-GO-PERSISTENCE-PROBE.md).
+
 13 November 2026: the complete instrumented 76-minute endurance repeat passes
 all five native and independent gates. Exact accounting covers 73,156 requests,
 618 files and 24,520 security occurrences across 7,160 sender/receiver records.

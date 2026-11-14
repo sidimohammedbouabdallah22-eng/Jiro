@@ -56,8 +56,9 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--manifest',type=Path,required=True)
     parser.add_argument('--component-binary',type=Path)
     parser.add_argument('--artifact-contention',action='store_true')
+    parser.add_argument('--component-io-pressure',action='store_true')
     args=parser.parse_args()
-    if args.artifact_contention and args.component_binary is None:raise ValueError('component_binary_required')
+    if (args.artifact_contention or args.component_io_pressure) and args.component_binary is None:raise ValueError('component_binary_required')
     if os.name!='nt':raise ValueError('windows_host_required')
     repo=Path(__file__).resolve().parents[1];manifest=args.manifest.resolve(strict=True)
     if manifest.parent.parent!=repo/'artifacts' or not re.fullmatch('m4-wsl-qualification-[0-9]{8}',manifest.parent.name) or manifest.name!='fixture.private.json':
@@ -71,7 +72,7 @@ def main():
     spec=importlib.util.spec_from_file_location('permissions',repo/'scripts/qualify-applications.py');permissions=importlib.util.module_from_spec(spec);spec.loader.exec_module(permissions);permissions.restrict_artifacts(out)
     (out/'source').mkdir();source=(repo/'scripts/storage_probe.py').read_bytes();(out/'source/storage_probe.py').write_bytes(source)
     (out/'source/diagnose-owned-storage.py').write_bytes(Path(__file__).read_bytes())
-    result=dict(completed=False,qualification_performed=False,platform_stability_qualified=False,scope='owned-idle-storage-diagnostic',
+    result=dict(completed=False,qualification_performed=False,platform_stability_qualified=False,scope='owned-bounded-io-contention-diagnostic' if args.component_io_pressure else 'owned-idle-storage-diagnostic',
         source_sha256=hashlib.sha256(source).hexdigest(),driver_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),owned_distribution=distribution)
     started=False;keepalive=None;phase='initial-state'
     def run(argv,seconds=30,data=None):
@@ -119,7 +120,7 @@ def main():
             try:
                 response=run(['wsl','-d',distribution,'-u','root','--exec','systemd-run','--quiet','--wait','--pipe','--collect',
                     '--unit=jiro-component-'+tag,'--property=RuntimeMaxSec=240','--property=MemoryMax=512M','--slice=jiro-m4.slice',
-                    component_remote,'--root','/var/lib/owaf-component-'+tag,'--seconds','20','--rate','8'],seconds=260)
+                    component_remote,'--root','/var/lib/owaf-component-'+tag,'--seconds','20','--rate','8',*(['--io-pressure'] if args.component_io_pressure else [])],seconds=260)
                 result['component']=json.loads(response.stdout.splitlines()[-1]);result['component_host_elapsed_seconds']=time.monotonic()-begin
             finally:
                 pressure_stop.set()
@@ -127,6 +128,8 @@ def main():
                     writer.join(timeout=30)
                     if writer.is_alive():raise TimeoutError('artifact_writer_stalled')
                 result['artifact_contention']=dict(enabled=args.artifact_contention,interval_seconds=15,samples=pressure_samples)
+            result['component_io_pressure_enabled']=args.component_io_pressure
+            if args.component_io_pressure and any(not p.get('io_pressure',{}).get('file_verified') or not p.get('io_pressure',{}).get('samples') or p.get('io_pressure',{}).get('failure') for p in result['component']['profiles']):raise ValueError('component_io_pressure_incomplete')
             if any('error_type' in item for item in pressure_samples):raise ValueError('artifact_writer_failed')
             if len(result['component']['profiles'])!=2 or any(p.get('failure') for p in result['component']['profiles']):raise ValueError('component_profile_incomplete')
             if any(not p['accounting_exact'] or not p['drained'] for p in result['component']['profiles']):raise ValueError('component_accounting_did_not_reconcile')
