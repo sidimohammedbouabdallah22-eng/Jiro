@@ -238,9 +238,11 @@ def main():
     parser.add_argument('--nat-body-burst-kib',type=int,choices=[0,2048,3072,4096,5120],default=0)
     parser.add_argument('--reserve-upload-body',action='store_true')
     parser.add_argument('--shared-abuse-seconds',type=int,default=0)
+    parser.add_argument('--trace-sync',action='store_true',help='Trace only owned gateway sync syscalls; requires the I/O diagnostic')
     parser.add_argument('--joint-io-screen',action='store_true',help='Run the owned four-phase short I/O diagnostic; cannot qualify endurance')
     parser.add_argument('--extended-endurance',action='store_true',help='Allow bounded 30-minute external and 60-minute shared-source phases')
     args = parser.parse_args()
+    assert not args.trace_sync or args.joint_io_screen,'sync trace requires I/O diagnostic mode'
     assert args.disposable_vm or args.wsl_fixture, 'select the disposable VM or an owned WSL2 fixture'
     assert 1 <= args.waves <= 20
     io_protocol=joint_io_protocol(args.abuse_seconds,args.shared_abuse_seconds,args.extended_endurance,args.wsl_fixture) if args.joint_io_screen else None
@@ -254,6 +256,7 @@ def main():
                'm4_joint_business_guest.py','m4_joint_fair_guest.py','m4_joint_domains.php','m4_joint_files.php',
                'm4_business_guest.py','m4_browser_seed.php','joint_upload_data.py','qualify-joint-fairness.py',
                'qualify-joint-abuse.py','m4_joint_abuse_state.php','m4_joint_store_state.php']
+    if args.trace_sync:sources.append('sync_trace.py')
     if args.joint_io_screen:sources.extend(['joint_io_probe.py','joint_io_host.ps1'])
     if args.wsl_fixture:
         from wsl_fair_lab import WSLFairLab
@@ -261,6 +264,8 @@ def main():
         lab = WSLFairLab(args.package,sources,args.wsl_fixture,vcpus=4,lane_connections=64)
     else:
         lab = FairLab(args.package,sources,vcpus=4,lane_connections=64)
+    lab.fixture['sync_trace']=args.trace_sync
+    lab.report['sync_trace']=args.trace_sync
     lab.fixture['joint_io_screen']=args.joint_io_screen
     lab.report['joint_io_screen']=args.joint_io_screen
     if io_protocol is not None:

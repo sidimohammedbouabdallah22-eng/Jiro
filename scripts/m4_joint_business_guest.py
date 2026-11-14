@@ -96,6 +96,7 @@ def main():
         if f.get('joint_io_screen'):
             assert environment_kind=='wsl2'
             f['units']['io']='owaf-joint-'+tag+'-io.service'
+            if f.get('sync_trace'):f['units']['trace']='owaf-joint-'+tag+'-sync-trace.service'
         f['sampler_version']=3
         f['io_schema']=1
         f['guest_clocksource']=Path('/sys/devices/system/clocksource/clocksource0/current_clocksource').read_text().strip()
@@ -158,6 +159,10 @@ def main():
         save(root/'measurement.json',measurement)
         slice_args=['--property=Slice=jiro-m4.slice'] if f.get('lab_environment')=='wsl2' else []
         command(['systemd-run','--collect','--unit='+f['units']['monitor'],'--property=MemoryMax=128M',*slice_args,'/usr/bin/python3',Path(__file__),'monitor','--root',root,'--sources',args.sources])
+        if f.get('sync_trace'):
+            import sync_trace
+            f['sync_trace_start']=sync_trace.start(root,f,command)
+            save(root/'fixture.private.json',f)
         print(json.dumps(f));return
     f=json.loads((root/'fixture.private.json').read_text())
     assert owned_lab_environment.environment(f)==environment_kind
@@ -212,6 +217,9 @@ def main():
                         row['processes'][name]['io']=io_sample(f'/proc/{pid}/io')
                         row['processes'][name]['schedstat_ns']=[int(value) for value in Path(f'/proc/{pid}/schedstat').read_text().split()]
                         if name=='gateway':
+                            if f.get('sync_trace'):
+                                import sync_trace
+                                row['processes'][name]['sync_tracer_pid']=sync_trace.tracer_pid(pid)
                             path=Path(f'/proc/{pid}/exe')
                             st=path.stat()
                             key=(pid,start_ticks,st.st_dev,st.st_ino,st.st_size,st.st_mtime_ns,st.st_ctime_ns)
@@ -252,6 +260,10 @@ def main():
             deadline=time.monotonic()+5
             while time.monotonic()<deadline and not (root/'io-pressure-result.json').exists():time.sleep(.05)
             command(['systemctl','stop',f['units']['io']],check=False)
+        traced=None
+        if f.get('sync_trace_start'):
+            import sync_trace
+            traced=sync_trace.stop(root,f,command)
         command(['systemctl','stop',f['units']['monitor'],f['units']['gateway'],f['units']['collector']])
         archive=root/'databases.tar';assert not archive.exists()
         with tarfile.open(archive,'w') as tar:
@@ -259,6 +271,10 @@ def main():
         identity=pwd.getpwnam('qualifier')
         for path in [archive,root/'resources.jsonl']:path.chmod(0o600);os.chown(path,identity.pw_uid,identity.pw_gid)
         capture=dict(sha256=digest(archive),resources_sha256=digest(root/'resources.jsonl'))
+        if traced is not None:
+            capture['sync_trace']=traced
+            for name in traced['files']:
+                path=root/name;path.chmod(0o600);os.chown(path,identity.pw_uid,identity.pw_gid)
         if f.get('joint_io_screen'):
             for name in ['io-pressure.jsonl','io-pressure-result.json']:
                 path=root/name

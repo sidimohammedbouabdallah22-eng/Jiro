@@ -1,5 +1,16 @@
 # Progress toward an SMB deployment
 
+14 November 2026: the owned gateway sync trace completes all four short
+joint-I/O phases. Independent checking reconciles 3,760 requests, 40 files and
+1,176 security occurrences with zero ingestion timeouts; one export failure
+recovers. The trace shows 331 repeated journal/directory/journal/database sync
+sequences. The largest spends 2.631 seconds in sync calls just before a 2.748-
+second commit maximum, supporting flush-dominated latency in this capture.
+Tracer overhead is explicit; earlier failures remain unresolved. No runtime or
+durability change. Next: compare crash-safe commit/batching strategies while
+preserving storage bounds, delivery and recovery contracts. M4-IO-016 stays open.
+[Sync trace evidence and limitations](M4-GO-PERSISTENCE-PROBE.md).
+
 14 November 2026: the integrated joint-I/O screen reproduces six ingestion
 ACK timeouts and a 7.141-second commit. Closed-capture verification reconciles
 all 739 security occurrences with no observed loss. A flat send-attempt counter

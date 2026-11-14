@@ -185,6 +185,7 @@ class Lab:
         self.report['backend_keepalive_directives']=self.fixture.get('backend_keepalive_directives',{})
         self.report['sampler_version']=self.fixture.get('sampler_version',1)
         if 'io_schema' in self.fixture:self.report['io_schema']=self.fixture['io_schema']
+        if 'sync_trace_start' in self.fixture:self.report['sync_trace_start']=self.fixture['sync_trace_start']
         self.report['guest_clocksource']=self.fixture['guest_clocksource']
         self.report['guest_kernel']=self.fixture['guest_kernel']
         if 'allocation_profile' in self.fixture:
@@ -239,6 +240,12 @@ class Lab:
                 if name in self.report['capture']:
                     self.run([*self.scp,'qualifier@127.0.0.1:'+self.root+'/'+name,self.out/name])
                     assert sha((self.out/name).read_bytes())==self.report['capture'][name]
+
+        if self.report.get('sync_trace'):
+            for name,digest in self.report['capture'].get('sync_trace',{}).get('files',{}).items():
+                assert re.fullmatch(r'gateway-sync\.[1-9][0-9]{0,9}',name)
+                self.run([*self.scp,'qualifier@127.0.0.1:'+self.root+'/'+name,self.out/name])
+                assert sha((self.out/name).read_bytes())==digest
 
     def close(self):
         try:

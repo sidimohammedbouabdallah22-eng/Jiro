@@ -1,5 +1,73 @@
 # Actual Go persistence component investigation
 
+## 14 November: gateway sync syscall trace
+
+The opt-in `--trace-sync` flag requires the owned short joint-I/O diagnostic.
+`strace` 6.8-0ubuntu2 is installed only in the owned WSL lab; it is not a WAF
+runtime dependency. An isolated attachment/fsync preflight passes before the
+application run. The tracer validates the gateway executable digest, PID and
+start time, attaches only to that gateway/thread group, and records only
+`fsync`/`fdatasync` calls with signals suppressed. Request bodies and network
+payloads are not traced. Private descriptor paths are reduced to file roles
+by the analysis parser. Traced runs include observer overhead and cannot
+qualify standard abuse or endurance gates.
+
+The transient tracer has 128 MiB memory, a 600-second runtime limit, a 1 MiB
+per-output-file limit and an 8 MiB capture bound. It detaches before the gateway
+is stopped. Capture validates that the target identity remains unchanged and
+binds every trace file to a digest. Phase samples independently retain the
+actual `TracerPid`; missing attachment coverage, changed targets, incomplete
+calls or mismatched hashes cannot satisfy the trace witness.
+
+`m4-business-abuse-13132741` completes baseline, joint reference, joint I/O and
+joint recovery. All native workload gates and independent diagnostic checks
+pass: 3,760 requests, 64 browser sessions, 40 exact files (28,672,000 bytes),
+348 identical sender/receiver records and 1,176 security occurrences reconcile.
+There are zero ingestion timeouts, dropped writes or write failures. One export
+failure recovers and the outbox is empty. The I/O worker performs 149 synced
+MiB writes with its 16 MiB footprint. Original configuration and business state
+restore, the tracer detaches, and the owned lab stops gracefully.
+
+Thirteen trace files contain 1,355 complete sync calls, with no incomplete or
+unparsed records. Core database roles form 331 repeating four-call sequences:
+**journal, directory, journal, database**. There are 662 journal calls, 331
+directory calls, 331 database calls and 31 calls classified as other files.
+The largest observed sequence is:
+
+| File role | Sync elapsed ms |
+| --- | ---: |
+| Journal | 134.860 |
+| Directory | 526.501 |
+| Journal | 1141.673 |
+| Database | 827.813 |
+
+Those calls total 2,630.847 ms over a 2,675.906 ms sequence. The next status
+sample, 0.552 seconds after the sequence ends, reports a 2,747.706 ms maximum
+commit. This timing is consistent with a flush-dominated commit in this capture.
+SQL transaction boundaries are inferred from the repeated role pattern rather
+than directly traced, and syscall elapsed time includes tracer effects.
+
+| Phase | Completed sync calls | Largest sync ms | Cumulative commit maximum ms |
+| --- | ---: | ---: | ---: |
+| Baseline | 0 | — | 1.900 |
+| Joint reference | 428 | 669.936 | 1702.118 |
+| Joint I/O | 412 | 1141.673 | 2747.706 |
+| Joint recovery | 476 | 586.852 | 2747.706 |
+
+Remaining calls occur outside measured phases. The baseline has no new blocked
+security records, so its zero in-phase sync count is not a disk-capacity claim.
+This successful diagnostic does not reproduce or erase the earlier 7.141-second
+commit/six-timeout failure or the separate baseline failure. No journaling,
+acknowledgement deadline, WAF runtime, policy or durability setting changes.
+
+All 149 focused Python checks pass. Seven fabricated trace/qualification claims
+are rejected, and historical untraced short-run evidence still verifies. The
+private analysis script binds raw input hashes and uses the frozen parser.
+M4-IO-016 remains open. Next: compare crash-safe commit/batching strategies under
+the same I/O pressure, retaining durability, bounded storage, export idempotency,
+backup/restore and rollback requirements before selecting a runtime change.
+
+
 ## 14 November: integrated joint-application I/O diagnostics
 
 The new opt-in `--joint-io-screen --abuse-seconds 60` mode runs four fixed

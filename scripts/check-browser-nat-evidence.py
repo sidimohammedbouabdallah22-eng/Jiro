@@ -91,6 +91,42 @@ def io_proof(samples):
                 assert all(type(value) is int and value>=0 for value in values.values())
 
 
+def sync_trace_evidence(report,out,samples):
+    import sync_trace
+    assert report['joint_io_screen'] and report['qualification_performed'] is False
+    assert 'sync_trace.py' in report['sources']
+    frozen=(out/'source/sync_trace.py').read_bytes()
+    assert sha(frozen)==report['sources']['sync_trace.py']
+    # Python uses universal newlines; preserve raw snapshot hashes separately.
+    assert Path(sync_trace.__file__).read_bytes().replace(b'\r\n',b'\n')==frozen.replace(b'\r\n',b'\n')
+    capture=report['capture']['sync_trace'];start=report['sync_trace_start']
+    assert capture['complete'] is True and capture['detached'] is True and capture['target_unchanged'] is True
+    assert capture['start']==start and start['target']['server_sha256']==report['server_sha256']
+    assert start['syscalls']==['fsync','fdatasync'] and start['signal_payloads'] is False
+    assert 1<=len(capture['files'])<=512
+    completed,incomplete,unparsed=0,0,0
+    total_bytes=0
+    for name,digest in capture['files'].items():
+        assert re.fullmatch(r'gateway-sync\.[1-9][0-9]{0,9}',name)
+        raw=(out/name).read_bytes();total_bytes+=len(raw)
+        assert len(raw)<1<<20 and sha(raw)==digest
+        for line in raw.decode('utf-8').splitlines():
+            event=sync_trace.parse_line(line,'/var/lib/owaf-joint-'+out.name.rsplit('-',1)[1])
+            if event['kind']=='complete':completed+=1
+            elif event['kind']=='incomplete':incomplete+=1
+            elif line.strip():unparsed+=1
+    assert total_bytes<=8<<20 and completed>0 and incomplete==unparsed==0
+    for phase in report['phases']:
+        assert start['wall']<=phase['guest_begin']['time'] and capture['stopped_wall']>=phase['guest_end']['time']
+        selected=[r for r in samples if phase['guest_begin']['monotonic']<=r['monotonic']<=phase['guest_end']['monotonic']]
+        assert selected
+        for row in selected:
+            process=row['processes']['gateway']
+            assert process['pid']==start['target']['pid'] and process['start_ticks']==start['target']['start_ticks']
+            assert process['sync_tracer_pid']==start['tracer_pid'] and start['tracer_pid']>1
+    return dict(complete_sync_calls=completed,bytes=total_bytes,scope='ptrace diagnostics include observer overhead; not endurance qualification')
+
+
 def joint_io_evidence(report,out,samples):
     assert report['lab_environment']=='wsl2' and report.get('endurance_schedule') is None
     assert report['qualification_performed'] is False
@@ -159,7 +195,7 @@ def joint_io_evidence(report,out,samples):
         assert abs((row['finished']-row['started'])*1000-row['write_ms']-row['sync_ms'])<.01
         assert row['write_ms']>=0 and row['sync_ms']>=0
     for a,b in zip(trace,trace[1:]):assert b['started']>=a['finished']+.249
-    return dict(host_samples=len(valid),pressure_writes=len(trace),phase_status_samples=status_samples)
+    return dict(host_samples=len(valid),pressure_writes=len(trace),phase_status_samples=status_samples,sync_trace=sync_trace_evidence(report,out,samples) if report.get('sync_trace') else None)
 
 
 def p95(values):
@@ -214,6 +250,8 @@ def check(path, package):
     endurance = report.get('abuse_endurance',False)
     io_screen=report.get('joint_io_screen',False)
     assert type(io_screen) is bool
+    trace_enabled=report.get('sync_trace',False)
+    assert type(trace_enabled) is bool and (not trace_enabled or io_screen)
     rows = json.loads((out/'requests.json').read_text())
     files = json.loads((out/'files.json').read_text())
     assert (report.get('completed',False) if endurance else report['passed'])
@@ -262,6 +300,7 @@ def check(path, package):
     raw = (out/'resources.jsonl').read_bytes()
     assert sha(raw) == report['capture']['resources_sha256']
     native = [json.loads(line) for line in raw.splitlines()]
+    if any('sync_tracer_pid' in row.get('processes',{}).get('gateway',{}) for row in native):assert trace_enabled
     if b"f['io_schema']=1" in (out/'source/m4_joint_business_guest.py').read_bytes():
         assert type(report.get('io_schema')) is int and report['io_schema']==1
         io_proof(native)
