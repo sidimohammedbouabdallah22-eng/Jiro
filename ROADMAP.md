@@ -488,13 +488,19 @@ Capacity update on 4 November 2026: the first native colocated one-vCPU referenc
 4. **Pilot entry and operational rehearsal:** choose a continuously available host, application owner, daily reviewer and alert recipient; verify TLS, backend bypass prevention, least-privilege monitoring, credential renewal, privacy/retention, alerts, backup restore and the deployed-artifact upgrade/rollback pair. Confirm rollback triggers and incident ownership before starting the clock.
 
    M4-DUR-001 remains an explicit release gate: current event-store/collector
-   source now requires DELETE/EXTRA with effective-setting verification.
+   source now requires DELETE/EXTRA with effective-setting verification on every
+   physical connection, preserving timeout/cache/page limits across replacement.
    Historical DELETE/FULL process-kill tests do not establish last-commit
    retention across power loss. Qualify the changed package's recovery,
    acknowledgements, storage bounds and full endurance sequence; separately
    qualify power-loss behavior for deployment storage. Do not promote a
    component benchmark or a process-kill test into a power-cut guarantee.
    [Delivery contract](docs/EVENT-DELIVERY.md), [findings](docs/M4-FINDINGS.md).
+   The per-connection correction now has a distinct candidate with both full
+   platform suites/vet, both 5,193-case CRS runs and a passing four-phase
+   integrated I/O diagnostic. Actual prior/new package upgrade/rollback and
+   extended endurance remain required before selection; earlier failures stay
+   open. [Connection policy evidence](docs/M4-CONNECTION-POLICY.md).
 
    The corrected candidate's actual M3-r7 upgrade/rollback, three guest interruptions and replacement-directory restore with copied TLS/authentication assets now pass. The current candidate additionally passes restoration into a separate clean Ubuntu 24.04 amd64 OS with WAF/receiver state, factors, verified TLS traffic and controlled backends. Business-database recovery and the actual pilot's deployed alert/recovery configuration remain open. [Scoped recovery evidence](docs/M4-RECOVERY-REHEARSAL.md), [fresh-host drill](docs/M4-FRESH-HOST-RECOVERY.md)
 

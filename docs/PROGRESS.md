@@ -1,5 +1,18 @@
 # Progress toward an SMB deployment
 
+14 November 2026: connection replacement testing reproduces resets of
+synchronization, busy timeout, cache size and the database page cap. A shared
+connector now applies and verifies the policy on every physical connection,
+failing closed on setup errors. The new candidate passes full Windows/Linux
+unit tests and vet plus all 5,193 CRS cases on each platform. Its four-phase
+integrated I/O screen independently reconciles 3,762 requests, forty files and
+1,172 occurrences with zero ingest timeouts or export failures; maximum commit
+is 1.626 seconds. The selected package remains unchanged. This short result
+does not close earlier endurance stalls or power-loss/deployment qualification.
+Next: actual prior/new package upgrade and rollback, then full extended
+endurance on the new candidate. M4-DUR-001, M4-IO-016 and M4 remain open.
+[Exact candidate identities, correction and evidence](M4-CONNECTION-POLICY.md).
+
 14 November 2026: current event-store and collector source now requires
 DELETE/EXTRA synchronization and verifies effective settings at startup. This
 corrects a last-commit power-loss gap in the historical DELETE/FULL policy;

@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/gofrs/flock"
+	"github.com/sidimohammedbouabdallah22-eng/Jiro/internal/sqlitepolicy"
 	"io"
 	"net/http"
 	"os"
@@ -90,7 +91,7 @@ func Open(o Options) (_ *Collector, resultErr error) {
 		return nil, err
 	}
 	file.Close()
-	db, err := sql.Open("sqlite", o.Path)
+	db, err := sqlitepolicy.Open(o.Path, o.MaxBytes, false)
 	if err != nil {
 		return nil, err
 	}

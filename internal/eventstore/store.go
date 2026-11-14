@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/gofrs/flock"
+	"github.com/sidimohammedbouabdallah22-eng/Jiro/internal/sqlitepolicy"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,7 +19,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	_ "modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 )
 
@@ -183,7 +183,7 @@ func Open(options Options) (_ *Store, resultErr error) {
 		return nil, err
 	}
 	_ = file.Close()
-	db, err := sql.Open("sqlite", o.Path)
+	db, err := sqlitepolicy.Open(o.Path, o.MaxBytes, true)
 	if err != nil {
 		return nil, err
 	}

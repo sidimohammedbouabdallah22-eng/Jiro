@@ -97,3 +97,8 @@ run native release/CRS and recovery checks,
 then the short integrated I/O screen and full extended application endurance
 sequence without relaxing budgets. Deployment power-loss testing, independent
 review, recipient delivery and the actual thirty-day pilot remain open.
+
+Follow-up: connection replacement resets more than synchronization; the shared
+connector correction and its distinct package are tracked in
+[connection replacement qualification](M4-CONNECTION-POLICY.md). The comparison
+above remains historical evidence for its frozen helper executables.

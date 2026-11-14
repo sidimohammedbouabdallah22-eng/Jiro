@@ -7,7 +7,7 @@ Set with an embedded security administration console.
 qualification remains open. The thirty-day pilot has yet to begin.
 
 Current source requires SQLite DELETE/EXTRA synchronization for security-event
-and collector commits, with startup verification. Earlier DELETE/FULL lab
+and collector commits, with verification on every physical connection. Earlier DELETE/FULL lab
 packages remain historical evidence; process-kill tests do not prove retention
 of the latest commit across power loss. The changed package still needs release
 qualification. See [event delivery](docs/EVENT-DELIVERY.md) and

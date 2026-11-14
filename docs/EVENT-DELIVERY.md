@@ -5,14 +5,18 @@ OpenWAF now uses acknowledged local group commits and a transactional SQLite exp
 ## What is recorded during floods
 
 Current source requires DELETE journaling and `synchronous=EXTRA` in both the
-event store and collector, and fails startup if the effective connection
-settings differ. EXTRA adds a directory sync after journal removal. Earlier
+event store and collector. A shared connector applies and verifies the
+connection-local policy on every physical connection, including replacements.
+Setup fails closed if the effective values differ; busy timeout, cache size,
+page limits and sender temporary storage are also restored. Database identity,
+schema and journal-mode validation remain startup checks. EXTRA adds a directory sync after journal removal. Earlier
 DELETE/FULL packages and their process-kill tests do not establish retention
 of the latest acknowledged transaction across power loss on all filesystems.
 The selected lab package has not yet been replaced by this source correction.
 Actual deployment power-loss qualification remains open; storage must honor
 flush requests. [SQLite synchronization contract](https://sqlite.org/pragma.html#pragma_synchronous),
-[current candidate ledger](M4-CURRENT-CANDIDATE.md), finding M4-DUR-001.
+[current candidate ledger](M4-CURRENT-CANDIDATE.md),
+[connection replacement qualification](M4-CONNECTION-POLICY.md), finding M4-DUR-001.
 
 Inspected blocked/detected/error/cancelled transactions retain individual event IDs and rule evidence. The finalizer waits for its local event commit using bounded backpressure. The 256-entry memory queue does not silently discard gateway events when full. Up to 128 records share a 10 ms group-commit window. The normal inspection admission gate remains held until the transaction finishes logging, so a flood cannot create unlimited waiting inspection transactions.
 
