@@ -1,5 +1,18 @@
 # Progress toward an SMB deployment
 
+14 November 2026: bounded journal experiments retain EXTRA, connection safety,
+page/queue limits and five-second ACKs. Six untraced profiles independently
+reconcile 41,460 records; three smaller sync-count profiles also verify. Both
+modes' Windows/Linux persistence suites pass. PERSIST shows about five syncs
+per successful counted transaction, like DELETE, and leaves cold journal
+sidecars. It is not adopted. A separate small DELETE/exclusive probe reduces
+total sync calls from 55 to 47 and cleans its journal on close, but blocks
+other SQLite connections. That is a compatibility-sensitive prototype lead,
+not a WAF fix. The initial larger traced setup failure is retained. No WAF
+runtime/package change or endurance closure. Next: validate single-owner
+behavior against the actual pipeline and recovery contracts before a candidate.
+[Experiment details and limits](M4-JOURNAL-EXPERIMENT.md).
+
 14 November 2026: the exact previous/new package upgrade, backup-based
 rollback, three journal-active VM interruptions and replacement-directory
 recovery pass, including five authentication proofs. The new candidate's

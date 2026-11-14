@@ -57,9 +57,10 @@ def main():
     parser.add_argument('--component-binary',type=Path)
     parser.add_argument('--artifact-contention',action='store_true')
     parser.add_argument('--component-io-pressure',action='store_true')
+    parser.add_argument('--component-trace-sync',action='store_true',help='Aggregate only owned component fsync/fdatasync counts; diagnostic overhead applies')
     parser.add_argument('--component-arrival-pattern',choices=['paced','paired'],default='paced')
     args=parser.parse_args()
-    if (args.artifact_contention or args.component_io_pressure or args.component_arrival_pattern!='paced') and args.component_binary is None:raise ValueError('component_binary_required')
+    if (args.artifact_contention or args.component_io_pressure or args.component_trace_sync or args.component_arrival_pattern!='paced') and args.component_binary is None:raise ValueError('component_binary_required')
     if os.name!='nt':raise ValueError('windows_host_required')
     repo=Path(__file__).resolve().parents[1];manifest=args.manifest.resolve(strict=True)
     if manifest.parent.parent!=repo/'artifacts' or not re.fullmatch('m4-wsl-qualification-[0-9]{8}',manifest.parent.name) or manifest.name!='fixture.private.json':
@@ -114,6 +115,10 @@ def main():
             transferred=run(['wsl','-d',distribution,'-u','root','--exec','python3','-c',code],data=base64.b64encode(binary_data).decode('ascii'))
             if transferred.stdout.strip()!=result['component_binary_sha256']:raise ValueError('component_binary_transfer_changed')
             result['component_transfer_verified']=True
+            trace_path='/tmp/jiro-component-'+tag+'-sync.txt'
+            if args.component_trace_sync:
+                phase='component-trace-preflight'
+                run(['wsl','-d',distribution,'-u','root','--exec','strace','--version'])
             pressure_stop=threading.Event();pressure_samples=[];writer=None
             if args.artifact_contention:
                 writer=threading.Thread(target=artifact_pressure,args=(out/'pressure.json',pressure_stop,pressure_samples),daemon=True);writer.start()
@@ -121,6 +126,7 @@ def main():
             try:
                 response=run(['wsl','-d',distribution,'-u','root','--exec','systemd-run','--quiet','--wait','--pipe','--collect',
                     '--unit=jiro-component-'+tag,'--property=RuntimeMaxSec=240','--property=MemoryMax=512M','--slice=jiro-m4.slice',
+                    *(['strace','-f','-qq','-w','-c','-e','trace=fsync,fdatasync','-o',trace_path] if args.component_trace_sync else []),
                     component_remote,'--root','/var/lib/owaf-component-'+tag,'--seconds','20','--rate','8',*(['--io-pressure'] if args.component_io_pressure else []),*(['--arrival-pattern',args.component_arrival_pattern] if args.component_arrival_pattern!='paced' else [])],seconds=260)
                 result['component']=json.loads(response.stdout.splitlines()[-1]);result['component_host_elapsed_seconds']=time.monotonic()-begin
             finally:
@@ -130,7 +136,15 @@ def main():
                     if writer.is_alive():raise TimeoutError('artifact_writer_stalled')
                 result['artifact_contention']=dict(enabled=args.artifact_contention,interval_seconds=15,samples=pressure_samples)
             result['component_arrival_pattern']=args.component_arrival_pattern
+            result['component_trace_sync_enabled']=args.component_trace_sync
+            if args.component_trace_sync:
+                phase='component-trace-capture'
+                code="from pathlib import Path;p=Path("+repr(trace_path)+");assert p.is_file() and not p.is_symlink() and 0<p.stat().st_size<=8192;print(p.read_text(),end='')"
+                summary=run(['wsl','-d',distribution,'-u','root','--exec','python3','-c',code]).stdout.encode()
+                (out/'component-sync-summary.txt').write_bytes(summary)
+                result['component_sync_summary_sha256']=hashlib.sha256(summary).hexdigest()
             result['component_io_pressure_enabled']=args.component_io_pressure
+            phase='component-validation'
             if args.component_io_pressure and any(not p.get('io_pressure',{}).get('file_verified') or not p.get('io_pressure',{}).get('samples') or p.get('io_pressure',{}).get('failure') for p in result['component']['profiles']):raise ValueError('component_io_pressure_incomplete')
             if any('error_type' in item for item in pressure_samples):raise ValueError('artifact_writer_failed')
             if len(result['component']['profiles'])!=2 or any(p.get('failure') for p in result['component']['profiles']):raise ValueError('component_profile_incomplete')

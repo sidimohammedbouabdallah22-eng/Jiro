@@ -508,6 +508,11 @@ Capacity update on 4 November 2026: the first native colocated one-vCPU referenc
    All captured security occurrences reconcile, but the latency gate remains
    open. Next validate a bounded crash-safe commit correction in a focused
    screen before another full attempt. [Retained result](docs/M4-PACKAGE-PAIR-RECOVERY.md).
+   The targeted comparison retains current durability and bounds. PERSIST has
+   no observed normalized sync-count advantage and is not adopted. A small
+   DELETE/exclusive probe reduces syncs but prevents separate live SQLite
+   readers; pipeline/recovery compatibility is the next gate before a new
+   WAF candidate. [Journal experiment](docs/M4-JOURNAL-EXPERIMENT.md).
 
    The corrected candidate's actual M3-r7 upgrade/rollback, three guest interruptions and replacement-directory restore with copied TLS/authentication assets now pass. The current candidate additionally passes restoration into a separate clean Ubuntu 24.04 amd64 OS with WAF/receiver state, factors, verified TLS traffic and controlled backends. Business-database recovery and the actual pilot's deployed alert/recovery configuration remain open. [Scoped recovery evidence](docs/M4-RECOVERY-REHEARSAL.md), [fresh-host drill](docs/M4-FRESH-HOST-RECOVERY.md)
 
