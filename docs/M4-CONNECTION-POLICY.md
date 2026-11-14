@@ -102,3 +102,8 @@ Next: rehearse the actual old/new package upgrade and backup-based rollback,
 then run the full extended application/endurance sequence on this exact
 candidate without relaxing budgets. Keep M4-DUR-001, M4-IO-016 and M4 open;
 selecting the new package requires the outstanding operational evidence.
+
+Follow-up: the actual prior/new package rehearsal and VM-interruption recovery
+now pass, but extended joint endurance reproduces two acknowledgement timeouts
+and a 7.735-second commit. The source safety correction does not close the
+latency finding or promote the candidate. [Current proof and failed capture](M4-PACKAGE-PAIR-RECOVERY.md).

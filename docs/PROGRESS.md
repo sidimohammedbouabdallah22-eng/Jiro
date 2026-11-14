@@ -1,5 +1,18 @@
 # Progress toward an SMB deployment
 
+14 November 2026: the exact previous/new package upgrade, backup-based
+rollback, three journal-active VM interruptions and replacement-directory
+recovery pass, including five authentication proofs. The new candidate's
+extended endurance attempt then FAILS at joint-phase drain: two ingest ACK
+timeouts, maximum commit 7.735 seconds. Baseline/ERP/storefront phases pass;
+the 30-minute shared-source phase does not run. Independent checking reconciles
+41,518 requests and 12,200 occurrences across 3,364 identical sender/receiver
+records with no observed loss and an empty outbox. Fifty-five export failures
+recover. The safety fix has not eliminated long commit tails. Candidate
+selection and M4 remain open. Next: a bounded crash-safe commit/journal
+experiment and focused correction before another full endurance attempt.
+[Package-pair proof and retained failure](M4-PACKAGE-PAIR-RECOVERY.md).
+
 14 November 2026: connection replacement testing reproduces resets of
 synchronization, busy timeout, cache size and the database page cap. A shared
 connector now applies and verifies the policy on every physical connection,

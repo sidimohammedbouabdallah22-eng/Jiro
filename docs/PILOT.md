@@ -1,5 +1,18 @@
 # Preparing the 30-day pilot
 
+14 November 2026: the exact previous/new package upgrade, backup-based
+rollback, three journal-active VM interruptions and replacement-directory
+recovery pass, including five authentication proofs. The new candidate's
+extended endurance attempt then FAILS at joint-phase drain: two ingest ACK
+timeouts, maximum commit 7.735 seconds. Baseline/ERP/storefront phases pass;
+the 30-minute shared-source phase does not run. Independent checking reconciles
+41,518 requests and 12,200 occurrences across 3,364 identical sender/receiver
+records with no observed loss and an empty outbox. Fifty-five export failures
+recover. The safety fix has not eliminated long commit tails. Candidate
+selection and M4 remain open. Next: a bounded crash-safe commit/journal
+experiment and focused correction before another full endurance attempt.
+[Package-pair proof and retained failure](M4-PACKAGE-PAIR-RECOVERY.md).
+
 13 November 2026: the longer browser run is retained as FAILED. The 15-minute
 ERP and storefront phases each pass their native checks, but joint abuse
 exceeds its schedule and wave-latency budgets and records five ingest ACK

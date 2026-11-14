@@ -1,5 +1,36 @@
 # Current source and qualification ledger
 
+## Current M4 gate summary
+
+Qualification target: candidate package `321ef2cb...`; selected historical
+reference remains `d8414dc6...`. Neither is a production-readiness certificate.
+
+| Gate | Current status |
+|---|---|
+| Windows/Linux unit tests, vet and full CRS | Pass on new candidate; 5,193 CRS cases each |
+| Exact previous/new upgrade, rollback and interrupted-write recovery | Pass in one combined functional VM rehearsal |
+| Short integrated I/O screen | Pass on new candidate |
+| Extended joint/shared-source endurance | FAILED joint drain; shared phase not run; storage-latency correction required |
+| Final deployment workload/limits, stable host and storage qualification | Open; lab results do not qualify a business host |
+| Deployment TLS/identity/factor/business recovery and real alerts/off-host observer | Local reference tooling exists; actual deployment evidence remains open |
+| Independent security/engine-patch review | Open |
+| Thirty consecutive reviewed business-pilot days and exit review | Not started |
+
+14 November 2026: the exact previous/new package upgrade, backup-based
+rollback, three journal-active VM interruptions and replacement-directory
+recovery pass, including five authentication proofs. The new candidate's
+extended endurance attempt then FAILS at joint-phase drain: two ingest ACK
+timeouts, maximum commit 7.735 seconds. Baseline/ERP/storefront phases pass;
+the 30-minute shared-source phase does not run. Independent checking reconciles
+41,518 requests and 12,200 occurrences across 3,364 identical sender/receiver
+records with no observed loss and an empty outbox. Fifty-five export failures
+recover. The safety fix has not eliminated long commit tails. Candidate
+selection and M4 remain open. Next: a bounded crash-safe commit/journal
+experiment and focused correction before another full endurance attempt.
+[Package-pair proof and retained failure](M4-PACKAGE-PAIR-RECOVERY.md).
+
+## Historical qualification entries
+
 14 November 2026: connection replacement testing reproduces resets of
 synchronization, busy timeout, cache size and the database page cap. A shared
 connector now applies and verifies the policy on every physical connection,
