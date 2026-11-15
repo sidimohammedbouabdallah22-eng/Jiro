@@ -240,7 +240,7 @@ func Open(options Options) (_ *Store, resultErr error) {
 		return nil, fmt.Errorf("event database integrity check failed: %v", err)
 	}
 	stage = "schema transaction"
-	if err = initializeSchema(ctx, db, version); err != nil {
+	if err = initializeSchema(ctx, db); err != nil {
 		return nil, err
 	}
 	stage = "page budget"
@@ -275,8 +275,16 @@ func Open(options Options) (_ *Store, resultErr error) {
 	return s, nil
 }
 
-func initializeSchema(ctx context.Context, db *sql.DB, version int) error {
-	tx, err := db.BeginTx(ctx, nil)
+func initializeSchema(ctx context.Context, db *sql.DB) error {
+	// Pin the physical connection until rollback has finished. database/sql's
+	// cancellation goroutine may own rollback after Tx.Rollback returns
+	// ErrTxDone; Conn.Close waits for it before startup releases the file lease.
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -285,10 +293,12 @@ func initializeSchema(ctx context.Context, db *sql.DB, version int) error {
 	if err != nil {
 		return err
 	}
-	if version < 2 {
-		if _, err = tx.ExecContext(ctx, "PRAGMA user_version=2"); err != nil {
-			return err
-		}
+	// Touch the schema header even at the current version. An abrupt exclusive
+	// owner can leave a zero-header journal which a read-only/no-op reopen
+	// ignores and never opens for cleanup. SQLite must own a real startup write
+	// so its subsequent clean close retires that sidecar for strict maintenance.
+	if _, err = tx.ExecContext(ctx, "PRAGMA user_version=2"); err != nil {
+		return err
 	}
 	return tx.Commit()
 }
@@ -520,7 +530,12 @@ func (s *Store) writeBatchAndCheckpoints(parent context.Context, batch []Record,
 	defer s.writeMu.Unlock()
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
-	tx, err := s.db.BeginTx(ctx, nil)
+	conn, err := s.db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}

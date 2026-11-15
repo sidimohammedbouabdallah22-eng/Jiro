@@ -156,6 +156,14 @@ func TestForcedCrashRollsBackHotJournal(t *testing.T) {
 			t.Fatalf("uncommitted transaction survived: %s", r.ID)
 		}
 	}
+	if err := s.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(path + "-journal"); err == nil && info.Size() != 0 {
+		t.Fatal("recovered owner left a nonempty journal after clean close")
+	} else if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
 }
 
 func TestTimedOutCloseStillClosesDatabaseAfterDrain(t *testing.T) {

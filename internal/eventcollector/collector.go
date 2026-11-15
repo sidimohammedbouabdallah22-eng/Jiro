@@ -293,7 +293,14 @@ func validate(b eventstore.ExportBatch) error {
 var errCollision = errors.New("event identity collision")
 
 func (c *Collector) commit(ctx context.Context, b eventstore.ExportBatch) error {
-	tx, err := c.db.BeginTx(ctx, nil)
+	// Keep cancellation rollback inside this request's lifetime so Close cannot
+	// release the database lease while its physical connection still owns SQL.
+	conn, err := c.db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}

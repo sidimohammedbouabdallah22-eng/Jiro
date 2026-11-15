@@ -44,7 +44,7 @@ def wait_ready(fixture, drain=False):
         try:
             health = api(fixture, "health")
             status = api(fixture, "status")
-            empty = status["storage"]["export"]["pending_records"] == 0 and status["audit_export"]["pending_records"] == 0
+            empty = status["storage"]["export"]["pending_records"] == 0 and status["audit_export"]["pending_records"] == 0 and status['storage']['pending_writes']==0 and status['storage']['queued']==0
             if health["healthy"] and (empty or not drain):
                 return status
         except (OSError, ValueError):
@@ -123,6 +123,11 @@ def previous_fixture(override):
 
 
 def setup(root, current, previous):
+    # Fault-injection tooling only, confined by main's disposable-VM guard.
+    # It is not part of the WAF package or the measured gateway executable.
+    if not shutil.which('strace'):
+        command(['apt-get','update'])
+        command(['apt-get','install','-y','--no-install-recommends','strace'])
     if root.exists():
         raise RuntimeError("operational fixture already exists")
     override = Path("/etc/systemd/system/openwaf.service.d/99-m2-operational.conf")
@@ -140,6 +145,10 @@ def setup(root, current, previous):
     unpack(previous, root / "bin/previous")
     (root / "guest.py").write_bytes(Path(__file__).read_bytes())
     (root / "guest.py").chmod(0o600)
+    watcher=Path(__file__).with_name('operational_journal_watch.py')
+    if watcher.is_file():
+        (root/'journal_watch.py').write_bytes(watcher.read_bytes())
+        (root/'journal_watch.py').chmod(0o600)
     identity = pwd.getpwnam("openwaf")
     for name in ["state", "collector", "audit"]:
         path = root / name
@@ -228,15 +237,31 @@ def sample(fixture):
     return dict(process=process, status=api(fixture, "status"), health=api(fixture, "health"))
 
 
+def canonical_event_hash(event):
+    # API pagination adds the durable row sequence; stored event data does not.
+    value=dict(event);value.pop('sequence',None)
+    return hashlib.sha256(json.dumps(value,sort_keys=True,separators=(',',':'),ensure_ascii=False,allow_nan=False).encode()).hexdigest()
+
+
 def snapshot(fixture):
     wait_ready(fixture, drain=True)
     state = Path(fixture["state"])
-    with sqlite3.connect(f"file:{state / 'events.db'}?mode=ro", uri=True) as db:
-        events = [dict(id=row[0], sha256=hashlib.sha256(row[1]).hexdigest()) for row in db.execute("SELECT id,data FROM events ORDER BY seq DESC LIMIT 100")]
+    events=[];before=0;seen=set()
+    for _ in range(100):
+        page=api(fixture,"events/search?limit=100"+(f"&before={before}" if before else ""))
+        for event in page['items']:
+            if event['id'] in seen:raise RuntimeError('duplicate event in acknowledgement oracle')
+            seen.add(event['id'])
+            events.append(dict(id=event['id'],sha256=canonical_event_hash(event)))
+        if not page.get('has_more'):break
+        cursor=page['next_before']
+        if cursor<=0 or (before and cursor>=before):raise RuntimeError('non-progressing acknowledgement cursor')
+        before=cursor
+    else:raise RuntimeError('acknowledgement oracle exceeds bounded fixture size')
     audit = [json.loads(line) for line in (state / "policy.json.audit.jsonl").read_text().splitlines()]
     pid = command(["systemctl", "show", "openwaf.service", "-p", "MainPID", "--value"]).strip()
     return dict(policy=api(fixture, "config"), events=events, audit=audit, executable_sha256=digest(f"/proc/{pid}/exe"),
-                accounts_sha256=digest(state / "policy.json.accounts.json"), status=api(fixture, "status"))
+                event_oracle_format="canonical-api-v1",accounts_sha256=digest(state / "policy.json.accounts.json"), status=api(fixture, "status"))
 
 
 def verify(fixture, expected):
@@ -244,22 +269,34 @@ def verify(fixture, expected):
     assert actual["policy"]["revision"] >= expected["policy"]["revision"]
     assert actual["accounts_sha256"] == expected["accounts_sha256"]
     state = Path(fixture["state"])
-    with sqlite3.connect(f"file:{state / 'events.db'}?mode=ro", uri=True) as db, sqlite3.connect(f"file:{fixture['receiver']}?mode=ro", uri=True) as receiver:
-        assert db.execute("PRAGMA quick_check").fetchone()[0] == "ok"
-        source = actual["status"]["storage"]["export"]["source_id"]
-        for event in expected["events"]:
-            data = db.execute("SELECT data FROM events WHERE id=?", (event["id"],)).fetchone()
-            assert data and hashlib.sha256(data[0]).hexdigest() == event["sha256"]
-            remote = receiver.execute("SELECT data FROM collected_events WHERE source_id=? AND id=?", (source, event["id"])).fetchone()
-            assert remote and remote[0] == data[0]
-    local = {record["id"]: record for record in actual["audit"]}
-    audit_source = expected["audit"][0]["hash"][:32]
-    with sqlite3.connect(f"file:{fixture['audit_receiver']}?mode=ro", uri=True) as db:
-        for record in expected["audit"]:
-            assert local.get(record["id"]) == record
-            remote = db.execute("SELECT data FROM collected_events WHERE source_id=? AND id=?", (audit_source, record["id"])).fetchone()
-            assert remote and json.loads(remote[0]) == record
-    return dict(verified_events=len(expected["events"]), verified_audit_records=len(expected["audit"]), revision=actual["policy"]["revision"])
+    # This happens AFTER the cut/recovery or upgrade, never to construct the
+    # pre-cut oracle. Independently inspect cold files, then restore services.
+    receivers=[fixture['events_unit'],fixture['audit_unit']]
+    try:
+        command(["systemctl","stop","openwaf.service"])
+        command(["systemctl","stop",*receivers])
+        with sqlite3.connect(f"file:{state / 'events.db'}?mode=ro", uri=True) as db, sqlite3.connect(f"file:{fixture['receiver']}?mode=ro", uri=True) as receiver:
+            assert db.execute("PRAGMA quick_check").fetchone()[0] == "ok"
+            assert receiver.execute("PRAGMA quick_check").fetchone()[0] == "ok"
+            source = actual["status"]["storage"]["export"]["source_id"]
+            for event in expected["events"]:
+                data = db.execute("SELECT data FROM events WHERE id=?", (event["id"],)).fetchone()
+                assert data
+                actual_hash=canonical_event_hash(json.loads(data[0])) if expected.get('event_oracle_format')=='canonical-api-v1' else hashlib.sha256(data[0]).hexdigest()
+                assert actual_hash==event["sha256"]
+                remote = receiver.execute("SELECT data FROM collected_events WHERE source_id=? AND id=?", (source, event["id"])).fetchone()
+                assert remote and remote[0] == data[0]
+        local = {record["id"]: record for record in actual["audit"]}
+        audit_source = expected["audit"][0]["hash"][:32]
+        with sqlite3.connect(f"file:{fixture['audit_receiver']}?mode=ro", uri=True) as db:
+            for record in expected["audit"]:
+                assert local.get(record["id"]) == record
+                remote = db.execute("SELECT data FROM collected_events WHERE source_id=? AND id=?", (audit_source, record["id"])).fetchone()
+                assert remote and json.loads(remote[0]) == record
+    finally:
+        command(["systemctl","start",*receivers,"openwaf.service"])
+    wait_ready(fixture,drain=True)
+    return dict(verified_events=len(expected["events"]), verified_audit_records=len(expected["audit"]), revision=actual["policy"]["revision"],cold_database_verification=True)
 
 
 def change(fixture, label):
@@ -409,14 +446,29 @@ def main():
         elif args.operation == "m3-check":
             result = check_m3(fixture)
         elif args.operation in ["arm", "disarm"]:
-            with sqlite3.connect(Path(fixture["state"]) / "events.db", timeout=10) as db:
-                db.execute("DROP TRIGGER IF EXISTS m2_inflight")
-                if args.operation == "arm":
-                    db.execute("CREATE TRIGGER m2_inflight AFTER INSERT ON events BEGIN SELECT sum(x) FROM (WITH RECURSIVE n(x) AS (VALUES(0) UNION ALL SELECT x+1 FROM n WHERE x<1000000000) SELECT x FROM n); END")
+            unit="openwaf-journal-watch-"+args.root.name.rsplit('-',1)[1]
+            subprocess.run(["systemctl","stop",unit],capture_output=True)
+            marker=args.root/'journal-observed.json'
+            marker.unlink(missing_ok=True)
+            ready=args.root/'journal-watch-ready.json'
+            ready.unlink(missing_ok=True)
+            if args.operation=="arm":
+                watcher=args.root/'journal_watch.py'
+                if not watcher.is_file():raise RuntimeError("owned journal watcher source missing")
+                command(["systemd-run","--quiet","--collect","--unit="+unit,"--property=RuntimeMaxSec=40","--property=MemoryMax=64M",sys.executable,watcher,args.root])
+                deadline=time.monotonic()+5
+                while not ready.is_file() and time.monotonic()<deadline:time.sleep(.02)
+                if not ready.is_file():raise RuntimeError('owned journal watcher did not become ready')
             result = dict(armed=args.operation == "arm")
         elif args.operation == "journal":
-            path = Path(fixture["state"]) / "events.db-journal"
-            result = dict(active=path.exists() and path.stat().st_size > 0)
+            marker=args.root/'journal-observed.json'
+            from journal_watch import hot,identity,frozen
+            observed=json.loads(marker.read_text()) if marker.is_file() else {}
+            active=bool(observed.get('hot_header') and hot(Path(fixture['state'])/'events.db-journal'))
+            if active:
+                try:active=identity(observed['pid'])==observed['start_ticks'] and frozen(observed['pid'])
+                except (FileNotFoundError,ProcessLookupError):active=False
+            result = dict(active=active,watch=observed)
         elif args.operation == "upgrade":
             result = upgrade(args.root, fixture, args.stage)
         elif args.operation == "login":

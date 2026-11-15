@@ -27,6 +27,10 @@ if destination.exists():
     raise RuntimeError("replacement already exists")
 expected = helper.snapshot(fixture)
 helper.command(["systemctl", "stop", "openwaf.service", fixture["events_unit"]])
+shutdown=dict(line.split('=',1) for line in helper.command(['systemctl','show','openwaf.service',
+    '-p','MainPID','-p','Result','-p','ExecMainCode','-p','ExecMainStatus']).splitlines())
+if shutdown!=dict(MainPID='0',Result='success',ExecMainCode='1',ExecMainStatus='0'):
+    raise RuntimeError('replacement backup requires a graceful gateway exit: '+json.dumps(shutdown))
 destination.mkdir(mode=0o755)
 assets = destination / "deployment"
 assets.mkdir(mode=0o750)
@@ -89,6 +93,7 @@ pid = helper.command(["systemctl", "show", "openwaf.service", "-p", "MainPID", "
 executable = Path(os.readlink(f"/proc/{pid}/exe"))
 assert executable == destination / "bin/current/waf-server"
 report = dict(passed=True, scope="replacement directories on the same VM, not a fresh-host restore",
+              gateway_shutdown=shutdown,
               executable_sha256=helper.digest(executable), assets=assets_report,
               verification=verified, audit_receiver_retained=True,
               definitions_preserved=len(list(definitions.iterdir())))

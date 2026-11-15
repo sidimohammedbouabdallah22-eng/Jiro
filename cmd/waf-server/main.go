@@ -127,6 +127,12 @@ func main() {
 	if strings.TrimSpace(*trustedProxies) != "" {
 		proxyNetworks = strings.Split(*trustedProxies, ",")
 	}
+	// Install termination handling before opening durable state or exposing a
+	// listener. Startup logging can block after readiness becomes observable;
+	// SIGTERM must still reach the normal drain/close path in that window.
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(quit)
 	g, err := gateway.NewWithOptions(*config, gateway.Options{TrustedProxies: proxyNetworks, AuditPath: *auditFile, AuditExport: eventstore.ExportOptions{URL: *auditExportURL, Token: auditToken}, Resources: gateway.ResourceLimits{MaxConcurrent: *maxConcurrent, MaxConnections: *maxConnections, BufferBytes: *bufferMiB << 20, BodyReadTimeout: *bodyTimeout, RequestTimeout: *requestTimeout}, EventStore: eventstore.Options{Path: *eventDB, MaxBytes: *eventMiB << 20, MaxRows: *eventRows, MaxAge: time.Duration(*eventDays) * 24 * time.Hour, CommitTimeout: *commitTimeout, StartupTimeout: *startupTimeout, Export: eventstore.ExportOptions{URL: *exportURL, Token: exportToken, MaxRows: *exportRows}}})
 	if err != nil {
 		log.Fatal(err)
@@ -245,8 +251,6 @@ func main() {
 	} else {
 		log.Printf("OpenWAF: application %s → %s; console %s; policy revision %d", *listen, c.Upstream, consoleOrigin, c.Revision)
 	}
-	quit := make(chan os.Signal, 1)
-	signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
 	reload, stopReload := reloadSignals()
 	defer stopReload()
 	listenerFailed := false

@@ -18,6 +18,78 @@ else:
 
 
 class OperationalFixtureTests(unittest.TestCase):
+    def test_precut_oracle_paginates_and_rejects_nonprogressing_cursor(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            (root/'policy.json.audit.jsonl').write_text('{"id":"audit"}\n')
+            pages=[dict(items=[dict(id='new',sequence=10)],has_more=True,next_before=10),
+                dict(items=[dict(id='old',sequence=3)],has_more=False)]
+            def api(f,path):
+                if path.startswith('events/search'):return pages.pop(0)
+                return dict(revision=2)
+            with patch.object(m2_guest,'wait_ready'),patch.object(m2_guest,'digest',return_value='digest'),patch.object(m2_guest,'command',return_value='123'),patch.object(m2_guest,'api',side_effect=api) as calls:
+                result=m2_guest.snapshot(dict(state=str(root)))
+                self.assertEqual([e['id'] for e in result['events']],['new','old'])
+                self.assertIn('events/search?limit=100&before=10',[c.args[1] for c in calls.call_args_list])
+                pages[:]=[dict(items=[],has_more=True,next_before=10),dict(items=[],has_more=True,next_before=10)]
+                with self.assertRaisesRegex(RuntimeError,'non-progressing'):
+                    m2_guest.snapshot(dict(state=str(root)))
+
+    def test_precut_snapshot_uses_api_without_stopping_or_opening_sqlite(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            (root/'policy.json.audit.jsonl').write_text('{"id":"audit","hash":"abcd"}\n')
+            fixture=dict(state=str(root))
+            event=dict(id='event',sequence=9,path='/café?q=<x>',occurrences=2)
+            def api(f,path):
+                if path.startswith('events/search'):return dict(items=[event])
+                return dict(revision=2)
+            with patch.object(m2_guest,'wait_ready'),patch.object(m2_guest,'api',side_effect=api),patch.object(m2_guest,'digest',return_value='digest'),patch.object(m2_guest,'command',return_value='123') as command,patch.object(m2_guest.sqlite3,'connect',side_effect=AssertionError('live SQLite read forbidden')):
+                result=m2_guest.snapshot(fixture)
+            self.assertEqual(result['event_oracle_format'],'canonical-api-v1')
+            self.assertEqual(result['events'][0]['sha256'],m2_guest.canonical_event_hash(dict(event,sequence=0)))
+            self.assertTrue(all(call.args[0][:2]==['systemctl','show'] for call in command.call_args_list))
+
+    def test_failed_postcut_sql_verification_restarts_receivers_and_gateway(self):
+        fixture=dict(state='/owned/state',receiver='/owned/receiver',audit_receiver='/owned/audit',events_unit='events',audit_unit='audit')
+        snapshot=dict(policy=dict(revision=2),accounts_sha256='same',status=dict(storage=dict(export=dict(source_id='source'))))
+        with patch.object(m2_guest,'snapshot',return_value=snapshot),patch.object(m2_guest,'command') as command,patch.object(m2_guest.sqlite3,'connect',side_effect=RuntimeError('injected cold inspection failure')):
+            with self.assertRaisesRegex(RuntimeError,'cold inspection failure'):
+                m2_guest.verify(fixture,dict(policy=dict(revision=2),accounts_sha256='same'))
+        self.assertEqual(command.call_args_list[0].args[0],['systemctl','stop','openwaf.service'])
+        self.assertEqual(command.call_args_list[-1].args[0],['systemctl','start','events','audit','openwaf.service'])
+
+    def test_journal_watcher_requires_hot_magic_not_retained_file_size(self):
+        import operational_journal_watch as watcher
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/'events.db-journal'
+            self.assertFalse(watcher.hot(path))
+            path.write_bytes(bytes(4096))
+            self.assertFalse(watcher.hot(path))
+            path.write_bytes(bytes.fromhex('d9d505f920a163d7')+bytes(4096))
+            self.assertTrue(watcher.hot(path))
+
+    def test_fault_tracer_cleanup_escalates_only_its_own_child(self):
+        import operational_journal_watch as watcher
+        child=Mock()
+        child.poll.return_value=None
+        child.wait.side_effect=[watcher.subprocess.TimeoutExpired('owned strace',2),0]
+        watcher.stop_tracer(child)
+        child.terminate.assert_called_once_with()
+        child.kill.assert_called_once_with()
+        self.assertEqual(child.wait.call_count,2)
+
+    def test_freeze_proof_requires_every_gateway_thread_stopped(self):
+        import operational_journal_watch as watcher
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            for tid,state in [('1','T'),('2','S')]:
+                (root/tid).mkdir();(root/tid/'status').write_text('State:\t'+state+' (state)\n')
+            with patch.object(watcher,'Path',return_value=root):
+                self.assertFalse(watcher.frozen(123))
+                (root/'2/status').write_text('State:\tt (tracing stop)\n')
+                self.assertTrue(watcher.frozen(123))
+
     def test_prepared_vm_is_eligible_without_claiming_a_previous_pass(self):
         spec = importlib.util.spec_from_file_location('operational_guard', Path(__file__).with_name('qualify-m2-operational.py'))
         module = importlib.util.module_from_spec(spec)

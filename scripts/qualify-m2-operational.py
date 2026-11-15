@@ -294,7 +294,31 @@ class Qualification:
         if required and not result["passed"]:
             raise RuntimeError(f"required capacity profile failed: {label}")
 
+    def observe_journal(self, pending):
+        for _ in range(100):
+            state=self.guest('journal')
+            if state['active']:
+                assert not pending.done(), 'cut must interrupt an unacknowledged request'
+                return state
+            if pending.done():break
+            time.sleep(.02)
+        raise RuntimeError('no hot journal observed before request completion')
+
     def power_cuts(self):
+        # First prove that abandoning the injector detaches the tracer and
+        # resumes the owned gateway, without extending its request deadline.
+        self.guest('arm')
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
+            pending=executor.submit(self.request,5,None,'watcher-abandonment')
+            try:
+                observed=self.observe_journal(pending)
+            finally:
+                self.guest('disarm')
+            status,correct=pending.result(timeout=5)
+            assert correct and status==403
+        assert self.request(0,marker='watcher-resumed')[1]
+        self.report['journal_watcher_abandonment']=dict(passed=True,watch=observed['watch'],resumed_attack_status=status,clean_request_passed=True)
+        self.save()
         for index in range(1 if self.args.smoke else 3):
             self.guest("change", label=f"Acknowledged before power cut {index}")
             for sequence in [5, 6, 7]:
@@ -309,13 +333,8 @@ class Qualification:
             self.guest("arm")
             with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
                 pending = executor.submit(self.request, 5, None, f"unacknowledged-{index}")
-                journal = False
-                for _ in range(10):
-                    journal = self.guest("journal")["active"]
-                    if journal:
-                        break
-                    time.sleep(.02)
-                assert journal and not pending.done(), "cut must interrupt an active journaled request"
+                journal_state=self.observe_journal(pending)
+                assert not pending.done(), "cut must interrupt an active journaled request"
                 cut_time = time.monotonic()
                 self.execute([self.args.vbox, "controlvm", self.vm.name, "poweroff"])
                 self.close_tunnel()
@@ -330,7 +349,7 @@ class Qualification:
             assert time.monotonic() - cut_time < 180
             if self.args.m3:
                 self.passkey_proof()
-            self.report["power_cuts"].append(dict(journal_observed=True, recovery_seconds=time.monotonic()-cut_time, **verified))
+            self.report["power_cuts"].append(dict(journal_observed=True,pending_request_unacknowledged=True,journal_watch=journal_state["watch"], recovery_seconds=time.monotonic()-cut_time, **verified))
             self.save()
             print(f"Power cut {index+1} verified", flush=True)
 
@@ -354,7 +373,7 @@ class Qualification:
         try:
             self.start_vm()
             scp = ["scp", *self.options, "-P", str(self.ssh_port)]
-            self.execute([*scp, self.repo / "scripts/m2_guest.py", "qualifier@127.0.0.1:/tmp/"])
+            self.execute([*scp, self.repo / "scripts/m2_guest.py", self.repo / "scripts/operational_journal_watch.py", "qualifier@127.0.0.1:/tmp/"])
             for label in ["current", "previous"]:
                 self.execute([*scp, getattr(self.args,label), "qualifier@127.0.0.1:" + self.package_inputs[label]["remote"]])
             setup = ["sudo", "python3", "/tmp/m2_guest.py", "setup", "--root", self.root, "--disposable-vm",

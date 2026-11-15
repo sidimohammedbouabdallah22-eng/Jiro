@@ -1,5 +1,14 @@
 # Jiro roadmap toward a dependable small-business WAF
 
+15 November 2026: the exclusive-owner candidate retains durability/resource
+budgets and passes complete package recovery after fixing rollback ownership,
+early termination handling and cold-journal cleanup. Windows and native Linux
+regression/vet/CRS and the four-phase short I/O screen pass, with exact event
+accounting and zero ingestion timeouts. Next: repeat extended joint/shared-source
+endurance on this exact package. M4-IO-016 and the
+business deployment/pilot gates stay open.
+[Qualification contracts and retained failures](docs/M4-EXCLUSIVE-OWNERSHIP.md).
+
 14 November 2026: the owned gateway sync trace completes all four short
 joint-I/O phases. Independent checking reconciles 3,760 requests, 40 files and
 1,176 security occurrences with zero ingestion timeouts; one export failure

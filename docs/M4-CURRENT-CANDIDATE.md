@@ -2,19 +2,31 @@
 
 ## Current M4 gate summary
 
-Qualification target: candidate package `321ef2cb...`; selected historical
+Qualification target: exclusive-owner candidate package `66cd7d28...`; selected historical
 reference remains `d8414dc6...`. Neither is a production-readiness certificate.
 
 | Gate | Current status |
 |---|---|
-| Windows/Linux unit tests, vet and full CRS | Pass on new candidate; 5,193 CRS cases each |
-| Exact previous/new upgrade, rollback and interrupted-write recovery | Pass in one combined functional VM rehearsal |
-| Short integrated I/O screen | Pass on new candidate |
-| Extended joint/shared-source endurance | FAILED joint drain; shared phase not run; storage-latency correction required |
+| Windows/Linux unit tests, vet and full CRS | Both pass; 5,193 CRS cases each with no exclusions; six packaged Linux startup/shutdown checks pass |
+| Exact previous/new upgrade, rollback and interrupted-write recovery | Exclusive-owner package passes one combined functional VM rehearsal, including replacement recovery and injector abandonment |
+| Short integrated I/O screen | Pass on exclusive-owner candidate: 3,695 requests, 40 files, 1,108 occurrences; zero ingest timeouts/drops/write/export failures |
+| Extended joint/shared-source endurance | Pending on exclusive-owner candidate; previous EXTRA target FAILED joint drain and did not run shared phase |
 | Final deployment workload/limits, stable host and storage qualification | Open; lab results do not qualify a business host |
 | Deployment TLS/identity/factor/business recovery and real alerts/off-host observer | Local reference tooling exists; actual deployment evidence remains open |
 | Independent security/engine-patch review | Open |
 | Thirty consecutive reviewed business-pilot days and exit review | Not started |
+
+15 November 2026: exclusive ownership retains DELETE/EXTRA and existing
+acknowledgement/resource budgets. Qualification exposes and corrects cancelled
+rollback ownership, readiness-time SIGTERM handling, and a preexisting cold
+journal surviving a no-op reopen. Strict backup/capture sidecar guards remain.
+The new package passes Windows regression and a complete previous/new package
+recovery rehearsal: three VM interruptions, replacement backup/restore, rollback
+and five authentication proofs. Full native Linux regression/vet/CRS and the
+four-phase short I/O screen also pass. Peak commit is 331.704 ms in that capture,
+with empty outbox and exact sender/receiver accounting. This does not qualify
+extended endurance. Long endurance and M4-IO-016 remain open.
+[Candidate contracts and adverse evidence](M4-EXCLUSIVE-OWNERSHIP.md).
 
 14 November 2026: bounded journal experiments retain EXTRA, connection safety,
 page/queue limits and five-second ACKs. Six untraced profiles independently

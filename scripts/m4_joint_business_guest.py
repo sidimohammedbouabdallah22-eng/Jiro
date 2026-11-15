@@ -10,11 +10,21 @@ import pwd
 import re
 import secrets
 import shutil
+import stat
 import subprocess
 import tarfile
 import time
 
 import owned_lab_environment
+
+
+def require_cold_database(path):
+    for suffix in ['-journal','-wal','-shm']:
+        sidecar=Path(str(path)+suffix)
+        try:info=sidecar.lstat()
+        except FileNotFoundError:continue
+        if not stat.S_ISREG(info.st_mode) or info.st_size:
+            raise RuntimeError('nonempty or unsafe database sidecar blocks evidence capture: '+str(sidecar))
 
 
 def command(args,data=None,check=True):
@@ -265,6 +275,7 @@ def main():
             import sync_trace
             traced=sync_trace.stop(root,f,command)
         command(['systemctl','stop',f['units']['monitor'],f['units']['gateway'],f['units']['collector']])
+        for name in ['events.db','collector.db']:require_cold_database(root/'state'/name)
         archive=root/'databases.tar';assert not archive.exists()
         with tarfile.open(archive,'w') as tar:
             for name in ['events.db','collector.db']:tar.add(root/'state'/name,arcname=name)

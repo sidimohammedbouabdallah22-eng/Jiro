@@ -81,5 +81,22 @@ func (c *connector) Connect(ctx context.Context) (_ driver.Conn, resultErr error
 			return nil, fmt.Errorf("SQLite connection policy %s did not retain required value", setting.name)
 		}
 	}
+	// Each event database already has one process lease and one pooled
+	// connection. Keep its SQLite lock between transactions to avoid repeated
+	// journal/directory churn. Live inspection goes through the owning API;
+	// maintenance readers must acquire the stopped database's lease.
+	if _, err := query.ExecContext(ctx, "PRAGMA locking_mode=EXCLUSIVE", nil); err != nil {
+		return nil, fmt.Errorf("SQLite connection policy locking_mode: %w", err)
+	}
+	rows, err := query.QueryContext(ctx, "PRAGMA locking_mode", nil)
+	if err != nil {
+		return nil, fmt.Errorf("SQLite connection policy readback locking_mode: %w", err)
+	}
+	values := make([]driver.Value, 1)
+	err = rows.Next(values)
+	closeErr := rows.Close()
+	if err != nil || closeErr != nil || values[0] != "exclusive" {
+		return nil, errors.New("SQLite connection policy locking_mode did not retain required value")
+	}
 	return conn, nil
 }

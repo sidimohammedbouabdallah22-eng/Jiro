@@ -33,6 +33,11 @@ of the latest commit across power loss. The changed package still needs release
 qualification. See [event delivery](docs/EVENT-DELIVERY.md) and
 [the current candidate ledger](docs/M4-CURRENT-CANDIDATE.md).
 
+The exclusive-ownership candidate retains each event/collector SQLite lock
+until its physical connection closes. Live inspection uses the owning API;
+maintenance requires a stopped owner. Extended endurance remains open.
+See [ownership qualification](docs/M4-EXCLUSIVE-OWNERSHIP.md).
+
 ![Security console](docs/images/dashboard.png)
 
 ## Current capabilities

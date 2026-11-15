@@ -16,7 +16,7 @@ class RecoveryQualification(operational.Qualification):
         source = self.out / "source"
         source.mkdir()
         self.report["recovery_source_sha256"] = {}
-        for name in ["qualify-m4-recovery.py", "m4_recovery_guest.py", "qualify-m2-operational.py", "m2_guest.py"]:
+        for name in ["qualify-m4-recovery.py", "m4_recovery_guest.py", "qualify-m2-operational.py", "m2_guest.py", "operational_journal_watch.py"]:
             data = (self.repo / "scripts" / name).read_bytes()
             (source / name).write_bytes(data)
             self.report["recovery_source_sha256"][name] = hashlib.sha256(data).hexdigest()

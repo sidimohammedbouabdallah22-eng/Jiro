@@ -118,6 +118,10 @@ func TestAuditExportOutageLostAckReplayAndBinding(t *testing.T) {
 	}
 	paused.Close()
 	// Verify the independent copy retains the original canonical hash chain.
+	// Foreign SQLite inspection requires closing the receiver's private owner.
+	if err := collector.Close(); err != nil {
+		t.Fatal(err)
+	}
 	db, err := sql.Open("sqlite", dbPath)
 	if err != nil {
 		t.Fatal(err)

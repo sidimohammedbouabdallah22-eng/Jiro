@@ -18,7 +18,7 @@ func (c fakeConnector) Driver() driver.Driver                        { return ni
 type fakeConn struct {
 	closed bool
 	wrong  string
-	values map[string]int64
+	values map[string]driver.Value
 }
 
 func (c *fakeConn) Prepare(string) (driver.Stmt, error) { return nil, errors.New("unused") }
@@ -31,7 +31,11 @@ func (c *fakeConn) ExecContext(ctx context.Context, query string, _ []driver.Nam
 	parts := strings.Split(strings.TrimPrefix(query, "PRAGMA "), "=")
 	value, err := strconv.ParseInt(parts[1], 10, 64)
 	if err != nil {
-		return nil, err
+		if parts[0] != "locking_mode" {
+			return nil, err
+		}
+		c.values[parts[0]] = strings.ToLower(parts[1])
+		return driver.RowsAffected(0), nil
 	}
 	c.values[parts[0]] = value
 	return driver.RowsAffected(0), nil
@@ -40,13 +44,17 @@ func (c *fakeConn) QueryContext(_ context.Context, query string, _ []driver.Name
 	name := strings.TrimPrefix(query, "PRAGMA ")
 	value := c.values[name]
 	if name == c.wrong {
-		value++
+		if n, ok := value.(int64); ok {
+			value = n + 1
+		} else {
+			value = "normal"
+		}
 	}
 	return &fakeRows{value: value}, nil
 }
 
 type fakeRows struct {
-	value int64
+	value driver.Value
 	done  bool
 }
 
@@ -62,9 +70,9 @@ func (r *fakeRows) Next(values []driver.Value) error {
 }
 
 func TestConnectionSetupFailsClosedOnEveryIgnoredSetting(t *testing.T) {
-	for _, name := range []string{"synchronous", "busy_timeout", "cache_size", "max_page_count", "temp_store"} {
+	for _, name := range []string{"synchronous", "busy_timeout", "cache_size", "max_page_count", "temp_store", "locking_mode"} {
 		t.Run(name, func(t *testing.T) {
-			raw := &fakeConn{wrong: name, values: map[string]int64{}}
+			raw := &fakeConn{wrong: name, values: map[string]driver.Value{}}
 			c := &connector{Connector: fakeConnector{raw}, pages: 2048, memory: true}
 			conn, err := c.Connect(context.Background())
 			if err == nil || conn != nil || !raw.closed || !strings.Contains(err.Error(), name) {
@@ -75,7 +83,7 @@ func TestConnectionSetupFailsClosedOnEveryIgnoredSetting(t *testing.T) {
 }
 
 func TestCancelledConnectionSetupClosesPhysicalConnection(t *testing.T) {
-	raw := &fakeConn{values: map[string]int64{}}
+	raw := &fakeConn{values: map[string]driver.Value{}}
 	c := &connector{Connector: fakeConnector{raw}, pages: 2048}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

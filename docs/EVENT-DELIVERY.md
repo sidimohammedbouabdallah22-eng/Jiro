@@ -18,6 +18,14 @@ flush requests. [SQLite synchronization contract](https://sqlite.org/pragma.html
 [current candidate ledger](M4-CURRENT-CANDIDATE.md),
 [connection replacement qualification](M4-CONNECTION-POLICY.md), finding M4-DUR-001.
 
+The exclusive-ownership prototype additionally retains the SQLite lock for
+each private event/collector database until its physical connection closes.
+Live inspection must use the authenticated API; independent SQLite inspection
+and maintenance require a stopped owner. This candidate keeps DELETE/EXTRA
+and all existing acknowledgement/resource budgets. It is not the selected
+lab package and does not close the outstanding endurance gate.
+[Compatibility and qualification](M4-EXCLUSIVE-OWNERSHIP.md).
+
 Inspected blocked/detected/error/cancelled transactions retain individual event IDs and rule evidence. The finalizer waits for its local event commit using bounded backpressure. The 256-entry memory queue does not silently discard gateway events when full. Up to 128 records share a 10 ms group-commit window. The normal inspection admission gate remains held until the transaction finishes logging, so a flood cannot create unlimited waiting inspection transactions.
 
 Capacity rejections occur before inspection and have no rule evidence. They are summarized once a second by policy revision. Every rejection increments both immediate traffic counters and an explicit `occurrences` count; this is aggregation, not sampling. Summary records include `aggregated: true`, first `time`, `last_seen`, and the count. Common IP/path/method fields are retained; `*` means that field varied within the window. A fixed bound of 64 revision buckets prevents policy churn from creating unlimited cardinality. Revision 0 explicitly identifies the overflow bucket containing multiple revisions. Individual rejected requests cannot be reconstructed from these summaries.

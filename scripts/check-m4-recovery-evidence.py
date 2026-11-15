@@ -21,15 +21,26 @@ def check(full_path, replacement_path):
         assert report["upgrade"]["executable_sha256"] == report["binaries"]["current_sha256"]
         assert report["rollback"]["executable_sha256"] == report["binaries"]["previous_sha256"]
         assert report["post_upgrade_revision"] > report["rollback_verification"]["revision"]
+        if 'operational_journal_watch.py' in report.get('recovery_source_sha256',{}):
+            abandoned=report['journal_watcher_abandonment']
+            assert abandoned['passed'] and abandoned['clean_request_passed'] and abandoned['resumed_attack_status']==403
+            assert abandoned['watch']['hot_header'] and abandoned['watch']['process_stopped']
         for interruption in report["power_cuts"]:
             assert interruption["journal_observed"] and 0 < interruption["recovery_seconds"] < 180
             assert interruption["verified_events"] > 0 and interruption["verified_audit_records"] > 0
+            if 'operational_journal_watch.py' in report.get('recovery_source_sha256',{}):
+                watch=interruption['journal_watch']
+                assert watch['hot_header'] and watch['process_stopped'] and interruption['pending_request_unacknowledged']
+                assert watch['executable_sha256']==report['binaries']['current_sha256'] and watch['pid']>1
+                assert watch['sync_delay_ms']==1000 and len(watch['tracer_sha256'])==64 and watch['tracer_version'].startswith('strace')
         for proof in report["passkey_proofs"]:
             assert proof["totp"] and proof["scoped_token"] and proof["assignment_isolated"]
     assert not full["smoke"] and len(full["power_cuts"]) == 3
     assert len(full["passkey_proofs"]) >= 4
     assert full["binaries"] == replacement["binaries"]
     restored = replacement["replacement_recovery"]
+    if 'operational_journal_watch.py' in replacement.get('recovery_source_sha256',{}):
+        assert restored['gateway_shutdown']==dict(MainPID='0',Result='success',ExecMainCode='1',ExecMainStatus='0')
     assert restored["passed"] and restored["audit_receiver_retained"]
     assert restored["executable_sha256"] == full["binaries"]["current_sha256"]
     assert restored["verification"]["verified_events"] > 0
@@ -41,7 +52,7 @@ def check(full_path, replacement_path):
         assert value["mode"] == ("0o640" if name.startswith("tls/") or name == "authentication.json" else "0o600")
     assert len(replacement["passkey_proofs"]) >= len(replacement["power_cuts"]) + 2
     sources = replacement["recovery_source_sha256"]
-    assert set(sources) == {"qualify-m4-recovery.py", "m4_recovery_guest.py", "qualify-m2-operational.py", "m2_guest.py"}
+    assert set(sources) in [{"qualify-m4-recovery.py", "m4_recovery_guest.py", "qualify-m2-operational.py", "m2_guest.py"},{"qualify-m4-recovery.py", "m4_recovery_guest.py", "qualify-m2-operational.py", "m2_guest.py", "operational_journal_watch.py"}]
     for name, expected in sources.items():
         assert hashlib.sha256((replacement_path.parent / "source" / name).read_bytes()).hexdigest() == expected
     return dict(passed=True, full=str(full_path), replacement=str(replacement_path),

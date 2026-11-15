@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -70,36 +71,32 @@ func TestAcknowledgedCollectorCommitWithFailedLocalCheckpointRetries(t *testing.
 	defer collector.Close()
 	path := filepath.Join(t.TempDir(), "events.db")
 	s := openTest(t, exportOptions(path, collector.URL))
+	var failCheckpoint atomic.Bool
+	realCommit := s.commit
+	s.commit = func(tx *sql.Tx) error {
+		if failCheckpoint.Load() {
+			return errors.New("injected local checkpoint commit failure")
+		}
+		return realCommit(tx)
+	}
 	appendTest(t, s, "one")
 	select {
 	case <-received:
 	case <-time.After(5 * time.Second):
 		t.Fatal("collector did not receive batch")
 	}
-	db, err := sql.Open("sqlite", path)
-	if err != nil {
-		close(release)
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if _, err = db.Exec("BEGIN EXCLUSIVE"); err != nil {
-		close(release)
-		t.Fatal(err)
-	}
+	failCheckpoint.Store(true)
 	close(release)
 	await(t, func() bool { return s.ExportStatus().Failures > 0 })
-	// A queued checkpoint may outlive its caller's acknowledgement deadline.
-	// Keep the lock until the writer has actually rolled back the transaction.
+	// Verify a failed checkpoint preserves the durable receipt before retry.
 	await(t, func() bool { return s.Status().LastError != "" })
 	if s.ExportStatus().Pending != 1 || s.ExportStatus().Acked != 0 {
 		t.Fatal("failed local checkpoint lost pending delivery")
 	}
-	if _, err = db.Exec("ROLLBACK"); err != nil {
-		t.Fatal(err)
-	}
+	failCheckpoint.Store(false)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if err = s.WaitExport(ctx); err != nil {
+	if err := s.WaitExport(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if calls.Load() < 2 || s.ExportStatus().Acked != 1 {

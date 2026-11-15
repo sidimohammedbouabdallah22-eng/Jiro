@@ -92,7 +92,7 @@ func TestForcedPolicyCrashKeepsCommittedRevision(t *testing.T) {
 	}
 }
 
-func TestLockedEventDatabaseDoesNotDisableInspection(t *testing.T) {
+func TestForeignDatabaseLockIsRefusedWithoutDisablingInspection(t *testing.T) {
 	g, path := fixture(t, func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("healthy")) })
 	db, err := sql.Open("sqlite", path+".events.db")
 	if err != nil {
@@ -100,49 +100,20 @@ func TestLockedEventDatabaseDoesNotDisableInspection(t *testing.T) {
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(1)
-	if _, err = db.Exec("BEGIN EXCLUSIVE"); err != nil {
-		t.Fatal(err)
-	}
-	locked := true
-	defer func() {
-		if locked {
-			db.Exec("ROLLBACK")
-		}
-	}()
-	decision := make(chan int, 1)
-	go func() { decision <- request(g, "GET", "/?q=%3Cscript%3Ealert(1)%3C/script%3E", "", "").Code }()
-	deadline := time.Now().Add(3 * time.Second)
-	for g.StorageStatus().WriteRetries == 0 && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
-	if g.StorageStatus().WriteRetries == 0 {
-		t.Fatal("temporary writer lock was not retried")
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if _, err = db.ExecContext(ctx, "BEGIN EXCLUSIVE"); err == nil {
+		_, _ = db.Exec("ROLLBACK")
+		t.Fatal("foreign connection acquired the live owner's database")
 	}
 	if w := request(g, "GET", "/", "", ""); w.Code != 200 {
-		t.Fatalf("clean request failed during disk lock: %d", w.Code)
-	}
-	select {
-	case <-decision:
-		t.Fatal("event was discarded instead of waiting for its durable commit")
-	default:
-	}
-	if _, err = db.Exec("ROLLBACK"); err != nil {
-		t.Fatal(err)
-	}
-	locked = false
-	select {
-	case code := <-decision:
-		if code != 403 {
-			t.Fatalf("inspection failed: %d", code)
-		}
-	case <-time.After(3 * time.Second):
-		t.Fatal("event did not commit after lock release")
+		t.Fatalf("clean request failed after foreign lock attempt: %d", w.Code)
 	}
 	if w := request(g, "GET", "/recovered?q=%3Cscript%3Ealert(1)%3C/script%3E", "", ""); w.Code != 403 {
-		t.Fatal("inspection did not recover")
+		t.Fatal("inspection failed after foreign lock attempt")
 	}
 	_ = g.FlushEvents(context.Background())
 	if g.StorageStatus().Stored == 0 || !g.StorageStatus().Healthy {
-		t.Fatal("writer did not resume after unlock")
+		t.Fatal("writer failed after foreign lock attempt")
 	}
 }

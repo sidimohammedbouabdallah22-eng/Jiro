@@ -30,8 +30,9 @@ def main():
         report['phases'].append(dict(name=name,exit_code=result.returncode,seconds=time.monotonic()-begin));assert result.returncode==0,name
     try:
         run('legacy-build',['go','build','-trimpath','-o',str(out/'schema1-fixture'),'.'],source/'tools/recoverycheck')
-        env.update(OPENWAF_RECOVERY_CANDIDATE=str(out/'waf-server'),OPENWAF_RECOVERY_ADMIN=str(out/'waf-admin'),OPENWAF_RECOVERY_LEGACY=str(out/'schema1-fixture'))
+        env.update(OPENWAF_RECOVERY_CANDIDATE=str(out/'waf-server'),OPENWAF_RECOVERY_COLLECTOR=str(out/'event-collector'),OPENWAF_RECOVERY_ADMIN=str(out/'waf-admin'),OPENWAF_RECOVERY_LEGACY=str(out/'schema1-fixture'))
         run('unit-integration',['go','test','-p','1','./...'],source)
+        run('startup-termination',['python3','-m','unittest','discover','-s','scripts','-p','test_gateway_startup_signal.py'],source)
         run('vet',['go','vet','./...'],source)
         run('full-crs',['go','run','.','-out',str(out/'crs-regression.json')],source/'tools/crscheck')
         corpus=json.loads((out/'crs-regression.json').read_text());assert corpus['Total']==corpus['Passed'] and all(corpus[key]==0 for key in ['Failed','Errors','Skipped','Ignored'])

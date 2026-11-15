@@ -1,5 +1,17 @@
 # Progress toward an SMB deployment
 
+15 November 2026: the exclusive-owner prototype passes Windows regression and
+complete package recovery after correcting cancelled-rollback cleanup,
+readiness-time SIGTERM handling in both services, and a cold journal surviving
+no-op reopen. Strict backup/capture guards remain. Three interrupted writes,
+replacement backup/restore, rollback and five authentication proofs pass on
+the exact package. Native Linux regression/vet and all 5,193 CRS cases also pass.
+The four-phase short I/O screen independently reconciles 3,695 requests, 40 files
+and 1,108 occurrences, with zero ingest timeouts/drops/write/export failures and
+331.704-ms peak commit. Extended endurance and deployment/pilot gates remain
+open. Next: repeat extended joint/shared-source endurance on this exact package.
+[Evidence and compatibility contracts](M4-EXCLUSIVE-OWNERSHIP.md).
+
 14 November 2026: bounded journal experiments retain EXTRA, connection safety,
 page/queue limits and five-second ACKs. Six untraced profiles independently
 reconcile 41,460 records; three smaller sync-count profiles also verify. Both

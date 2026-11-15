@@ -42,6 +42,13 @@ func TestConnectionReplacementRetainsSafetySettings(t *testing.T) {
 			t.Fatal(err)
 		}
 		var mode string
+		var locking string
+		if err := conn.QueryRowContext(ctx, "PRAGMA locking_mode").Scan(&locking); err != nil {
+			t.Fatal(err)
+		}
+		if locking != "exclusive" {
+			t.Errorf("replacement locking mode: %s; want exclusive", locking)
+		}
 		if err := conn.QueryRowContext(ctx, "PRAGMA journal_mode").Scan(&mode); err != nil {
 			t.Fatal(err)
 		}

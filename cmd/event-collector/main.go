@@ -36,6 +36,9 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(signals)
 	collector, err := eventcollector.Open(eventcollector.Options{Path: *path, Token: token, MaxBytes: *budget << 20, StartupTimeout: *startupTimeout})
 	if err != nil {
 		log.Fatal(err)
@@ -56,8 +59,6 @@ func main() {
 		}
 	}()
 	log.Printf("Reference event collector listening on %s; database %s", listener.Addr(), *path)
-	signals := make(chan os.Signal, 1)
-	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
 	select {
 	case <-signals:
 	case err = <-stopped:
