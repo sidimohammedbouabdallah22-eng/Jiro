@@ -1,5 +1,15 @@
 # Jiro roadmap toward a dependable small-business WAF
 
+15 November 2026, extended follow-up: the exclusive-owner package completes the
+full 76-minute sequence with exact file/event accounting and zero storage or
+export errors. One shared-source minute exceeds CPU headroom (81.198% vs 80%),
+so full-profile qualification remains open. A two-core gateway short screen
+passes, but its extended repeat fails joint drain with four ACK timeouts and a
+13.198-second commit. All recorded events and 376 files independently reconcile.
+Next investigate the overlapping I/O stalls and slow flush path before another
+persistence correction and extended repeat. Deployment/review/pilot
+gates remain open. [Evidence](docs/M4-EXTENDED-ENDURANCE.md).
+
 15 November 2026: the exclusive-owner candidate retains durability/resource
 budgets and passes complete package recovery after fixing rollback ownership,
 early termination handling and cold-journal cleanup. Windows and native Linux

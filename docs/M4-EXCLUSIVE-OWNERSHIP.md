@@ -144,7 +144,20 @@ Candidate `rule-candidate-m4-exclusive-v5-20261115`:
   This is a short diagnostic, not an extended endurance qualification or a
   deployment latency guarantee.
 
-The selected historical package remains unchanged. No long endurance,
-deployment, physical power-loss or business-pilot gate is closed. Next: repeat
-the extended joint and shared-source workload on this exact package without
-changing its budgets. Earlier failed endurance results remain adverse evidence.
+The full 76-minute follow-up `m4-business-abuse-2fab4f73` completes with zero
+ingestion timeouts, drops, write failures or export failures. Independent
+verification reconciles 72,280 requests, 618 new exact files and 23,587
+occurrences in 7,153 identical sender/receiver records; the outbox is empty.
+Maximum commit is 2,264.155 ms. Workflow and delivery checks pass, but one
+shared-source CPU minute reaches 81.198%, above the fixed 80% headroom limit.
+The CPU-reserved short follow-up passes, but extended repeat `3ba3da30` fails
+joint drain with four ACK timeouts and a 13.198-second commit. All 11,859
+occurrences in that capture reconcile across identical sender/receiver records,
+and all 376 completed uploads verify. The shared-source phase does not execute.
+I/O pressure overlaps the timeout bracket while CPU remains below budget.
+Full endurance remains open and requires a further storage-latency correction.
+[Full result and limits](M4-EXTENDED-ENDURANCE.md).
+
+The selected historical package remains unchanged. Deployment, physical
+power-loss and business-pilot gates remain open. Earlier failed endurance
+results remain adverse evidence; the new result does not erase them.

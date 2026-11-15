@@ -1,5 +1,98 @@
 # Extended browser and shared-source endurance
 
+## 15 November: delivery regression passes; shared-source CPU headroom fails
+
+The unchanged exclusive-owner package `66cd7d28...` completes the full
+76-minute schedule in `m4-business-abuse-2fab4f73`: baseline 60 seconds,
+ERP/storefront/joint abuse 900 seconds each, then shared-source abuse 1,800
+seconds. Independent verification reconciles 72,280 requests, 1,216 browser
+sessions, 618 new exact files (442,982,400 bytes), and 7,153 identical
+sender/receiver records representing 23,587 occurrences. All 1,580 earlier
+files (1,132,544,000 bytes) were checked before the run. Original policy and
+business state restore, the outbox drains empty and the owned lab stops.
+
+There are zero ingestion timeouts, queue drops, write failures or export
+failures. Maximum observed commit is 2,264.155 ms. The previously failing
+joint drain completes, and every browser, integrity, responsiveness, coverage
+and resource-evidence check passes. This is observed delivery/latency evidence,
+not a general storage or deployment guarantee.
+
+| Phase | Seconds | Navigation p95 ms | File p95 ms | Maximum minute CPU % |
+| --- | ---: | ---: | ---: | ---: |
+| Baseline | 60 | 1202.294 | 3702.070 | 29.260 |
+| ERP abuse | 900 | 1167.398 | 4085.926 | 35.250 |
+| Storefront abuse | 900 | 1329.009 | 4854.614 | 68.626 |
+| Both applications | 900 | 1315.942 | 5557.431 | 72.394 |
+| Shared source | 1800 | 1276.919 | 5430.855 | **81.198** |
+
+The full profile is **not qualified**. Its first shared-source minute exceeds
+the unchanged 80% CPU headroom limit. The phase average is 53.312%; only the
+initial minute fails. Gateway usage in that minute is 271.749% of one CPU,
+and both aggregate allocation and component measurements exceed the limit.
+There are no missing resource windows or OOM kills. Do not round this into a
+pass, drop the initial minute, or replace the fixed limit with the average.
+
+The checker distinguishes evidence validity, browser acceptance, external
+qualification and full-profile qualification. Its legacy
+`endurance_profile_qualified` field describes external-phase duration; it is
+true here while `abuse_profile_qualified` is false. It must not be read as
+acceptance of the shared-source profile.
+
+A follow-up tests the existing 200% gateway CPU quota plus `GOMAXPROCS=2`,
+reserving CPU for the applications within the same four-CPU/four-GiB slice.
+It preserves the package, rules, byte/rate/buffer limits, eight hostile workers,
+legitimate uploads and latency/headroom thresholds. This is a new deployment
+profile; it cannot inherit the uncapped run's duration qualification.
+
+The first focused attempt `56c22dd3` stops during setup before traffic: its
+Go-environment proof runs before a `Type=simple` child has necessarily executed
+the gateway. The fixture now uses `Type=exec`, matching packaged service
+startup, and verifies native service type before reading the environment.
+The short repeat `84e88ef0` passes independent verification across all five
+phases, with 60-second baseline/external phases and a 180-second shared-source
+phase. It reconciles 6,257 requests, 112 sessions, 66 exact files and 1,758
+occurrences in 548 identical sender/receiver records. There are zero ingestion
+timeouts, drops, write failures or export failures. Maximum commit time is
+372.283 ms. Its maximum minute CPU usage is 57.446%. Shared-source upload p95
+is 8,740.938 ms, within the 10,000-ms acceptance limit.
+
+## CPU-reserved extended repeat fails during joint drain
+
+Run `3ba3da30` uses the identical package with the 200% gateway quota and
+`GOMAXPROCS=2`. Baseline, 15-minute ERP abuse and 15-minute storefront abuse
+pass their browser, responsiveness, integrity and resource budgets. Maximum
+minute CPU usage in those phases is 22.44%, 27.01% and 53.41% respectively.
+
+The combined phase completes all 60 browser waves, then fails the existing
+drain check with four ingestion acknowledgement timeouts and a 13,197.654-ms
+maximum commit. Eleven export attempts fail and recover. The shared-source
+phase does not run. The CPU-reserved short result cannot qualify this longer
+profile.
+
+Independent closed-capture verification reconciles all 41,235 requests and
+11,859 occurrences across 3,496 identical sender/receiver records, including
+row sequences, payload bytes, all six sender totals and collector totals.
+Both database integrity checks pass and the outbox is empty. Queue drops and
+write failures are zero. All 376 completed uploads (269,516,800 bytes) verify.
+The original policy and application configuration restore and the owned lab
+stops without forced shutdown.
+
+A read-only sample prefix brackets the first timeout counter increase over
+63.007 sampled seconds. Aggregate CPU is 43.894%, gateway CPU is 146.095% of
+one core, memory full-pressure avg10 remains zero, and I/O full-pressure avg10
+peaks at 52.38%. Maximum sampler gap is 1.0002 seconds and collection takes at
+most 3.064 ms. Gateway CPU-throttled time increases by 54,696 microseconds in
+that interval. I/O pressure overlaps the failure while the sampler continues
+running. No transaction-level syscall trace attributes the exact delay.
+
+The CPU reservation improves the short headroom screen, but it does not resolve
+extended storage latency. M4-IO-016 stays open alongside M4-CAP-018. The next
+step is a bounded investigation of the slow flush path and a measured
+persistence correction before repeating the full endurance sequence.
+
+M4, deployment qualification, independent review and the business pilot remain
+open. [Candidate contracts](M4-EXCLUSIVE-OWNERSHIP.md).
+
 14 November 2026: the exact previous/new package upgrade, backup-based
 rollback, three journal-active VM interruptions and replacement-directory
 recovery pass, including five authentication proofs. The new candidate's

@@ -10,11 +10,25 @@ reference remains `d8414dc6...`. Neither is a production-readiness certificate.
 | Windows/Linux unit tests, vet and full CRS | Both pass; 5,193 CRS cases each with no exclusions; six packaged Linux startup/shutdown checks pass |
 | Exact previous/new upgrade, rollback and interrupted-write recovery | Exclusive-owner package passes one combined functional VM rehearsal, including replacement recovery and injector abandonment |
 | Short integrated I/O screen | Pass on exclusive-owner candidate: 3,695 requests, 40 files, 1,108 occurrences; zero ingest timeouts/drops/write/export failures |
-| Extended joint/shared-source endurance | Pending on exclusive-owner candidate; previous EXTRA target FAILED joint drain and did not run shared phase |
+| Extended joint/shared-source endurance | Uncapped run fails one CPU-headroom minute. CPU-reserved short screen passes, but extended repeat fails joint drain with four ACK timeouts and a 13.198-s commit. Full profile remains unqualified |
 | Final deployment workload/limits, stable host and storage qualification | Open; lab results do not qualify a business host |
 | Deployment TLS/identity/factor/business recovery and real alerts/off-host observer | Local reference tooling exists; actual deployment evidence remains open |
 | Independent security/engine-patch review | Open |
 | Thirty consecutive reviewed business-pilot days and exit review | Not started |
+
+15 November 2026, extended follow-up: the identical exclusive-owner package
+completes baseline/three 15-minute abuse phases/30-minute shared-source abuse.
+Independent accounting reconciles 72,280 requests, 618 exact uploads and 23,587
+event occurrences, with zero ingestion timeouts/drops/write/export failures.
+Peak commit is 2,264.155 ms. The prior joint drain failure does not recur.
+One shared-source CPU minute exceeds headroom. A short CPU-reservation screen
+then passes, but its extended repeat fails joint drain with four ACK timeouts
+and a 13.198-second commit. Closed-capture verification reconciles all 11,859
+occurrences with zero observed loss. All 376 completed files verify. I/O
+pressure overlaps the failure while CPU remains below budget. Full endurance
+qualification remains open. Next investigate the slow flush path before a
+further persistence correction and repeat.
+[Acceptance details and remaining gate](M4-EXTENDED-ENDURANCE.md).
 
 15 November 2026: exclusive ownership retains DELETE/EXTRA and existing
 acknowledgement/resource budgets. Qualification exposes and corrects cancelled

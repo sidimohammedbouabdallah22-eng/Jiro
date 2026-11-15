@@ -1,5 +1,18 @@
 # Progress toward an SMB deployment
 
+15 November 2026, extended follow-up: the 76-minute exclusive-owner run completes
+with zero ingestion timeouts, drops, write failures or export failures.
+Independent verification reconciles 72,280 requests, 618 new files and 23,587
+occurrences. Browser/workflow and delivery checks pass, including the previously
+failing joint phase. Full acceptance remains blocked by one shared-source CPU
+minute at 81.198%, above the fixed 80% limit. The CPU-reserved short profile
+passes, but its extended repeat fails joint drain with four ACK timeouts and
+a 13.198-second commit. Independent checking reconciles all 11,859 occurrences
+and 376 completed uploads. I/O pressure overlaps the failure while CPU stays
+below budget. Next investigate the slow flush path before another persistence
+correction and endurance repeat. M4 and business-pilot gates remain open.
+[Complete result and limits](M4-EXTENDED-ENDURANCE.md).
+
 15 November 2026: the exclusive-owner prototype passes Windows regression and
 complete package recovery after correcting cancelled-rollback cleanup,
 readiness-time SIGTERM handling in both services, and a cold journal surviving

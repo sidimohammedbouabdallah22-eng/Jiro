@@ -148,8 +148,13 @@ def main():
                 cpu_limit+='Environment=GOMAXPROCS='+str(parallelism)+'\n'
             if environment_kind=='wsl2':
                 cpu_limit+='Slice=jiro-m4.slice\n'
-            Path('/etc/systemd/system/'+f['units'][name]).write_text(f'[Service]\nUser=openwaf\nGroup=openwaf\nLoadCredential=admin-token:{root}/admin-token\nLoadCredential=event-token:{root}/event-token\nExecStart={argv}\nProtectSystem=strict\nPrivateTmp=yes\nNoNewPrivileges=yes\nReadWritePaths={state}\nMemoryMax={mem}M\nTasksMax=256\n{cpu_limit}')
+            # Type=exec makes start wait for the intended executable. With
+            # Type=simple, the environment proof below can observe systemd's
+            # child before exec has installed the requested Go parallelism.
+            Path('/etc/systemd/system/'+f['units'][name]).write_text(f'[Service]\nType=exec\nUser=openwaf\nGroup=openwaf\nLoadCredential=admin-token:{root}/admin-token\nLoadCredential=event-token:{root}/event-token\nExecStart={argv}\nProtectSystem=strict\nPrivateTmp=yes\nNoNewPrivileges=yes\nReadWritePaths={state}\nMemoryMax={mem}M\nTasksMax=256\n{cpu_limit}')
         save(root/'fixture.private.json',f);command(['systemctl','daemon-reload']);command(['systemctl','start',f['units']['collector'],f['units']['gateway']])
+        for name in ['gateway','collector']:
+            assert command(['systemctl','show',f['units'][name],'-p','Type','--value'])=='exec'
         measurement=dict(cgroups={},units={name:f['units'][name] for name in ['gateway','collector']})
         group=command(['systemctl','show',f['units']['gateway'],'-p','ControlGroup','--value'])
         measurement['gateway_cgroup']='/sys/fs/cgroup'+group
