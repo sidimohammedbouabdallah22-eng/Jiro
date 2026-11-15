@@ -92,8 +92,8 @@ def main():
             f['allocation_profile']=owned_lab_environment.allocation()
         resources=f.get('qualification_resources',dict(max_concurrent=16,max_connections=64))
         assert resources in [dict(max_concurrent=16,max_connections=64),dict(max_concurrent=64,max_connections=128)]
-        quota=f.get('gateway_cpu_quota_percent',0);assert quota in [0,200]
-        parallelism=f.get('gateway_gomaxprocs',0);assert parallelism in [0,2]
+        quota=f.get('gateway_cpu_quota_percent',0);assert quota in [0,200,250]
+        parallelism=f.get('gateway_gomaxprocs',0);assert parallelism in [0,2,3]
         root.mkdir(mode=0o755);save(root/'fixture.private.json',f)
         spec=importlib.util.spec_from_file_location('business',args.sources/'m4_business_guest.py');h=importlib.util.module_from_spec(spec);spec.loader.exec_module(h)
         for name in ['dolibarr','prestashop']:
@@ -143,7 +143,7 @@ def main():
             if name=='gateway':
                 argv=argv.replace('-max-concurrent=16 -max-connections=64',
                                   f"-max-concurrent={resources['max_concurrent']} -max-connections={resources['max_connections']}")
-            cpu_limit='CPUQuota=200%\nCPUQuotaPeriodSec=100ms\n' if name=='gateway' and quota else ''
+            cpu_limit=f'CPUQuota={quota}%\nCPUQuotaPeriodSec=100ms\n' if name=='gateway' and quota else ''
             if name=='gateway' and parallelism:
                 cpu_limit+='Environment=GOMAXPROCS='+str(parallelism)+'\n'
             if environment_kind=='wsl2':
@@ -161,9 +161,9 @@ def main():
         f['gateway_cpu_control']=dict(quota_percent=quota,cpu_max=Path(measurement['gateway_cgroup']+'/cpu.max').read_text().strip())
         pid=int(command(['systemctl','show',f['units']['gateway'],'-p','MainPID','--value']))
         actual=[value for value in Path(f'/proc/{pid}/environ').read_bytes().split(b'\0') if value.startswith(b'GOMAXPROCS=')]
-        assert actual==([b'GOMAXPROCS=2'] if parallelism else [])
+        assert actual==([f'GOMAXPROCS={parallelism}'.encode()] if parallelism else [])
         f['gateway_cpu_control']['gomaxprocs']=parallelism
-        assert f['gateway_cpu_control']['cpu_max']==('200000 100000' if quota else 'max 100000')
+        assert f['gateway_cpu_control']['cpu_max']==(f'{quota*1000} 100000' if quota else 'max 100000')
         save(root/'fixture.private.json',f)
         for app in ['dolibarr','prestashop']:
             for kind,container in f[app]['containers'].items():

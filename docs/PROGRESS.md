@@ -1,5 +1,26 @@
 # Progress toward an SMB deployment
 
+15 November 2026, completed retention-index qualification. Package `29a27ddc...`
+passes the independently checked 76-minute profile with a 250% gateway CPU
+quota and `GOMAXPROCS=3` within the four-CPU/four-GiB lab. All 72,795 requests,
+618 uploads and 24,090 occurrences in 7,162 records reconcile. Ingestion
+timeouts, drops, write failures and export failures are zero. Peak write/retry
+time is 1,810.265 ms. Every latency and resource budget passes, with peak
+minute CPU at 61.221%. The earlier two-core upload-latency failure remains
+retained. Next qualify fresh-host recovery and deployment-specific storage,
+TLS, identity recovery and alerts on this exact package/profile. Independent
+review and the 30-day business pilot remain open.
+[Evidence](M4-FLUSH-AND-RETENTION.md).
+
+15 November 2026, flush follow-up. A covering index removes repeated payload
+page scans during retention accounting. Windows/Linux tests, vet, full CRS,
+combined recovery and short I/O checks pass on package `29a27ddc...`. Its full
+two-core run reconciles every event and all 618 uploads with zero ingestion
+timeouts, drops or write failures. Upload latency still exceeds the existing
+10-second budget. Next screen a 2.5-core gateway quota inside the same aggregate
+allocation, then repeat extended qualification if that screen passes.
+[Measured results](M4-FLUSH-AND-RETENTION.md).
+
 15 November 2026, extended follow-up: the 76-minute exclusive-owner run completes
 with zero ingestion timeouts, drops, write failures or export failures.
 Independent verification reconciles 72,280 requests, 618 new files and 23,587

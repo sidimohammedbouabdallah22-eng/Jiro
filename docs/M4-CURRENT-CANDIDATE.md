@@ -2,19 +2,29 @@
 
 ## Current M4 gate summary
 
-Qualification target: exclusive-owner candidate package `66cd7d28...`; selected historical
+Qualification target: retention-index candidate package `29a27ddc...`; selected historical
 reference remains `d8414dc6...`. Neither is a production-readiness certificate.
 
 | Gate | Current status |
 |---|---|
 | Windows/Linux unit tests, vet and full CRS | Both pass; 5,193 CRS cases each with no exclusions; six packaged Linux startup/shutdown checks pass |
-| Exact previous/new upgrade, rollback and interrupted-write recovery | Exclusive-owner package passes one combined functional VM rehearsal, including replacement recovery and injector abandonment |
-| Short integrated I/O screen | Pass on exclusive-owner candidate: 3,695 requests, 40 files, 1,108 occurrences; zero ingest timeouts/drops/write/export failures |
-| Extended joint/shared-source endurance | Uncapped run fails one CPU-headroom minute. CPU-reserved short screen passes, but extended repeat fails joint drain with four ACK timeouts and a 13.198-s commit. Full profile remains unqualified |
+| Exact previous/new upgrade, rollback and interrupted-write recovery | Retention-index package passes one combined functional VM rehearsal against the exclusive-owner package, including replacement recovery and injector abandonment |
+| Short integrated I/O screen | Pass on retention-index candidate with 3,624 requests, 40 files and 1,037 occurrences. Storage/delivery error counters remain zero |
+| Extended joint/shared-source endurance | Retention-index two-core profile fails upload latency. The 2.5-core short profile passes all budgets and accounting checks. Its 76-minute extended repeat passes all budgets, exact file/event accounting and delivery checks |
 | Final deployment workload/limits, stable host and storage qualification | Open; lab results do not qualify a business host |
 | Deployment TLS/identity/factor/business recovery and real alerts/off-host observer | Local reference tooling exists; actual deployment evidence remains open |
 | Independent security/engine-patch review | Open |
 | Thirty consecutive reviewed business-pilot days and exit review | Not started |
+
+15 November 2026, flush follow-up. A covering index corrects retention-budget
+read amplification. Windows/Linux regression, full CRS, exact-package recovery
+and the short I/O screen pass. The full two-core run reconciles 68,797 requests,
+618 files and 20,136 occurrences with zero ingestion errors. Its maximum
+write/retry time is 2,928.576 ms and two export retries recover. CPU headroom
+passes, but individual uploads exceed 10 seconds and shared-source upload p95
+is 10,444.305 ms. The 2.5-core short screen then passes all budgets with exact
+accounting for 6,339 requests and 66 files. The extended repeat also passes with 72,795 requests, 618 files, 24,090 occurrences, zero ingestion/delivery errors and a 1,810.265-ms maximum write/retry operation.
+[Trace, comparison and acceptance details](M4-FLUSH-AND-RETENTION.md).
 
 15 November 2026, extended follow-up: the identical exclusive-owner package
 completes baseline/three 15-minute abuse phases/30-minute shared-source abuse.

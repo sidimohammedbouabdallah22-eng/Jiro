@@ -1,5 +1,25 @@
 # Jiro roadmap toward a dependable small-business WAF
 
+15 November 2026, completed retention-index qualification. Package `29a27ddc...`
+passes the independently checked 76-minute profile with a 250% gateway CPU
+quota and `GOMAXPROCS=3` within the four-CPU/four-GiB lab. All 72,795 requests,
+618 uploads and 24,090 occurrences in 7,162 records reconcile. Ingestion
+timeouts, drops, write failures and export failures are zero. Peak write/retry
+time is 1,810.265 ms. Every latency and resource budget passes, with peak
+minute CPU at 61.221%. The earlier two-core upload-latency failure remains
+retained. Next qualify fresh-host recovery and deployment-specific storage,
+TLS, identity recovery and alerts on this exact package/profile. Independent
+review and the 30-day business pilot remain open.
+[Evidence](docs/M4-FLUSH-AND-RETENTION.md).
+
+15 November 2026, flush follow-up. The retention-budget covering index fixes
+measured logical-read amplification. Package `29a27ddc...` passes regression,
+recovery and short I/O checks. Its full two-core workload completes with zero
+ingestion timeouts, drops or write failures, but upload latency exceeds the
+existing budget. Next screen a 2.5-core gateway quota, then repeat extended
+qualification on that explicit profile. M4 deployment, review and pilot gates
+remain open. [Evidence](docs/M4-FLUSH-AND-RETENTION.md).
+
 15 November 2026, extended follow-up: the exclusive-owner package completes the
 full 76-minute sequence with exact file/event accounting and zero storage or
 export errors. One shared-source minute exceeds CPU headroom (81.198% vs 80%),

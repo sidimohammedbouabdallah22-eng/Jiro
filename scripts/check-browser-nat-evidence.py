@@ -313,9 +313,10 @@ def check(path, package):
         assert all(sample.get('clocksource') == report['guest_clocksource'] for sample in native)
     if 'gateway_cpu_control' in report:
         control = report['gateway_cpu_control']
-        assert control['quota_percent'] in [0,200]
-        assert control['cpu_max'] == ('200000 100000' if control['quota_percent'] else 'max 100000')
-        assert control.get('gomaxprocs',0) in [0,2]
+        assert control['quota_percent'] in [0,200,250]
+        quota=control['quota_percent']
+        assert control['cpu_max'] == (f'{quota*1000} 100000' if quota else 'max 100000')
+        assert control.get('gomaxprocs',0) in [0,2,3]
         if 'gomaxprocs' in control:
             fixture=json.loads((out/'fixture.private.json').read_text())
             assert fixture['gateway_cpu_control'] == control

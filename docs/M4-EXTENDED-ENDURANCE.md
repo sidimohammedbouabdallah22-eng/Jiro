@@ -1,5 +1,22 @@
 # Extended browser and shared-source endurance
 
+## Retention-index profile accepted, 15 November 2026
+
+15 November 2026, completed retention-index qualification. Package `29a27ddc...`
+passes the independently checked 76-minute profile with a 250% gateway CPU
+quota and `GOMAXPROCS=3` within the four-CPU/four-GiB lab. All 72,795 requests,
+618 uploads and 24,090 occurrences in 7,162 records reconcile. Ingestion
+timeouts, drops, write failures and export failures are zero. Peak write/retry
+time is 1,810.265 ms. Every latency and resource budget passes, with peak
+minute CPU at 61.221%. The earlier two-core upload-latency failure remains
+retained. Next qualify fresh-host recovery and deployment-specific storage,
+TLS, identity recovery and alerts on this exact package/profile. Independent
+review and the 30-day business pilot remain open.
+
+The exact package is `29a27ddcbe2767d672cd47adf18376ac8f19dc7e9416a3e531dee1b786c9e2f9`. Capture `476a19d9` independently passes native controls, every latency/headroom gate and exact sender/receiver accounting. The outbox drains empty and the owned lab stops. The preceding retention-index two-core run `ac248019` fails upload latency despite exact event/file accounting.
+
+[Trace, controlled comparison, recovery and complete results](M4-FLUSH-AND-RETENTION.md).
+
 ## 15 November: delivery regression passes; shared-source CPU headroom fails
 
 The unchanged exclusive-owner package `66cd7d28...` completes the full

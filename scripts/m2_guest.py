@@ -139,6 +139,10 @@ def setup(root, current, previous):
         if archive.exists():
             raise RuntimeError("archived fixture override already exists")
         override.rename(archive)
+    else:
+        # A prepared VM can boot the packaged default service when no owned
+        # override is installed. Stop it before replacing this lab's binaries.
+        command(["systemctl", "stop", "openwaf.service"])
     root.mkdir(mode=0o755)
     (root / "bin").mkdir()
     unpack(current, root / "bin/current")

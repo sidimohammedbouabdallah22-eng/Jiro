@@ -36,6 +36,18 @@ Flush and graceful shutdown publish outstanding summaries. An abrupt crash can l
 
 The legacy internal nonblocking Enqueue helper remains for fault-injection tests; the production gateway uses acknowledged Append.
 
+## Retention accounting index
+
+Startup creates the covering `events_size` index in the existing schema-2
+transaction. Retention count/byte accounting can then scan the compact index
+without repeatedly reading payload-bearing event pages. Existing schema-2 data
+is preserved and the index consumes the existing capped database-page budget.
+Insufficient space to create the index fails startup transactionally. Upgrade
+planning therefore needs free space within both the database cap and filesystem.
+The exact retention-index package passes recovery and extended lab endurance.
+Deployment-specific storage qualification remains open.
+[Measurements and acceptance](M4-FLUSH-AND-RETENTION.md).
+
 ## Durable outbox
 
 When export is enabled, local history and the export record commit in one transaction. A pending export has its own copy of the event and survives local history eviction, retention expiry, process restart and a lost network acknowledgement. Pending exports are never removed by history retention. The exporter removes a batch only after validating the collector's complete acknowledgement and committing the local acknowledgement checkpoint.
