@@ -8,7 +8,7 @@ from pathlib import Path
 import sqlite3
 import tarfile
 
-from m4_business_recovery_guest import APPS, digest, member_path, volume_inventory
+from m4_business_recovery_guest import APPS, digest, member_path, recovery_members, volume_inventory
 
 
 def claims(report):
@@ -112,9 +112,7 @@ def check(path, package):
         server = hash_stream(archive.extractfile('usr/lib/openwaf/waf-server'))
         collector = hash_stream(archive.extractfile('usr/lib/openwaf/event-collector'))
     with tarfile.open(capture) as archive:
-        members = archive.getmembers()
-        assert len(members) < 5000 and len({m.name for m in members}) == len(members)
-        assert all((m.isfile() or m.isdir()) and member_path(m.name) == m.name for m in members)
+        members = recovery_members(archive)
         def read(name):
             member = archive.getmember(name)
             assert member.isfile() and member.size < 256 << 20

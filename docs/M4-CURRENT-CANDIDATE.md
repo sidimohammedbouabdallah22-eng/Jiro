@@ -1,5 +1,19 @@
 # Current source and qualification ledger
 
+16 November 2026, retention-index recovery repeat. Exact package `29a27ddc...`
+passes coordinated source recovery, fresh Ubuntu business recovery, named
+private-CA TLS and real Keycloak/browser recovery, plus alert/watchdog fault
+drills. Fresh recovery preserves all 622 checkpoint files and verifies
+4 new uploads across both business applications. Identity recovery reconciles
+4 security events and 107 audit records. The alert verifier accepts
+15 deployed cases. Recovery tooling now handles the larger lab volume with
+bounded compressed captures, and VM preparation verifies SSH across a reboot.
+Next qualify the actual business host's storage/capacity, trust and identity
+configuration, recipient delivery and independent supervision. Security review
+and the reviewed 30-day business pilot remain open.
+[Qualification and retained failures](M4-RETENTION-DEPLOYMENT.md).
+
+
 ## Current M4 gate summary
 
 Qualification target: retention-index candidate package `29a27ddc...`; selected historical
@@ -9,10 +23,11 @@ reference remains `d8414dc6...`. Neither is a production-readiness certificate.
 |---|---|
 | Windows/Linux unit tests, vet and full CRS | Both pass; 5,193 CRS cases each with no exclusions; six packaged Linux startup/shutdown checks pass |
 | Exact previous/new upgrade, rollback and interrupted-write recovery | Retention-index package passes one combined functional VM rehearsal against the exclusive-owner package, including replacement recovery and injector abandonment |
+| Exact-package fresh-OS business recovery | Pass on one-vCPU/four-GiB clean Ubuntu VM, both business applications, 622 checkpoint files and four new exact uploads; functional scope |
 | Short integrated I/O screen | Pass on retention-index candidate with 3,624 requests, 40 files and 1,037 occurrences. Storage/delivery error counters remain zero |
 | Extended joint/shared-source endurance | Retention-index two-core profile fails upload latency. The 2.5-core short profile passes all budgets and accounting checks. Its 76-minute extended repeat passes all budgets, exact file/event accounting and delivery checks |
 | Final deployment workload/limits, stable host and storage qualification | Open; lab results do not qualify a business host |
-| Deployment TLS/identity/factor/business recovery and real alerts/off-host observer | Local reference tooling exists; actual deployment evidence remains open |
+| Deployment TLS/identity/factor/business recovery and real alerts/off-host observer | Exact-package named local private-CA/Keycloak browser recovery and fault/watchdog drills pass; actual business trust/provider, real recipient and off-host supervision remain open |
 | Independent security/engine-patch review | Open |
 | Thirty consecutive reviewed business-pilot days and exit review | Not started |
 

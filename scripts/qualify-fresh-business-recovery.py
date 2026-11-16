@@ -24,6 +24,11 @@ business = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(business)
 
 
+def required_host_space(checkpoint_bytes):
+    # Include extracted checkpoints, restored data/images, capture copies and margin.
+    return max(30 << 30, checkpoint_bytes * 3 + (8 << 30))
+
+
 class FreshBusinessLab(Lab):
     def __init__(self, args):
         self.repo = Path(__file__).resolve().parents[1]
@@ -43,7 +48,10 @@ class FreshBusinessLab(Lab):
         assert self.original['package_sha256'] == self.package_sha
         self.bundle = self.donor.parent / 'business-recovery.private.tar'
         assert digest(self.bundle) == self.original['recovery_capture']['sha256']
-        assert shutil.disk_usage(self.repo).free >= 30 << 30
+        # Allow checkpoint extraction, restored volumes/images and staging margin.
+        # The compressed bundle size alone cannot estimate expanded disk needs.
+        self.required_host_free = required_host_space(self.original['checkpoint']['bytes'])
+        assert shutil.disk_usage(self.repo).free >= self.required_host_free
         self.tag = uuid.uuid4().hex[:8]
         self.root, self.remote = '/var/lib/owaf-joint-' + self.tag, '/tmp/owaf-joint-' + self.tag
         self.out = self.repo / 'artifacts' / ('m4-fresh-business-' + self.tag)
@@ -72,6 +80,7 @@ class FreshBusinessLab(Lab):
             server_sha256=self.original['server_sha256'], donor_report=str(self.donor),
             donor_report_sha256=digest(self.donor), donor_bundle_sha256=digest(self.bundle),
             checkpoint=self.original['checkpoint'], checkpoint_policy=self.original['checkpoint_policy'],
+            required_host_free_bytes=self.required_host_free,
             scope='fresh Ubuntu 24.04 amd64 OS, cold Dolibarr/PrestaShop/Jiro recovery')
         self.vbox = r'C:\Program Files\Oracle\VirtualBox\VBoxManage.exe'
         self.records, self.lock, self.files = [], threading.Lock(), []

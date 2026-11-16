@@ -44,10 +44,7 @@ def restore(root, payload):
     # Extract only the checkpoint. The previous machine's restored outputs
     # cannot satisfy any post-restore checks on this machine.
     with tarfile.open(bundle) as archive:
-        members = archive.getmembers()
-        assert len(members) < 5000 and len({m.name for m in members}) == len(members)
-        assert sum(m.size for m in members) < 8 << 30
-        assert all((m.isfile() or m.isdir()) and recovery.member_path(m.name) == m.name for m in members)
+        members = recovery.recovery_members(archive)
         chosen = [m for m in members if m.name == 'checkpoint' or m.name.startswith('checkpoint/')]
         assert chosen
         incoming = root / 'incoming'

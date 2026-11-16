@@ -1,17 +1,20 @@
 """Archive boundaries and exact metadata/content checks for the owned drill."""
 import io
+import gzip
 import hashlib
+import importlib.util
 import json
 import sys
 import subprocess
 from pathlib import Path
 import tarfile
 import tempfile
+import threading
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from m4_business_recovery_guest import await_database, await_executable, restore, restore_database, restore_volume, verify_checkpoint, volume_inventory
+from m4_business_recovery_guest import await_database, await_executable, recovery_members, restore, restore_database, restore_volume, transfer, verify_checkpoint, volume_inventory
 from joint_business_lab import Lab
 
 
@@ -28,6 +31,72 @@ def archive_member(name='file.csv', data=b'owned fixture', kind=tarfile.REGTYPE,
 
 
 class BusinessRecoveryTests(unittest.TestCase):
+    def test_fresh_host_space_reserves_expanded_copies_and_margin(self):
+        spec = importlib.util.spec_from_file_location('fresh_recovery', Path(__file__).with_name('qualify-fresh-business-recovery.py'))
+        fresh = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(fresh)
+        self.assertEqual(fresh.required_host_space(6001608988), 30 << 30)
+        self.assertEqual(fresh.required_host_space(12 << 30), 44 << 30)
+
+    def test_compressed_transfer_deadline_terminates_child(self):
+        real_timer = threading.Timer
+        with tempfile.TemporaryDirectory() as directory:
+            with patch('m4_business_recovery_guest.threading.Timer',
+                       side_effect=lambda seconds, callback: real_timer(0.05, callback)):
+                with self.assertRaises(RuntimeError):
+                    transfer([sys.executable, '-c', 'import time;time.sleep(30)'],
+                             Path(directory) / 'capture.tar', compressed=True)
+
+    def test_compressed_transfer_preserves_stream_and_propagates_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'capture.tar'
+            transfer([sys.executable, '-c', 'import sys;sys.stdout.buffer.write(b"payload"*10000)'], path, compressed=True)
+            with gzip.open(path, 'rb') as stream:
+                self.assertEqual(stream.read(), b'payload' * 10000)
+            self.assertLess(path.stat().st_size, 70000)
+            with self.assertRaises(RuntimeError):
+                transfer([sys.executable, '-c', 'import sys;sys.stderr.write("capture failure");sys.exit(7)'], path, compressed=True)
+            self.assertIn('capture failure', Path(str(path) + '.stderr.private.log').read_text())
+
+    def test_recovery_bundle_reads_gzip_and_legacy_tar(self):
+        for mode in ['w', 'w:gz']:
+            with self.subTest(mode=mode):
+                stream = io.BytesIO()
+                with tarfile.open(fileobj=stream, mode=mode) as archive:
+                    member = tarfile.TarInfo('checkpoint/data')
+                    member.size = 7
+                    archive.addfile(member, io.BytesIO(b'payload'))
+                stream.seek(0)
+                with tarfile.open(fileobj=stream) as archive:
+                    self.assertEqual([m.name for m in recovery_members(archive)], ['checkpoint/data'])
+                    self.assertEqual(archive.extractfile('checkpoint/data').read(), b'payload')
+
+    def test_bundle_bound_checks_expanded_bytes(self):
+        with tarfile.open(fileobj=archive_member(data=b'a' * 64)) as archive:
+            with patch('m4_business_recovery_guest.MAX_RECOVERY_BYTES', 64):
+                with self.assertRaisesRegex(ValueError, 'expanded byte bound'):
+                    recovery_members(archive)
+
+    def test_volume_byte_bound_is_enforced(self):
+        with patch('m4_business_recovery_guest.MAX_VOLUME_BYTES', 4):
+            self.assertEqual(volume_inventory(archive_member(data=b'1234'))['bytes'], 4)
+            with self.assertRaisesRegex(ValueError, 'byte bound'):
+                volume_inventory(archive_member(data=b'12345'))
+
+    def test_bundle_rejects_links_duplicates_and_traversal(self):
+        for stream in [archive_member(name='../escape'), archive_member(kind=tarfile.SYMTYPE, link='file')]:
+            with tarfile.open(fileobj=stream) as archive:
+                with self.assertRaises(ValueError):
+                    recovery_members(archive)
+        stream = io.BytesIO()
+        with tarfile.open(fileobj=stream, mode='w') as archive:
+            archive.addfile(tarfile.TarInfo('duplicate'))
+            archive.addfile(tarfile.TarInfo('duplicate'))
+        stream.seek(0)
+        with tarfile.open(fileobj=stream) as archive:
+            with self.assertRaisesRegex(ValueError, 'duplicate'):
+                recovery_members(archive)
+
     def test_database_replay_keeps_checkpoint_and_commits_final_table(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory);dump=root/'backup.sql';original=b'INSERT INTO t VALUES(1);\n-- final comment without newline'

@@ -1,5 +1,18 @@
 # Named TLS, identity recovery and watchdog supervision
 
+## Retention-index package, 16 November 2026
+
+Named private-CA/Keycloak recovery `f6fb9ae4` and alert/watchdog capture
+`61d745a3` pass independent verification on package `29a27ddc...`.
+Protocol and Chromium authentication, provider outage/local MFA recovery,
+restored provider signing keys/client credentials, certificate chain and
+hostname rejection, service hardening and exact event/audit delivery verify.
+The fault drill accepts 15 cases and shipped timer/watchdog supervision.
+Both runs finish with the owned VM powered off. Actual business DNS/trust,
+provider, recipient delivery and off-host supervision remain open.
+[Current evidence and scope](M4-RETENTION-DEPLOYMENT.md).
+
+
 ## Qualified local profile
 
 The retained 9 November runs were independently verified on 12 November 2026.

@@ -1,5 +1,23 @@
 # Fresh-host recovery qualification
 
+## Retention-index package, 16 November 2026
+
+The exact retention-index package passes coordinated source and clean-OS
+business recovery. Fresh capture `066eb686` restores Dolibarr, PrestaShop and
+Jiro together onto stock Ubuntu 24.04 amd64 with one vCPU, four GiB RAM and a
+32-GiB disk. Clean OS, empty Docker and a distinct machine identity verify
+before restoration. The donor stays stopped. Both schemas, row sets and
+application volumes match, 622 existing files survive and four new exact
+700-KiB uploads verify. All four security records match receiver bytes and
+the outbox drains empty. Thirteen invalid proof mutations reject. The guest
+and restored containers finish stopped.
+
+This is functional recovery evidence. Deployment storage, recovery-time and
+capacity requirements remain open. The initial SSH boot failure and earlier
+volume-bound failure are retained with their corrections.
+[Complete qualification](M4-RETENTION-DEPLOYMENT.md).
+
+
 ## Selected upload-reservation build, 9 November 2026
 
 The selected package passes fresh-OS recovery in

@@ -1,5 +1,6 @@
 """Coordinated cold recovery drill for the explicitly owned M4 business lab."""
 import argparse
+import gzip
 import hashlib
 import json
 import os
@@ -10,13 +11,15 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
 import time
 
 import owned_lab_environment
 
 
 APPS = ('dolibarr', 'prestashop')
-MAX_VOLUME_BYTES = 3 << 30
+MAX_VOLUME_BYTES = 6 << 30
+MAX_RECOVERY_BYTES = 16 << 30
 
 
 def digest(path):
@@ -81,14 +84,44 @@ def volume_inventory(path):
     return dict(entries=entries, bytes=total, sha256=hashlib.sha256(encoded).hexdigest())
 
 
-def transfer(args, path, reading=False, errors_path=None):
+def recovery_members(archive):
+    members = archive.getmembers()
+    if len(members) >= 5000 or len({member.name for member in members}) != len(members):
+        raise ValueError('duplicate or oversized recovery bundle')
+    if sum(member.size for member in members) >= MAX_RECOVERY_BYTES:
+        raise ValueError('recovery bundle exceeds expanded byte bound')
+    for member in members:
+        if not (member.isfile() or member.isdir()) or member_path(member.name) != member.name:
+            raise ValueError('unsupported recovery bundle member')
+    return members
+
+
+def transfer(args, path, reading=False, errors_path=None, compressed=False):
+    if compressed and reading:
+        raise ValueError('compressed transfer supports capture output only')
     errors_path = errors_path or Path(str(path) + '.stderr.private.log')
     with path.open('rb' if reading else 'wb') as stream, errors_path.open('wb') as errors:
         options = dict(stdin=stream, stdout=subprocess.DEVNULL) if reading else dict(stdout=stream)
-        result = subprocess.run([str(v) for v in args], stderr=errors, timeout=900, **options)
+        if compressed:
+            with subprocess.Popen([str(v) for v in args], stdout=subprocess.PIPE, stderr=errors) as process:
+                deadline = threading.Timer(900, process.kill)
+                deadline.daemon = True
+                deadline.start()
+                try:
+                    with gzip.GzipFile(fileobj=stream, mode='wb', compresslevel=1) as encoded:
+                        shutil.copyfileobj(process.stdout, encoded, length=1 << 20)
+                    returncode = process.wait()
+                finally:
+                    deadline.cancel()
+                    if process.poll() is None:
+                        process.kill()
+                    process.wait()
+        else:
+            result = subprocess.run([str(v) for v in args], stderr=errors, timeout=900, **options)
+            returncode = result.returncode
     if not reading:
         path.chmod(0o600)
-    if result.returncode:
+    if returncode:
         raise RuntimeError('owned recovery transfer failed')
 
 
@@ -338,7 +371,7 @@ def restore(root, fixture, expected, fresh_host=False):
             restore_volume(spec['snapshot_image'], volume, backup / mount['archive'], prefix(root),
                            root / (mount['archive'] + '-restore.stderr.private.log'))
             path = root / (mount['archive'] + '.restored.tar')
-            transfer(['docker', 'cp', '-a', names['app'] + ':' + mount['path'] + '/.', '-'], path)
+            transfer(['docker', 'cp', '-a', names['app'] + ':' + mount['path'] + '/.', '-'], path, compressed=True)
             inventory = volume_inventory(path)
             assert inventory['sha256'] == mount['inventory_sha256'], 'restored volume differs'
             save(root / (mount['archive'] + '.restored.inventory.json'), inventory)
@@ -416,26 +449,36 @@ def capture(root, fixture):
     restored = root / 'recovered-waf/state'
     target = root / 'business-recovery.private.tar'
     assert not target.exists()
-    with tarfile.open(target, 'w') as archive:
-        archive.add(root / 'business-checkpoint', arcname='checkpoint')
-        archive.add(restored, arcname='restored/waf-state')
-        archive.add(root / 'recovered-deployment', arcname='restored/deployment')
-        archive.add(root / 'recovered-waf/bin/waf-server', arcname='restored/runtime/waf-server')
-        archive.add(root / 'recovered-waf/event-collector', arcname='restored/runtime/event-collector')
+    expanded = 0
+    def bounded(member):
+        nonlocal expanded
+        expanded += member.size
+        if expanded >= MAX_RECOVERY_BYTES:
+            raise ValueError('recovery bundle exceeds expanded byte bound')
+        return member
+    # Readers autodetect gzip, including retained uncompressed format-1 bundles.
+    # Level one bounds compression cost while reducing copied lab-upload bytes.
+    with tarfile.open(target, 'w:gz', compresslevel=1) as archive:
+        archive.add(root / 'business-checkpoint', arcname='checkpoint', filter=bounded)
+        archive.add(restored, arcname='restored/waf-state', filter=bounded)
+        archive.add(root / 'recovered-deployment', arcname='restored/deployment', filter=bounded)
+        archive.add(root / 'recovered-waf/bin/waf-server', arcname='restored/runtime/waf-server', filter=bounded)
+        archive.add(root / 'recovered-waf/event-collector', arcname='restored/runtime/event-collector', filter=bounded)
         for kind in ('gateway', 'collector'):
-            archive.add(Path('/etc/systemd/system', fixture['units'][kind]), arcname='restored/' + kind + '.service')
+            archive.add(Path('/etc/systemd/system', fixture['units'][kind]), arcname='restored/' + kind + '.service', filter=bounded)
         for app in APPS:
-            archive.add(root / (app + '-restored.data.sql'), arcname='restored/' + app + '.data.sql')
-            archive.add(root / (app + '-restored.schema.sql'), arcname='restored/' + app + '.schema.sql')
+            archive.add(root / (app + '-restored.data.sql'), arcname='restored/' + app + '.data.sql', filter=bounded)
+            archive.add(root / (app + '-restored.schema.sql'), arcname='restored/' + app + '.schema.sql', filter=bounded)
         for path in root.glob('*.restored.inventory.json'):
-            archive.add(path, arcname='restored/' + path.name)
+            archive.add(path, arcname='restored/' + path.name, filter=bounded)
         for path in root.glob('*.restored.tar'):
-            archive.add(path, arcname='restored/' + path.name)
-        archive.add(root / 'business-restoration.json', arcname='restored/result.json')
+            archive.add(path, arcname='restored/' + path.name, filter=bounded)
+        archive.add(root / 'business-restoration.json', arcname='restored/result.json', filter=bounded)
     target.chmod(0o600)
     identity = pwd.getpwnam('qualifier')
     os.chown(target, identity.pw_uid, identity.pw_gid)
     return dict(sha256=digest(target), bytes=target.stat().st_size)
+
 
 
 def cleanup(root, fixture):

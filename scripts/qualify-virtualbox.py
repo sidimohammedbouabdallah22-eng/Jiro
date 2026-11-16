@@ -77,7 +77,9 @@ def run():
         "users:\n  - name: qualifier\n    shell: /bin/bash\n"
         "    sudo: ALL=(ALL) NOPASSWD:ALL\n    lock_passwd: true\n"
         f"    ssh_authorized_keys:\n      - {public}\n"
-        "ssh_pwauth: false\ndisable_root: true\n", encoding="utf-8")
+        "ssh_pwauth: false\ndisable_root: true\n"
+        "ssh_deletekeys: false\n"
+        "bootcmd:\n  - [ssh-keygen, -A]\n", encoding="utf-8")
     (stage / "meta-data").write_text(f"instance-id: {name}\n", encoding="utf-8")
     iso = pycdlib.PyCdlib()
     iso.new(interchange_level=3, joliet=3, rock_ridge="1.09", vol_ident="cidata")
@@ -131,6 +133,20 @@ def run():
         guest_package = shlex.quote(f"/tmp/{package.name}")
         if args.prepare_only:
             command([*ssh,"sudo python3 -c \"import os,pwd,subprocess; paths=['/etc/openwaf','/var/lib/openwaf','/usr/lib/openwaf']; assert not any(os.path.lexists(p) for p in paths); assert subprocess.run(['getent','passwd','openwaf'],stdout=subprocess.DEVNULL).returncode!=0; assert subprocess.run(['systemctl','cat','openwaf.service'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode!=0; print('Clean OS preconditions passed')\""])
+            strict_ssh = [value.replace('StrictHostKeyChecking=accept-new', 'StrictHostKeyChecking=yes') for value in ssh]
+            boot_id = subprocess.check_output([*strict_ssh, 'cat /proc/sys/kernel/random/boot_id'], text=True).strip()
+            command([*strict_ssh, 'sudo reboot'], check=False, timeout=30)
+            deadline = time.monotonic() + 600
+            while time.monotonic() < deadline:
+                observed = subprocess.run([*strict_ssh, 'cat /proc/sys/kernel/random/boot_id'],
+                    capture_output=True, text=True, timeout=15)
+                if observed.returncode == 0 and observed.stdout.strip() != boot_id:
+                    break
+                time.sleep(5)
+            else:
+                raise RuntimeError('Prepared guest failed strict-host-key SSH after reboot')
+            command([*strict_ssh, 'sudo cloud-init status --wait && sudo sshd -t'], timeout=300)
+            report['ssh_reboot_verified'] = True
             report['prepared']=True
         else:
             command([*ssh, f"sudo bash /tmp/qualify-fresh-vm.sh {guest_package} --disposable-vm"], timeout=600)

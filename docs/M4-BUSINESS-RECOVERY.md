@@ -1,5 +1,18 @@
 # Coordinated business recovery qualification
 
+## Retention-index package, 16 November 2026
+
+Source rehearsal `cfa961f6` passes independent verification with 330 requests,
+eight browser sessions, eight new uploads and 622 checkpoint-era files. Fresh
+OS capture `066eb686` then independently verifies both restored databases and
+volumes, all 622 existing files, four new exact uploads and 161 requests.
+All four security records reconcile. The donor remains stopped during fresh
+activation, and the target finishes stopped. The owned one-vCPU/four-GiB VM
+establishes functional recovery. Business-host sizing and recovery-time
+acceptance remain open.
+[Tooling corrections, qualification and retained failures](M4-RETENTION-DEPLOYMENT.md).
+
+
 ## Current-package repeat, 12 November 2026
 
 The management-certificate-health package `d8414dc6` (full identity in

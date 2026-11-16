@@ -1,5 +1,19 @@
 # Jiro roadmap toward a dependable small-business WAF
 
+16 November 2026, retention-index recovery repeat. Exact package `29a27ddc...`
+passes coordinated source recovery, fresh Ubuntu business recovery, named
+private-CA TLS and real Keycloak/browser recovery, plus alert/watchdog fault
+drills. Fresh recovery preserves all 622 checkpoint files and verifies
+4 new uploads across both business applications. Identity recovery reconciles
+4 security events and 107 audit records. The alert verifier accepts
+15 deployed cases. Recovery tooling now handles the larger lab volume with
+bounded compressed captures, and VM preparation verifies SSH across a reboot.
+Next qualify the actual business host's storage/capacity, trust and identity
+configuration, recipient delivery and independent supervision. Security review
+and the reviewed 30-day business pilot remain open.
+[Qualification and retained failures](docs/M4-RETENTION-DEPLOYMENT.md).
+
+
 15 November 2026, completed retention-index qualification. Package `29a27ddc...`
 passes the independently checked 76-minute profile with a 250% gateway CPU
 quota and `GOMAXPROCS=3` within the four-CPU/four-GiB lab. All 72,795 requests,
