@@ -67,14 +67,14 @@ through their normal access rules.
 ## Entry review
 
 The deployed proxy accepts the two trusted application names and rejects an
-untrusted certificate chain and a wrong hostname. Actual entry facts show
-loopback HTTP management, administrator MFA enforcement disabled and no selected
-identity provider on this reference deployment. Its bootstrap recovery
-credential authenticates. Deployment-bound factor recovery, credential rotation
-and provider recovery remain pending.
+untrusted certificate chain and a wrong hostname. The entry snapshot at this
+stage recorded loopback HTTP management, disabled administrator MFA enforcement
+and no selected identity provider. The later [management qualification](M4-MANAGEMENT-RECOVERY.md)
+configures HTTPS and enforced MFA, verifies factor recovery and credential
+rotation, and restores these assets into new active paths. Provider recovery
+remains pending.
 
-The next engineering part is named HTTPS management and administrator recovery,
-followed by identity-provider recovery on this same application deployment.
+The next engineering part is identity-provider recovery on this same application deployment.
 Selected-profile capacity/storage review, independent security review and
 thirty reviewed business-pilot days remain open.
 

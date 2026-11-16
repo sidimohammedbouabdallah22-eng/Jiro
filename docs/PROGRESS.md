@@ -1,5 +1,12 @@
 # Progress toward an SMB deployment
 
+16 November 2026, HTTPS management and enforced administrator MFA. The
+ERP/storefront reference passes factor loss/re-enrollment, password and recovery
+credential rotation, restored-state activation and management certificate
+recovery. Two real browser phases and separate Windows/Linux capture verification
+pass. Identity-provider recovery and human factor custody remain entry work.
+[Qualification and remaining M4 gates](M4-MANAGEMENT-RECOVERY.md).
+
 16 November 2026, local storage and recovery review. The reference gateway
 passes packaged hardening checks and all four business containers have rotating
 logs. Saved-state startup now uses a tested clean shutdown/cold-start workaround.

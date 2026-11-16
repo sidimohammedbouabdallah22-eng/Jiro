@@ -26,10 +26,10 @@ async function api(page, path) {
     return {status:response.status, value:await response.json()};
   }, path);
 }
-async function identity(page, role, method) {
+async function identity(page, role, method, username = role==='viewer'?'qa-viewer':'qa-admin') {
   const result = await api(page, 'me'); assert.equal(result.status, 200);
   assert.equal(result.value.role, role); assert.equal(result.value.authentication_method, method);
-  assert.equal(result.value.username, role==='viewer'?'qa-viewer':'qa-admin');
+  assert.equal(result.value.username, username);
   assert.equal(result.value.strong_authentication, true);
   const cookie = (await page.context().cookies()).find(c => c.name === 'openwaf_session');
   assert(cookie && cookie.secure && cookie.httpOnly && cookie.sameSite === 'Strict');
@@ -38,9 +38,11 @@ async function identity(page, role, method) {
 async function main() {
   let input=''; for await (const chunk of process.stdin) input+=chunk;
   const f=JSON.parse(input);
-  assert(['source','outage','restored','restored-local'].includes(f.phase));
+  assert(['source','outage','restored','restored-local','management-local'].includes(f.phase));
   assert.equal(new URL(f.origin).hostname, 'console.jiro.test');
-  assert.equal(new URL(f.provider).hostname, 'idp.jiro.test');
+  if (f.phase !== 'management-local') assert.equal(new URL(f.provider).hostname, 'idp.jiro.test');
+  const localUsername = f.phase === 'management-local' ? f.local_username : 'qa-admin';
+  assert.match(localUsername, /^[a-z0-9][a-z0-9_.-]{0,63}$/);
   const launch = home => chromium.launch({headless:true, executablePath:f.browser_executable, env:{...process.env,HOME:home},
     args:['--no-proxy-server','--host-resolver-rules=MAP wrong.jiro.test 127.0.0.1']});
   const result={passed:false,phase:f.phase,ignore_https_errors:false,checks:{}};
@@ -64,8 +66,8 @@ async function main() {
     const response=await page.goto(f.origin);assert.equal(response.status(),200);
     const security=await response.securityDetails();assert.equal(security.issuer,'Jiro lab issuer');
     result.checks.trusted_https_loaded=true;
-    await page.locator('#oidc-signin').waitFor({state:'visible'});
-    if (f.phase === 'outage' || f.phase === 'restored-local') {
+    if (f.phase !== 'management-local') await page.locator('#oidc-signin').waitFor({state:'visible'});
+    if (f.phase === 'outage' || f.phase === 'restored-local' || f.phase === 'management-local') {
       if (f.phase === 'outage') {
         // The gateway was restarted with the provider stopped: discovery must
         // fail closed at the start endpoint, before any provider navigation.
@@ -79,7 +81,7 @@ async function main() {
         result.checks.provider_outage_no_session=true;
       }
       await page.locator('#login-method').selectOption('account');
-      await page.locator('#login-username').fill('qa-admin');await page.locator('#login-password').fill(f.password);
+      await page.locator('#login-username').fill(localUsername);await page.locator('#login-password').fill(f.password);
       await page.locator('#login-form button[type=submit]').click();
       await page.waitForFunction(()=>!document.querySelector('#login-form button[type=submit]').disabled);
       const weak=await api(page,'me');
@@ -89,11 +91,11 @@ async function main() {
       if (weak.status===200) {await page.locator('#logout').click();await page.locator('#login').waitFor({state:'visible'});}
       const step=await freshStep(f.previous_step);
       await page.locator('#login-method').selectOption('account');
-      await page.locator('#login-username').fill('qa-admin');await page.locator('#login-password').fill(f.password);
+      await page.locator('#login-username').fill(localUsername);await page.locator('#login-password').fill(f.password);
       await page.locator('#login-code').fill(otp(f.local_secret,step,true));
       await page.locator('#login-form button[type=submit]').click();
       await page.locator('#logout').waitFor({state:'visible'});
-      result.identity=await identity(page,'administrator','local');result.local_step=step;
+      result.identity=await identity(page,'administrator','local',localUsername);result.local_step=step;
       result.checks.local_mfa_ui_recovery=true;
     } else {
       await page.locator('#oidc-signin').click();

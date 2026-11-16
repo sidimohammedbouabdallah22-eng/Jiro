@@ -16,6 +16,9 @@ profile.
   database query in each application.
 - A dedicated monitoring credential has only `monitoring:read` and expires after
   sixty days. Local administrator recovery material is restricted to root.
+- Management HTTPS, required local administrator MFA and restored-state recovery
+  pass the [management qualification](M4-MANAGEMENT-RECOVERY.md). The private-CA
+  and automated-factor scope is recorded there.
 - The Windows scheduled task `Jiro Local Reference Monitor` runs independently
   of the chat. It starts the exact owned VM at user logon after Windows restarts.
   Saved state is resumed through a clean guest shutdown and cold start following
@@ -57,7 +60,7 @@ role and must be stopped and its evidence preserved before qualification reuse.
 ## Remaining M4 entry work
 
 The recorded window has mode `lab_observation`. Business pilot entry requires
-review of the actual operating profile, deployment TLS and administrator/identity
+review of the actual operating profile, human factor custody, identity-provider
 recovery, independent security review and the remaining entry evidence. Thirty
 reviewed business-pilot days remain open. A Windows reboot requires user logon
 to launch the scheduled task, and physical whole-PC power/network outage testing
