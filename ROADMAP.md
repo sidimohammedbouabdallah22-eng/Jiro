@@ -1,5 +1,17 @@
 # Jiro roadmap toward a dependable small-business WAF
 
+16 November 2026, Telegram route enrollment. The watchdog and supervisor now
+support direct Telegram delivery through their existing durable outboxes.
+A dedicated bot is enrolled in the maintainer's private chat. A harmless setup
+notification receives a verified API acknowledgement and human receipt
+confirmation, with an empty test outbox. Credentials and recipient identifiers
+are retained in restricted local configuration. Windows and native Linux
+monitoring suites pass 51 tests each. Telegram retries can repeat an accepted
+message after an ambiguous network failure, carrying the same event ID.
+Persistent deployment, off-PC availability monitoring and the remaining pilot
+entry reviews are pending. [Integration and operating contract](docs/TELEGRAM-ALERTS.md).
+
+
 16 November 2026, disk-constrained monitoring qualification. Two watchdog
 defects are corrected. A healthy sample committed during observation can no
 longer produce a false time-invalid incident, and a failed first initialization

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "deployment": "REPLACE-with-reviewed-deployment",
+  "pilot_manifest": "/etc/openwaf-pilot/manifest.json",
+  "pilot_database": "/var/lib/openwaf-pilot/evidence.db",
+  "telegram": {
+    "bot_token_file": "/etc/openwaf-pilot/telegram-token",
+    "chat_id": "REPLACE-with-verified-numeric-chat-id"
+  }
+}

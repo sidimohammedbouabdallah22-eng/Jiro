@@ -1,12 +1,15 @@
-"""Bounded, durable pilot alert webhook delivery. Run independently of sampling.
+"""Bounded, durable pilot alert delivery. Run independently of sampling.
 
-Receivers must deduplicate event_id and acknowledge {accepted:true,event_id:...}.
+Webhook receivers deduplicate event_id and acknowledge {accepted:true,event_id:...}.
+Telegram delivery verifies the returned chat and message identifiers.
 Payloads contain fixed reasons/check names, never probe responses or secrets.
 """
 import argparse
 from contextlib import closing
+from datetime import datetime, timezone
 import hashlib
 import json
+import math
 import multiprocessing
 import os
 from pathlib import Path
@@ -15,6 +18,7 @@ import sqlite3
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.request
 import uuid
 
@@ -23,16 +27,36 @@ import pilot
 MAX_PENDING = 1024
 
 
+def validate_delivery(config, fields):
+    if 'telegram' in config:
+        if set(config) != fields | {'telegram'}:
+            raise ValueError('invalid Telegram alert configuration')
+        target = config['telegram']
+        if not isinstance(target, dict) or set(target) != {'bot_token_file', 'chat_id'}:
+            raise ValueError('invalid Telegram destination')
+        if not isinstance(target['bot_token_file'], str) or not Path(target['bot_token_file']).is_absolute():
+            raise ValueError('absolute Telegram credential path required')
+        chat = target['chat_id']
+        if type(chat) not in [str, int] or not re.fullmatch(r'-?[1-9][0-9]{0,15}', str(chat)):
+            raise ValueError('numeric Telegram chat identity required')
+    else:
+        if set(config) != fields | {'webhook_url', 'webhook_token_file'}:
+            raise ValueError('invalid webhook alert configuration')
+        if not Path(config['webhook_token_file']).is_absolute():
+            raise ValueError('absolute webhook credential path required')
+        pilot.url(config['webhook_url'])
+
+
 def load(path):
     config = json.loads(path.read_text())
-    if set(config) != {'schema', 'deployment', 'pilot_manifest', 'pilot_database', 'webhook_url', 'webhook_token_file'} or config['schema'] != 1:
+    validate_delivery(config, {'schema', 'deployment', 'pilot_manifest', 'pilot_database'})
+    if config['schema'] != 1:
         raise ValueError('invalid alert configuration')
     if not re.fullmatch(r'[a-zA-Z0-9_-]{1,64}', config['deployment']):
         raise ValueError('invalid deployment identifier')
-    for name in ['pilot_manifest', 'pilot_database', 'webhook_token_file']:
+    for name in ['pilot_manifest', 'pilot_database']:
         if not Path(config[name]).is_absolute():
             raise ValueError('absolute paths required')
-    pilot.url(config['webhook_url'])
     return config
 
 
@@ -132,21 +156,63 @@ def record(db, config, now=None, observer=None):
     return active
 
 
+def telegram_message(payload):
+    event = json.loads(payload)
+    expected = {'schema', 'event_id', 'deployment', 'event', 'reason', 'checks', 'observed_at'}
+    if not isinstance(event, dict) or set(event) != expected or event['schema'] != 1 or event['event'] not in ['firing', 'resolved']:
+        raise ValueError('invalid alert payload')
+    for name in ['event_id', 'deployment', 'reason']:
+        if not isinstance(event[name], str) or not re.fullmatch(r'[a-zA-Z0-9_-]{1,64}', event[name]):
+            raise ValueError('invalid alert identity')
+    checks = event['checks']
+    if not isinstance(checks, list) or len(checks) > 16 or any(
+            not isinstance(name, str) or not re.fullmatch(r'[a-zA-Z0-9_-]{1,64}', name) for name in checks):
+        raise ValueError('invalid alert checks')
+    stamp = event['observed_at']
+    if type(stamp) not in [int, float] or not math.isfinite(stamp):
+        raise ValueError('invalid alert time')
+    observed = datetime.fromtimestamp(stamp, timezone.utc).isoformat()
+    return '\n'.join(['Jiro pilot alert ' + event['event'].upper(),
+        'Deployment ' + event['deployment'], 'Reason ' + event['reason'],
+        'Checks ' + (', '.join(checks) if checks else 'none'),
+        'Observed ' + observed, 'Event ' + event['event_id']])
+
+
 def post_worker(config, payload, sender):
     try:
-        path = Path(config['webhook_token_file'])
+        target = config.get('telegram')
+        path = Path(target['bot_token_file'] if target else config['webhook_token_file'])
         if (os.name != 'nt' and path.stat().st_mode & 0o077) or path.stat().st_size > 4096:
             raise ValueError('unsafe webhook credential')
         token = path.read_text().strip()
         if not token or any(char.isspace() for char in token):
             raise ValueError('invalid credential')
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), pilot.NoRedirect())
-        request = urllib.request.Request(config['webhook_url'], data=payload.encode(), headers={'Authorization':'Bearer ' + token, 'Content-Type':'application/json'})
+        if target:
+            if not re.fullmatch(r'[0-9]+:[a-zA-Z0-9_-]+', token):
+                raise ValueError('invalid Telegram credential')
+            body = dict(chat_id=str(target['chat_id']), text=telegram_message(payload),
+                        link_preview_options=dict(is_disabled=True))
+            request = urllib.request.Request('https://api.telegram.org/bot' + token + '/sendMessage',
+                data=json.dumps(body).encode(), headers={'Content-Type':'application/json'})
+        else:
+            request = urllib.request.Request(config['webhook_url'], data=payload.encode(), headers={'Authorization':'Bearer ' + token, 'Content-Type':'application/json'})
         with opener.open(request, timeout=3) as response:
             body = response.read(4097)
             ack = json.loads(body) if len(body) <= 4096 else {}
-            ok = response.status == 200 and ack.get('accepted') is True and ack.get('event_id') == json.loads(payload)['event_id']
+            if target:
+                result = ack.get('result', {})
+                chat = result.get('chat', {})
+                message = result.get('message_id')
+                ok = (response.status == 200 and ack.get('ok') is True and type(message) is int
+                    and message > 0 and type(chat.get('id')) is int
+                    and str(chat['id']) == str(target['chat_id']))
+            else:
+                ok = response.status == 200 and ack.get('accepted') is True and ack.get('event_id') == json.loads(payload)['event_id']
         sender.send(ok)
+    except urllib.error.HTTPError as error:
+        error.close()
+        sender.send(False)
     except Exception:
         sender.send(False)
     finally:

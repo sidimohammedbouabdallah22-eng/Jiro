@@ -18,18 +18,15 @@ MAX_GAP = 180
 
 def load(path):
     config = json.loads(path.read_text())
-    expected = {'schema', 'deployment', 'watchdog_database', 'watchdog_config_sha256',
-                'webhook_url', 'webhook_token_file'}
-    if set(config) != expected or config['schema'] != 1:
+    pilot_alerts.validate_delivery(config, {'schema', 'deployment', 'watchdog_database', 'watchdog_config_sha256'})
+    if config['schema'] != 1:
         raise ValueError('invalid supervisor configuration')
     if not re.fullmatch(r'[a-zA-Z0-9_-]{1,64}', config['deployment']):
         raise ValueError('invalid deployment identifier')
     if not re.fullmatch(r'[a-f0-9]{64}', config['watchdog_config_sha256']):
         raise ValueError('invalid watchdog configuration identity')
-    for name in ['watchdog_database', 'webhook_token_file']:
-        if not Path(config[name]).is_absolute():
-            raise ValueError('absolute paths required')
-    pilot.url(config['webhook_url'])
+    if not Path(config['watchdog_database']).is_absolute():
+        raise ValueError('absolute paths required')
     return config
 
 
