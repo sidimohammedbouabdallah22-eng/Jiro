@@ -18,6 +18,8 @@ profile.
   sixty days. Local administrator recovery material is restricted to root.
 - The Windows scheduled task `Jiro Local Reference Monitor` runs independently
   of the chat. It starts the exact owned VM at user logon after Windows restarts.
+  Saved state is resumed through a clean guest shutdown and cold start following
+  the [storage and recovery review](M4-LOCAL-STORAGE-RECOVERY.md).
 - A successful heartbeat requires fresh healthy collection, both watchdogs,
   empty delivery queues and at least five GiB free on the Windows drive.
 - Healthchecks.io expects one-minute heartbeats with four minutes of grace.
@@ -30,10 +32,10 @@ The local evidence database is capped at 512 MiB and each delivery outbox at
 an empty request body. The external service receives timing and connection
 metadata.
 
-The Windows monitoring suite passes 51 tests. Six host-runner regression tests
-cover healthy, failed, paused, disk-low and VM-offline gating plus target
-restriction. The unchanged monitoring runtime has the earlier 51-test native
-Linux result recorded with Telegram enrollment.
+Windows and Linux monitoring suites pass 51 tests each. Business tooling passes
+31 tests and identity/host tooling passes 17 tests on each platform. The Windows
+host runner passes 17 regression tests, including saved-state recovery, clean
+shutdown, retry-marker preservation, disk limits and heartbeat gating.
 
 Actual stopped-application failure and recovery and a primary watchdog outage
 longer than 180 seconds produce four Telegram-acknowledged transitions. The

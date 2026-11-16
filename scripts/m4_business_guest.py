@@ -4,7 +4,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import pwd
 import re
 import secrets
 import shutil
@@ -66,6 +65,8 @@ def setup(root, f):
     package = Path(f['package'])
     if hashlib.sha256(package.read_bytes()).hexdigest() != f['package_sha256']:
         raise RuntimeError('package checksum mismatch')
+    import pwd
+
     root.mkdir(mode=0o755)
     (root / 'guest.py').write_bytes(Path(__file__).read_bytes())
     (root / 'guest.py').chmod(0o600)
@@ -89,6 +90,7 @@ def setup(root, f):
         path.chmod(0o600)
         command(['docker','create','--name',f['containers'][name], '--label','openwaf.qualification='+f['tag'],
             '--network',network,'--network-alias',name,'--security-opt','no-new-privileges',
+            '--log-driver','json-file','--log-opt','max-size=10m','--log-opt','max-file=3',
             '--memory',memory,'--pids-limit','256','--env-file',path,image])
         if name=='app' and f['app']=='prestashop':
             # Official installer fetches its language packs unconditionally.

@@ -1,5 +1,12 @@
 # Current source and qualification ledger
 
+16 November 2026, local storage and recovery review. The reference gateway
+passes packaged hardening checks and all four business containers have rotating
+logs. Saved-state startup now uses a tested clean shutdown/cold-start workaround.
+Two firmware reboot failures remain retained. Deployment authentication,
+selected-profile qualification and independent review remain open.
+[Evidence and next work](M4-LOCAL-STORAGE-RECOVERY.md).
+
 16 November 2026, persistent local reference observation. The restored ERP and
 storefront now have one-minute evidence, Telegram delivery and independent
 watchdog timers. A Windows logon task runs a health-gated external heartbeat.

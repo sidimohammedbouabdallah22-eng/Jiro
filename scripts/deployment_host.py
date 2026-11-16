@@ -26,7 +26,8 @@ def read(path):
 
 
 def properties(unit):
-    if unit!='openwaf.service': raise ValueError('unsupported_service')
+    if unit!='openwaf.service' and not re.fullmatch(r'owaf-joint-[a-f0-9]{8}-gateway\.service',unit):
+        raise ValueError('unsupported_service')
     result=subprocess.run(['systemctl','show',unit,'--no-pager',
         '--property='+','.join(PROPERTIES)],capture_output=True,check=True,timeout=10)
     if len(result.stdout)>1<<20: raise ValueError('service_output_too_large')
@@ -77,11 +78,11 @@ def evaluate(facts,expected_sha256):
     return checks
 
 
-def snapshot(binary,policy,expected_sha256):
+def snapshot(binary,policy,expected_sha256,unit='openwaf.service'):
     if os.name!='posix' or not Path('/proc/self/stat').exists(): raise ValueError('linux_required')
     if not re.fullmatch('[a-f0-9]{64}',expected_sha256): raise ValueError('invalid_expected_digest')
     binary=Path(binary).resolve(strict=True);policy=Path(policy).resolve(strict=True)
-    service=properties('openwaf.service');pid=int(service['MainPID'])
+    service=properties(unit);pid=int(service['MainPID'])
     if pid<=0: raise ValueError('service_has_no_running_process')
     proc=Path('/proc')/str(pid);before=start_ticks(read(proc/'stat'))
     policy_sha=digest(policy);status={}
@@ -95,11 +96,11 @@ def snapshot(binary,policy,expected_sha256):
         expected_executable_path=Path(os.readlink(proc/'exe'))==binary,
         expected_policy_path=config_argument(read(proc/'cmdline'))==policy,
         policy_unchanged=policy_sha==digest(policy),
-        same_process=(start_ticks(read(proc/'stat'))==before and properties('openwaf.service')['MainPID']==str(pid)
+        same_process=(start_ticks(read(proc/'stat'))==before and properties(unit)['MainPID']==str(pid)
                       and digest(proc/'exe')==running_sha))
     checks=evaluate(facts,expected_sha256)
     identity=lambda path:hashlib.sha256(b'jiro-host-observation-v1\0'+read(path).strip()).hexdigest()
-    return dict(schema=1,kind='linux-service-observation',observed_at=time.time(),scope='lab',
+    return dict(schema=1,kind='linux-service-observation',observed_at=time.time(),scope='lab',service_unit=unit,
         facts=facts,checks=checks,passed=all(checks.values()),server_sha256=running_sha,policy_sha256=policy_sha,
         host_identity_sha256=identity('/etc/machine-id'),boot_identity_sha256=identity('/proc/sys/kernel/random/boot_id'),
         process_start_ticks=before,resources={key:int(service[key]) if finite(service[key]) else None

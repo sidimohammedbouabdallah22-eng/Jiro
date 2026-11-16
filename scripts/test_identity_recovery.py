@@ -194,6 +194,21 @@ class DeploymentHostTests(unittest.TestCase):
         result.stdout+=b'MainPID=77\n'
         with patch.object(host.subprocess,'run',return_value=result),self.assertRaises(ValueError):host.properties('openwaf.service')
 
+    def test_owned_business_gateway_query_is_explicit_and_bounded(self):
+        from unittest.mock import patch
+        import deployment_host as host
+        values={key:'' for key in host.PROPERTIES}
+        result=subprocess.CompletedProcess([],0,('\n'.join(k+'='+v for k,v in values.items())+'\n').encode(),b'')
+        unit='owaf-joint-066eb686-gateway.service'
+        with patch.object(host.subprocess,'run',return_value=result) as command:
+            self.assertEqual(host.properties(unit),values)
+            self.assertIn(unit,command.call_args.args[0])
+            self.assertEqual(command.call_args.kwargs['timeout'],10)
+        for invalid in ['owaf-joint-066eb686-collector.service','owaf-joint-invalid-gateway.service',
+                        '--all','owaf-joint-066eb686-gateway.service\nopenwaf.service']:
+            with self.subTest(unit=invalid),self.assertRaises(ValueError):
+                host.properties(invalid)
+
     def test_independent_host_proof_rejects_cached_success_and_promotion(self):
         from deployment_host import evaluate
         facts=self.facts();item=dict(schema=1,kind='linux-service-observation',scope='lab',passed=True,

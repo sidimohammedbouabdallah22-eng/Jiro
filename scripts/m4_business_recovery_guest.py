@@ -341,6 +341,7 @@ def restore(root, fixture, expected, fresh_host=False):
         run(['docker', 'network', 'create', '--internal', '--label', 'jiro.recovery=' + prefix(root), network])
         names = {kind:prefix(root) + '-' + app + '-' + kind for kind in ('db', 'app')}
         common = ['--label', 'jiro.recovery=' + prefix(root), '--network', network,
+                  '--log-driver', 'json-file', '--log-opt', 'max-size=10m', '--log-opt', 'max-file=3',
                   '--security-opt', 'no-new-privileges', '--pids-limit', '256', '--cgroup-parent', 'jiro-m4.slice']
         volume = names['db'] + '-data'
         run(['docker', 'volume', 'create', '--label', 'jiro.recovery=' + prefix(root), volume])
