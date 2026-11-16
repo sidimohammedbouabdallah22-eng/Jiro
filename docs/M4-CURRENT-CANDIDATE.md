@@ -1,5 +1,11 @@
 # Current source and qualification ledger
 
+16 November 2026, persistent local reference observation. The restored ERP and
+storefront now have one-minute evidence, Telegram delivery and independent
+watchdog timers. A Windows logon task runs a health-gated external heartbeat.
+The local scope is one-vCPU functional observation. Business-pilot entry and
+independent review remain open. [Operation and qualification](M4-LOCAL-OBSERVATION.md).
+
 16 November 2026, Telegram route enrollment. The watchdog and supervisor now
 support direct Telegram delivery through their existing durable outboxes.
 A dedicated bot is enrolled in the maintainer's private chat. A harmless setup
