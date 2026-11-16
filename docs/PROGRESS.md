@@ -1,5 +1,17 @@
 # Progress toward an SMB deployment
 
+16 November 2026, disk-constrained monitoring qualification. Two watchdog
+defects are corrected. A healthy sample committed during observation can no
+longer produce a false time-invalid incident, and a failed first initialization
+leaves a retryable state path. Four real disk-full/recovery cases pass inside
+a sixteen-MiB tmpfs, with six retained databases and all six receiver records
+independently verified. The updated companion tools also pass the complete
+15-case deployed alert/watchdog rehearsal on the endurance-tested package.
+Windows focused tests and native Linux pilot tests pass. Actual deployment,
+recipient receipt, independent review and the 30-day business pilot remain open.
+[Evidence, storage footprint and scope](M4-MONITOR-STORAGE.md).
+
+
 16 November 2026, retention-index recovery repeat. Exact package `29a27ddc...`
 passes coordinated source recovery, fresh Ubuntu business recovery, named
 private-CA TLS and real Keycloak/browser recovery, plus alert/watchdog fault

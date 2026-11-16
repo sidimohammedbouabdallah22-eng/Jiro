@@ -1,5 +1,30 @@
 # Pilot fault detection and webhook delivery
 
+## Startup and observation corrections, 16 November 2026
+
+The watchdog compares sample timestamps with the completed evidence read.
+Healthy commits that occur after a polling tick begins remain valid. Samples
+dated beyond that completed read still produce `sample_time_invalid`.
+
+Initial alert/supervisor state is prepared in a private, mode-0600 temporary
+database within the state directory. After schema and identity commit, an
+exclusive hardlink publishes the complete database and the temporary name is
+removed. Concurrent first polls use the winning complete database. Failed
+initialization cleans its temporary file so a later poll can retry. The state
+filesystem must support same-filesystem hardlinks. Windows NTFS startup tests
+and Linux tmpfs/ext4 qualification pass.
+
+Existing valid outboxes retain their identity and pending deliveries. Preserve
+an incomplete state file left by an earlier version for diagnosis, then choose
+a fresh state path and update/requalify the supervisor binding as required.
+
+Disk-full tests verify committed samples, pending event identities, exact
+receipts and retry behavior. The complete 15-case deployed alert/watchdog
+rehearsal also passes with the corrected tools. Real recipient confirmation
+and independent-host supervision remain deployment gates.
+[Complete qualification](M4-MONITOR-STORAGE.md).
+
+
 ## Independent supervision update, 12 November 2026
 
 The new management-certificate-health candidate passes the 15-case rehearsal and

@@ -13,6 +13,7 @@ from pathlib import Path
 import re
 import sqlite3
 import sys
+import tempfile
 import time
 import urllib.request
 import uuid
@@ -36,16 +37,26 @@ def load(path):
 
 
 def initialize(path, config):
-    descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    path = Path(path)
+    if os.path.lexists(path):
+        raise FileExistsError(path)
+    descriptor, name = tempfile.mkstemp(prefix=path.name + '.', suffix='.initializing', dir=path.parent)
     os.close(descriptor)
-    with closing(sqlite3.connect(path)) as db:
-        db.execute('PRAGMA synchronous=FULL')
-        db.executescript('''
-          CREATE TABLE meta(config TEXT NOT NULL,cursor REAL NOT NULL,active TEXT NOT NULL,last_poll REAL NOT NULL);
-          CREATE TABLE outbox(seq INTEGER PRIMARY KEY AUTOINCREMENT,id TEXT UNIQUE NOT NULL,payload TEXT NOT NULL,acked INTEGER NOT NULL DEFAULT 0);
-        ''')
-        db.execute('INSERT INTO meta VALUES (?,-1,\'null\',0)', (pilot.digest(config),))
-        db.commit()
+    temporary = Path(name)
+    try:
+        with closing(sqlite3.connect(temporary)) as db:
+            db.execute('PRAGMA synchronous=FULL')
+            db.executescript('''
+              CREATE TABLE meta(config TEXT NOT NULL,cursor REAL NOT NULL,active TEXT NOT NULL,last_poll REAL NOT NULL);
+              CREATE TABLE outbox(seq INTEGER PRIMARY KEY AUTOINCREMENT,id TEXT UNIQUE NOT NULL,payload TEXT NOT NULL,acked INTEGER NOT NULL DEFAULT 0);
+            ''')
+            db.execute('INSERT INTO meta VALUES (?,-1,\'null\',0)', (pilot.digest(config),))
+            db.commit()
+        # Publish complete state exclusively. Concurrent first polls can use
+        # the winner's committed database, and failed setup leaves a retryable path.
+        os.link(temporary, path)
+    finally:
+        temporary.unlink()
 
 
 def observe(config, cursor, now):
@@ -58,6 +69,9 @@ def observe(config, cursor, now):
             pilot.verify(db, manifest)
             rows = db.execute('SELECT started,finished,healthy,detail FROM samples WHERE started>? ORDER BY started LIMIT 257', (cursor,)).fetchall()
             latest = db.execute('SELECT started,finished,healthy,detail FROM samples ORDER BY started DESC LIMIT 1').fetchone()
+        # Sampling can commit after this watchdog tick began. Compare timestamps
+        # with the completed read so that a concurrent healthy sample stays valid.
+        now = max(now, time.time())
         def condition(row):
             begin, end, healthy, detail = row
             if not 0 <= begin <= end <= now or end - begin > 60:

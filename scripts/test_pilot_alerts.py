@@ -2,6 +2,7 @@
 import hashlib
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import sqlite3
@@ -88,6 +89,32 @@ class AlertTests(unittest.TestCase):
         self.assertEqual(changes[-1][1]['reason'],'evidence_unavailable')
         self.assertFalse((self.root/'missing.db').exists())
 
+    def test_sample_committed_after_watchdog_start_is_valid(self):
+        now = time.time()
+        self.sample(now + 1, True)
+        with patch('pilot_alerts.time.time', return_value=now + 2):
+            self.assertIsNone(self.record(now))
+        self.assertEqual(self.events(), [])
+
+    def test_sample_still_in_future_at_completed_read_is_rejected(self):
+        now = time.time()
+        self.sample(now + 3, True)
+        with patch('pilot_alerts.time.time', return_value=now + 2):
+            self.assertEqual(self.record(now)['reason'], 'sample_time_invalid')
+
+    def test_healthy_sqlite_commit_during_observation_does_not_fire(self):
+        tick = time.time()
+        original_verify = pilot.verify
+        def commit_after_tick(db, manifest):
+            original_verify(db, manifest)
+            committed = time.time()
+            with closing(sqlite3.connect(self.root / 'pilot.db')) as primary, primary:
+                primary.execute('INSERT INTO samples VALUES (?,?,?,?)',
+                    (committed, committed, 1, '{"checks":{}}'))
+        with patch('pilot_alerts.pilot.verify', side_effect=commit_after_tick):
+            self.assertIsNone(self.record(tick))
+        self.assertEqual(self.events(), [])
+
     def test_pending_survives_process_restart_and_wrong_ack(self):
         now=time.time();self.sample(now-1,False);self.record(now)
         identity=self.events()[0][0]
@@ -111,6 +138,24 @@ class AlertTests(unittest.TestCase):
     def test_configuration_change_rejected(self):
         with self.assertRaises(ValueError):
             alerts.run(self.state,dict(self.config,deployment='different'))
+
+    def test_failed_initialization_can_retry_without_a_partial_database(self):
+        target = self.root / 'new-alerts.db'
+        with patch('pilot_alerts.sqlite3.connect', side_effect=sqlite3.OperationalError('disk full')):
+            with self.assertRaises(sqlite3.OperationalError):
+                alerts.initialize(target, self.config)
+        self.assertFalse(target.exists())
+        self.assertEqual(list(self.root.glob('new-alerts.db.*')), [])
+        self.sample(time.time() - 1, True)
+        self.assertTrue(alerts.run(target, self.config)['healthy'])
+
+    def test_concurrent_first_polls_publish_complete_state(self):
+        target = self.root / 'concurrent-alerts.db'
+        self.sample(time.time() - 1, True)
+        with ThreadPoolExecutor(max_workers=4) as workers:
+            results = list(workers.map(lambda _:alerts.run(target, self.config), range(4)))
+        self.assertTrue(all(row['healthy'] and row['pending'] == 0 for row in results))
+        self.assertEqual(list(self.root.glob('concurrent-alerts.db.*')), [])
 
     def test_real_ack_identity_and_redirect_checks(self):
         mode={'ack':'wrong'}
