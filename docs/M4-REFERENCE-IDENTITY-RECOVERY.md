@@ -88,6 +88,7 @@ remain deployment decisions. Human recovery custody, selected-profile capacity,
 the retained VirtualBox firmware issue, physical host recovery and independent
 security review remain M4 gates. Thirty reviewed business-pilot days remain open.
 
-The next engineering step is provider signing-key rotation and account
-disable/revocation qualification on this same persistent business deployment,
-including its monitoring and recovery behavior.
+Provider signing-key rotation and account disable/revocation now have separate
+[lifecycle qualification](M4-IDENTITY-LIFECYCLE.md) on this deployment. The next
+engineering step is coordinated checkpoint/restore with its current signing
+keys and authorization state.

@@ -1,5 +1,13 @@
 # Current source and qualification ledger
 
+17 November 2026, signing-key rotation and account revocation on the persistent
+business deployment. Twenty-six lifecycle checks, three browser phases and two
+independently verified token signatures pass. Local revocation survives restart,
+provider disablement blocks new login and expiry bounds the retained session.
+The rotated key persists and previous verification material remains for rollover.
+Next is coordinated recovery with the current keys and authorization state.
+[Lifecycle evidence and remaining M4 gates](M4-IDENTITY-LIFECYCLE.md).
+
 17 November 2026, identity recovery on the persistent ERP/storefront reference.
 Real Keycloak SSO, provider outage, local MFA recovery, database replay and
 replacement TLS/client-credential assets pass with four browser phases. The
