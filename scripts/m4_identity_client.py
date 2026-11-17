@@ -87,7 +87,9 @@ class Client:
         _, body = self.request(self.origin + '/api/v1/' + path, data, bearer=bearer)
         return json.loads(body)
 
-    def sso(self, password, secret):
+    def sso(self, password, secret, username='qa-viewer', application_ids=None):
+        if application_ids is None:
+            application_ids = ['qa-0']
         started = self.api('login/oidc', {})
         parsed = urllib.parse.urlsplit(started['url'])
         if parsed.scheme + '://' + parsed.netloc != self.provider:
@@ -102,9 +104,9 @@ class Client:
         fields = dict(form['fields'], otp=otp(secret, int(time.time() // 30)))
         self.request(form['action'], fields, form=True)
         identity = self.api('me')
-        assert identity['username'] == 'qa-viewer' and identity['authentication_method'] == 'oidc'
+        assert identity['username'] == username and identity['authentication_method'] == 'oidc'
         assert identity['strong_authentication'] and identity['role'] == 'viewer'
         assert not identity.get('bootstrap', False)
         config = self.api('config')
-        assert [app['application_id'] for app in config['applications']] == ['qa-0']
+        assert [app['application_id'] for app in config['applications']] == application_ids
         return dict(assured_sso=True, role=identity['role'], username=identity['username'], pkce=True, scoped=True)

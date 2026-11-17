@@ -10,6 +10,10 @@ profile.
 
 ## Installed operation
 
+- The 17 November identity recovery adds a real Keycloak provider, a restored
+  database and TLS/client assets, and monitored discovery. The preceding
+  HTTPS/MFA window is preserved, including its 33,424.8-second sample gap.
+  [Identity recovery and current scope](M4-REFERENCE-IDENTITY-RECOVERY.md).
 - One-minute Linux systemd timers collect evidence, deliver durable Telegram
   alerts, and independently supervise the primary alert worker.
 - Stable canaries traverse Jiro using locally trusted TLS and perform a read-only

@@ -11,7 +11,7 @@ from m4_identity_browser import browser_executable
 from pathlib import Path
 from pathlib import PurePosixPath
 
-from m4_identity_client import Forms, otp, public_keys
+from m4_identity_client import Client, Forms, otp, public_keys
 from m4_identity_recovery_guest import relocate_collector_unit
 
 spec = importlib.util.spec_from_file_location('deployment_evidence', Path(__file__).with_name('check-deployment-recovery-evidence.py'))
@@ -20,6 +20,37 @@ spec.loader.exec_module(evidence)
 
 
 class IdentityRecoveryTests(unittest.TestCase):
+    def test_sso_checks_the_selected_deployment_scope_and_preserves_defaults(self):
+        from unittest.mock import Mock
+        for username, applications in [('qa-viewer', ['qa-0']), ('reference-sso', ['erp'])]:
+            session = Client.__new__(Client)
+            session.provider = 'https://idp.jiro.test'
+            session.api = Mock(side_effect=[
+                {'url': session.provider + '/authorize?code_challenge_method=S256&state=value&nonce=value'},
+                dict(username=username, authentication_method='oidc', strong_authentication=True, role='viewer'),
+                {'applications': [{'application_id': value} for value in applications]},
+            ])
+            def form(field):
+                return ('<form method="post" action="https://idp.jiro.test/login"><input name="' + field + '"></form>').encode()
+            session.request = Mock(side_effect=[('', form('username')), ('', form('otp')), ('', b'')])
+            arguments = {} if username == 'qa-viewer' else dict(username=username, application_ids=applications)
+            self.assertTrue(session.sso('fixture-password', 'fixture-factor', **arguments)['scoped'])
+
+    def test_sso_rejects_an_extra_application_from_the_provider_session(self):
+        from unittest.mock import Mock
+        session = Client.__new__(Client)
+        session.provider = 'https://idp.jiro.test'
+        session.api = Mock(side_effect=[
+            {'url': session.provider + '/authorize?code_challenge_method=S256&state=value&nonce=value'},
+            dict(username='reference-sso', authentication_method='oidc', strong_authentication=True, role='viewer'),
+            {'applications': [{'application_id': 'erp'}, {'application_id': 'shop'}]},
+        ])
+        def form(field):
+            return ('<form method="post" action="https://idp.jiro.test/login"><input name="' + field + '"></form>').encode()
+        session.request = Mock(side_effect=[('', form('username')), ('', form('otp')), ('', b'')])
+        with self.assertRaises(AssertionError):
+            session.sso('fixture-password', 'fixture-factor', username='reference-sso', application_ids=['erp'])
+
     def test_guarded_capture_cannot_hide_forced_or_missing_cleanup(self):
         report=dict(sources={'scripts/owned_vm_watch.py':'fixture'},cleanup=dict(forced_poweroff=False,vm_powered_off=True,serial_kernel_panic=False))
         evidence.cleanup_proof(report)

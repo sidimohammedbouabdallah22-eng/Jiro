@@ -1,5 +1,13 @@
 # Jiro roadmap toward a dependable small-business WAF
 
+17 November 2026, identity recovery on the persistent ERP/storefront reference.
+Real Keycloak SSO, provider outage, local MFA recovery, database replay and
+replacement TLS/client-credential assets pass with four browser phases. The
+observer now includes provider discovery checks and preserves the previous
+window with its recorded availability gap. M4 remains open. Provider key rotation
+and account revocation on this deployment are next.
+[Qualification and remaining gates](docs/M4-REFERENCE-IDENTITY-RECOVERY.md).
+
 16 November 2026, HTTPS management and enforced administrator MFA. The
 ERP/storefront reference passes factor loss/re-enrollment, password and recovery
 credential rotation, restored-state activation and management certificate

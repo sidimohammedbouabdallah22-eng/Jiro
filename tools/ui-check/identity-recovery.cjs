@@ -41,8 +41,13 @@ async function main() {
   assert(['source','outage','restored','restored-local','management-local'].includes(f.phase));
   assert.equal(new URL(f.origin).hostname, 'console.jiro.test');
   if (f.phase !== 'management-local') assert.equal(new URL(f.provider).hostname, 'idp.jiro.test');
-  const localUsername = f.phase === 'management-local' ? f.local_username : 'qa-admin';
+  const localUsername = f.phase === 'management-local' ? f.local_username : (f.local_username || 'qa-admin');
   assert.match(localUsername, /^[a-z0-9][a-z0-9_.-]{0,63}$/);
+  const oidcUsername = f.oidc_username || 'qa-viewer';
+  assert.match(oidcUsername, /^[a-z0-9][a-z0-9_.-]{0,63}$/);
+  const applicationIds = f.application_ids || ['qa-0'];
+  assert(Array.isArray(applicationIds) && applicationIds.length > 0);
+  assert(applicationIds.every(id => typeof id === 'string' && id.length > 0));
   const launch = home => chromium.launch({headless:true, executablePath:f.browser_executable, env:{...process.env,HOME:home},
     args:['--no-proxy-server','--host-resolver-rules=MAP wrong.jiro.test 127.0.0.1']});
   const result={passed:false,phase:f.phase,ignore_https_errors:false,checks:{}};
@@ -108,10 +113,10 @@ async function main() {
       const step=await freshStep(Math.floor(Date.now()/30000));
       await page.locator('input[name=otp]').fill(otp(f.provider_secret,step));await page.locator('#kc-login').click();
       await page.waitForURL(url=>url.origin===f.origin);await page.locator('#logout').waitFor({state:'visible'});
-      result.identity=await identity(page,'viewer','oidc');
+      result.identity=await identity(page,'viewer','oidc',oidcUsername);
       assert.equal((await api(page,'accounts')).status,403);
       const config=await api(page,'config');assert.equal(config.status,200);
-      assert.deepEqual(config.value.applications.map(app=>app.application_id),['qa-0']);
+      assert.deepEqual(config.value.applications.map(app=>app.application_id),applicationIds);
       result.checks.sso_ui_and_scope=true;
     }
     await page.locator('#logout').click();await page.locator('#login').waitFor({state:'visible'});
