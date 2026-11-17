@@ -9,8 +9,10 @@ the earlier continuous-availability assumption in the 16 November draft.
 
 The reference runs Jiro, Dolibarr, PrestaShop and Keycloak on the existing
 Ubuntu VM with one vCPU and four GiB RAM. Management and provider endpoints use
-named local HTTPS origins and a private CA. Administrator MFA uses a
-root-protected automated lab authenticator. The active restored state preserves
+named local HTTPS origins and a private CA. Lab automation has a protected test
+factor. A separate maintainer administrator now uses Google Authenticator and
+has completed supplied-credential recovery and replacement-factor sign-in.
+The active restored state preserves
 the rotated signing key, current application grants and revoked automation token.
 
 The selected retention-index package SHA-256 is
@@ -40,8 +42,8 @@ successful live entry preflight remain outstanding.
 | Host stability | Persistent sampling, cold-start workaround and external missing-heartbeat recovery drill | Resolve or avoid the retained VirtualBox firmware failure on the selected host. Qualify physical Windows shutdown/start, network recovery and logon dependency. Select continuous hosting before business entry. |
 | Capacity | Exact-package 76-minute joint/shared-source run passes in a four-CPU/four-GiB allocation with a 250% gateway CPU quota | Select the intended workload, allocation and limits. Qualify responsiveness, large uploads, shared-NAT abuse, exact event accounting, storage growth and headroom on that profile. The current one-vCPU reference has functional evidence. |
 | TLS and identity | Named private-CA HTTPS, wrong-name rejection, Keycloak outage/recovery, signing-key rotation and current identity restore | Confirm the intended deployment names, trust distribution, issuer and role mappings. Rebind evidence to the selected deployment. A public CA or different provider is required only if that deployment chooses it. |
-| Administrator recovery | Enforced MFA, factor-loss recovery, credential rotation and local access during provider outage | Establish human-held factor and recovery credential custody, authorized recovery procedure and a supervised recovery exercise. Automated lab factor recovery is already covered. |
-| Business recovery | Earlier exact-package fresh-OS business restore and upgrade/rollback. Current same-host coordinated restore covers all three databases, TLS/factor assets and current authorization | Restore the newest combined rotated-key/authorization checkpoint on a clean destination. Review backup custody, independent storage and the intended recovery objective. Windows archives currently share the desktop's failure domain. |
+| Administrator recovery | Enforced MFA, phone enrollment, supplied-credential recovery, revoked session and replacement-factor sign-in pass. Native restored account bytes match | Review the selected deployment's recovery custody and authorized procedure. Qualify the newest phone state on a clean destination. |
+| Business recovery | Earlier fresh-OS business restore and current same-host native recovery pass. The encrypted Drive business baseline, post-phone supplement and exact runtime package pass download verification | Restore the baseline plus newest identity state on a clean destination. Review recovery objectives, key retrieval from independent custody, backup cadence and retention. |
 | Operator alerts | Actual local fault/recovery and watchdog alerts delivered to Telegram, with maintainer receipt confirmed | Retain the receipt evidence and create the selected-deployment review record. Repeat delivery checks after route or deployment changes. |
 | Off-host supervision | External Healthchecks missing-heartbeat DOWN/UP drill with maintainer-confirmed Telegram receipt | Bind the external check and its separate service dependency to the selected deployment. Include physical host/network recovery evidence. The local watchdogs and external heartbeat service have distinct roles. |
 | Independent review | Existing security contract and reviewer handoff | Appoint an independent reviewer, supply the exact candidate source/build scope, record findings and resolve blockers. Name ownership for maintaining downstream engine patches. Automated verification supports this work. |
@@ -56,13 +58,15 @@ Supporting evidence is in [management recovery](M4-MANAGEMENT-RECOVERY.md),
 
 ## Operator input
 
-The maintainer selected a phone authenticator and Google Drive for independent
-backup storage. Phone enrollment, human-held recovery credential custody and a
-supervised recovery exercise remain pending. Google Drive backup preparation
-needs available quota, a restricted destination, client-side encryption with
-recoverable key custody, and a verified download/decrypt/restore exercise.
-Credentials and recovery codes stay outside chat. Existing credential-bearing
-archives remain local until the encrypted transfer procedure is ready.
+The maintainer selected Google Authenticator and Google Drive. Phone enrollment,
+fresh sign-in, supplied-credential recovery and replacement enrollment pass.
+Independent custody is attested by the maintainer and the recovery credential
+exercise. The private Drive kit contains an encrypted business baseline,
+post-phone Jiro state and the exact qualified Linux runtime package. All
+ciphertext and recovery-kit downloads match their expected bytes. Quota uses
+the maintainer-reported 5.21 GB used out of 400 GB.
+
+[Qualification and remaining restore work](M4-ENCRYPTED-BACKUP-AND-HUMAN-MFA.md).
 
 A reviewer and continuously available host can be selected later. Until then,
 record their gates as open and continue bounded engineering qualification.
@@ -71,21 +75,23 @@ The named private-CA/Keycloak reference can continue serving local qualification
 
 ## Disk budget and next work
 
-At review time Windows has approximately 7.7 GiB free and the guest 6.8 GiB.
+At the initial gap review Windows had approximately 7.7 GiB free and the guest 6.8 GiB.
 The evidence database occupies 360 KiB. Its configured cap is 512 MiB and each
 alert outbox is capped at 32 MiB. Caps bound these stores, while application
 volumes, VM disk growth, backups and other desktop workloads still need a
 combined budget. An empty outbox means no pending delivery records.
 
-This review adds small text and JSON captures. It creates no VM, database copy,
-backup archive or load-test data. Existing restricted backup archives remain in
-place. Current free space has insufficient margin for casually duplicating the
-retained application volumes. Fresh-destination recovery needs a checked storage
-plan before execution.
+The encrypted-backup follow-up reuses the existing application volumes. It
+captures a small native Jiro supplement and reclaims the temporary 1.44-GB
+base ciphertext after complete Drive readback verification. Final free space
+is approximately 7.5 GiB on Windows and
+6.7 GiB in the guest. Existing local cold checkpoints
+remain preserved. Recovery planning must account for expanded images, volumes,
+VM disks and decrypted staging space.
 
-Next, establish a measured disk-growth and recovery-space budget from existing
-samples and retained archive sizes. Prepare the clean-destination recovery plan
-and human recovery-custody procedure. Schedule physical host recovery when the
+Next, prepare the clean-destination combined recovery plan and checked storage
+budget. Retrieve the key from independent custody during that exercise and
+qualify the restored phone account. Schedule physical host recovery when the
 maintainer can log back in. Run selected-profile qualification after choosing
 its resource budget.
 

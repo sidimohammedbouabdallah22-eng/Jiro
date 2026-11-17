@@ -1,5 +1,14 @@
 # Jiro roadmap toward a dependable small-business WAF
 
+17 November 2026, encrypted off-PC recovery and human MFA. The maintainer
+completes phone enrollment, supplied-credential recovery, session revocation and
+replacement-factor sign-in. Eighteen encrypted business-checkpoint parts, the
+recovery kit and a later native Jiro checkpoint pass Drive readback verification.
+The later checkpoint preserves the new phone account without copying application
+volumes. Next is the clean-destination combined restore plan and storage budget.
+M4 remains open.
+[Qualification and remaining work](docs/M4-ENCRYPTED-BACKUP-AND-HUMAN-MFA.md).
+
 17 November 2026, updated pilot-entry review. Current same-host recovery,
 rotated-key authorization state and confirmed local/external Telegram delivery
 are recorded. The desktop remains an intermittent lab host. Eight entry gates

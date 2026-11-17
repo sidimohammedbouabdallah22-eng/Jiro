@@ -1,5 +1,14 @@
 # Current source and qualification ledger
 
+17 November 2026, encrypted off-PC recovery and human MFA. The maintainer
+completes phone enrollment, supplied-credential recovery, session revocation and
+replacement-factor sign-in. Eighteen encrypted business-checkpoint parts, the
+recovery kit and a later native Jiro checkpoint pass Drive readback verification.
+The later checkpoint preserves the new phone account without copying application
+volumes. Next is the clean-destination combined restore plan and storage budget.
+M4 remains open.
+[Qualification and remaining work](M4-ENCRYPTED-BACKUP-AND-HUMAN-MFA.md).
+
 17 November 2026, updated pilot-entry review. Current same-host recovery,
 rotated-key authorization state and confirmed local/external Telegram delivery
 are recorded. The desktop remains an intermittent lab host. Eight entry gates
@@ -103,7 +112,7 @@ reference remains `d8414dc6...`. Neither is a production-readiness certificate.
 | Short integrated I/O screen | Pass on retention-index candidate with 3,624 requests, 40 files and 1,037 occurrences. Storage/delivery error counters remain zero |
 | Extended joint/shared-source endurance | Retention-index two-core profile fails upload latency. The 2.5-core short profile passes all budgets and accounting checks. Its 76-minute extended repeat passes all budgets, exact file/event accounting and delivery checks |
 | Final deployment workload/limits, stable host and storage qualification | Open; lab results do not qualify a business host |
-| Deployment TLS/identity/factor/business recovery and real alerts/off-host observer | Named private-CA/Keycloak recovery, current coordinated restore and confirmed Telegram fault/recovery and external DOWN/UP drills pass in the reference; deployment bindings and human recovery custody remain open |
+| Deployment TLS/identity/factor/business recovery and real alerts/off-host observer | Named private-CA/Keycloak recovery, encrypted off-PC backups, maintainer phone recovery and confirmed local/external alert drills pass in the reference. Clean-destination combined recovery and deployment-bound reviews remain open |
 | Independent security/engine-patch review | Open |
 | Thirty consecutive reviewed business-pilot days and exit review | Not started |
 

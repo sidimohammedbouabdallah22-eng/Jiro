@@ -3,8 +3,10 @@
 This is an operator entry gate for M4, not a production-readiness certificate.
 The current local reference remains blocked. Reference identity and coordinated
 recovery, local Telegram receipt and external missing-heartbeat receipt are now
-verified. Host stability, selected-profile capacity, human recovery custody and
-independent review remain open. No business pilot or personal manual session has
+verified. Phone enrollment, supervised recovery and encrypted off-PC backup
+readbacks now pass in the reference. Host stability, selected-profile capacity,
+clean-destination recovery, deployment-specific reviews and independent review
+remain open. No business pilot or personal manual session has
 started. The [current entry review](M4-PILOT-ENTRY-REVIEW.md) identifies the
 remaining deployment-specific evidence and operator decisions.
 
