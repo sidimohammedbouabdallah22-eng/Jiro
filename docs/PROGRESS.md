@@ -1,5 +1,13 @@
 # Progress toward an SMB deployment
 
+17 November 2026, clean-destination business and phone-state recovery. Three
+databases and both ERP volume inventories match the baseline. The post-phone
+native state, two browser phases, scoped SSO, service restart, retrieved backup
+key and human phone sign-in pass. New volumes and networks run in the existing
+VM. Discard/streaming fixes and archived-cohort retirement keep storage bounded.
+Next is fresh-OS/host recovery qualification. M4 remains open.
+[Recovery proof and remaining gates](M4-CLEAN-DESTINATION-RECOVERY.md).
+
 17 November 2026, encrypted off-PC recovery and human MFA. The maintainer
 completes phone enrollment, supplied-credential recovery, session revocation and
 replacement-factor sign-in. Eighteen encrypted business-checkpoint parts, the

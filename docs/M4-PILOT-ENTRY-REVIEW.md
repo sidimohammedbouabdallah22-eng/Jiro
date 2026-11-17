@@ -43,7 +43,7 @@ successful live entry preflight remain outstanding.
 | Capacity | Exact-package 76-minute joint/shared-source run passes in a four-CPU/four-GiB allocation with a 250% gateway CPU quota | Select the intended workload, allocation and limits. Qualify responsiveness, large uploads, shared-NAT abuse, exact event accounting, storage growth and headroom on that profile. The current one-vCPU reference has functional evidence. |
 | TLS and identity | Named private-CA HTTPS, wrong-name rejection, Keycloak outage/recovery, signing-key rotation and current identity restore | Confirm the intended deployment names, trust distribution, issuer and role mappings. Rebind evidence to the selected deployment. A public CA or different provider is required only if that deployment chooses it. |
 | Administrator recovery | Enforced MFA, phone enrollment, supplied-credential recovery, revoked session and replacement-factor sign-in pass. Native restored account bytes match | Review the selected deployment's recovery custody and authorized procedure. Qualify the newest phone state on a clean destination. |
-| Business recovery | Earlier fresh-OS business restore and current same-host native recovery pass. The encrypted Drive business baseline, post-phone supplement and exact runtime package pass download verification | Restore the baseline plus newest identity state on a clean destination. Review recovery objectives, key retrieval from independent custody, backup cadence and retention. |
+| Business recovery | Clean separate-volume recovery of the business baseline and post-phone state passes on the existing VM, with retrieved-key decryption and restored human phone sign-in | Qualify a fresh OS/host. Review deployment recovery objectives, backup cadence, retention and operational ownership. |
 | Operator alerts | Actual local fault/recovery and watchdog alerts delivered to Telegram, with maintainer receipt confirmed | Retain the receipt evidence and create the selected-deployment review record. Repeat delivery checks after route or deployment changes. |
 | Off-host supervision | External Healthchecks missing-heartbeat DOWN/UP drill with maintainer-confirmed Telegram receipt | Bind the external check and its separate service dependency to the selected deployment. Include physical host/network recovery evidence. The local watchdogs and external heartbeat service have distinct roles. |
 | Independent review | Existing security contract and reviewer handoff | Appoint an independent reviewer, supply the exact candidate source/build scope, record findings and resolve blockers. Name ownership for maintaining downstream engine patches. Automated verification supports this work. |
@@ -81,19 +81,18 @@ alert outbox is capped at 32 MiB. Caps bound these stores, while application
 volumes, VM disk growth, backups and other desktop workloads still need a
 combined budget. An empty outbox means no pending delivery records.
 
-The encrypted-backup follow-up reuses the existing application volumes. It
-captures a small native Jiro supplement and reclaims the temporary 1.44-GB
-base ciphertext after complete Drive readback verification. Final free space
-is approximately 7.5 GiB on Windows and
-6.7 GiB in the guest. Existing local cold checkpoints
-remain preserved. Recovery planning must account for expanded images, volumes,
-VM disks and decrypted staging space.
+The clean-destination follow-up reuses cached images and streams the large
+volume archive into new volumes. VM discard and retirement of the archived
+oldest cohort reclaim storage. The immediate previous working cohort is retained
+as the stopped rollback target. Final free space is approximately 12.3 GiB on
+Windows and 6.1 GiB in the guest. Fresh-host recovery planning must account for
+OS disks, expanded images/volumes and staging space.
 
-Next, prepare the clean-destination combined recovery plan and checked storage
-budget. Retrieve the key from independent custody during that exercise and
-qualify the restored phone account. Schedule physical host recovery when the
-maintainer can log back in. Run selected-profile qualification after choosing
-its resource budget.
+Clean-destination recovery and retrieved-key/restored-phone checks now pass.
+[The qualification](M4-CLEAN-DESTINATION-RECOVERY.md) records its existing-VM
+scope and reclaimed space. Next, qualify a fresh OS/host with a checked storage
+budget. Schedule physical host recovery when the maintainer can log back in.
+Run selected-profile qualification after choosing its resource budget.
 
 After the eight entry reviews pass, run the bounded live preflight and start a
 new business window. Thirty consecutive reviewed business-pilot days and the

@@ -1,5 +1,13 @@
 # Current source and qualification ledger
 
+17 November 2026, clean-destination business and phone-state recovery. Three
+databases and both ERP volume inventories match the baseline. The post-phone
+native state, two browser phases, scoped SSO, service restart, retrieved backup
+key and human phone sign-in pass. New volumes and networks run in the existing
+VM. Discard/streaming fixes and archived-cohort retirement keep storage bounded.
+Next is fresh-OS/host recovery qualification. M4 remains open.
+[Recovery proof and remaining gates](M4-CLEAN-DESTINATION-RECOVERY.md).
+
 17 November 2026, encrypted off-PC recovery and human MFA. The maintainer
 completes phone enrollment, supplied-credential recovery, session revocation and
 replacement-factor sign-in. Eighteen encrypted business-checkpoint parts, the
@@ -112,7 +120,7 @@ reference remains `d8414dc6...`. Neither is a production-readiness certificate.
 | Short integrated I/O screen | Pass on retention-index candidate with 3,624 requests, 40 files and 1,037 occurrences. Storage/delivery error counters remain zero |
 | Extended joint/shared-source endurance | Retention-index two-core profile fails upload latency. The 2.5-core short profile passes all budgets and accounting checks. Its 76-minute extended repeat passes all budgets, exact file/event accounting and delivery checks |
 | Final deployment workload/limits, stable host and storage qualification | Open; lab results do not qualify a business host |
-| Deployment TLS/identity/factor/business recovery and real alerts/off-host observer | Named private-CA/Keycloak recovery, encrypted off-PC backups, maintainer phone recovery and confirmed local/external alert drills pass in the reference. Clean-destination combined recovery and deployment-bound reviews remain open |
+| Deployment TLS/identity/factor/business recovery and real alerts/off-host observer | Named private-CA/Keycloak recovery, encrypted off-PC backups, maintainer phone recovery and confirmed local/external alert drills pass in the reference. Fresh-OS/host recovery of the latest identity state and deployment-bound reviews remain open |
 | Independent security/engine-patch review | Open |
 | Thirty consecutive reviewed business-pilot days and exit review | Not started |
 
