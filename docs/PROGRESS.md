@@ -1,5 +1,13 @@
 # Progress toward an SMB deployment
 
+17 November 2026, coordinated cold restore of the current business reference.
+Jiro, Keycloak and both applications restore into separate state and data
+volumes with the rotated signing key and current authorization. Seventeen checks
+and two browser phases pass, including durable token revocation and bootstrap
+rotation. The full 97-member checkpoint is verified in restricted local storage.
+The next step is an updated pilot-entry review. M4 remains open.
+[Recovery evidence and remaining gates](M4-COORDINATED-RESTORE.md).
+
 17 November 2026, signing-key rotation and account revocation on the persistent
 business deployment. Twenty-six lifecycle checks, three browser phases and two
 independently verified token signatures pass. Local revocation survives restart,

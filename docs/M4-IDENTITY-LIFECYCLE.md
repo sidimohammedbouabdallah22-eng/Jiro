@@ -75,6 +75,7 @@ Human factor custody, organizational deployment review, selected-profile capacit
 physical host recovery, the retained VirtualBox firmware issue, independent
 security review and thirty reviewed business-pilot days remain open.
 
-The next M4 step is coordinated checkpoint/restore qualification using the
-rotated provider keys and current authorization state, followed by the updated
-pilot-entry review. Intermittent PC uptime remains acceptable for development.
+The rotated keys and current authorization now pass
+[coordinated checkpoint/restore qualification](M4-COORDINATED-RESTORE.md).
+The updated pilot-entry review is next. Intermittent PC uptime remains acceptable
+for development.
