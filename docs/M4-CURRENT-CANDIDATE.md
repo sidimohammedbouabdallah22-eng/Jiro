@@ -1,5 +1,13 @@
 # Current source and qualification ledger
 
+17 November 2026, updated pilot-entry review. Current same-host recovery,
+rotated-key authorization state and confirmed local/external Telegram delivery
+are recorded. The desktop remains an intermittent lab host. Eight entry gates
+now distinguish completed reference checks from deployment-specific evidence.
+Next is a measured storage/recovery-space budget and clean-destination recovery
+plan, with human factor and backup-custody choices requested. M4 remains open.
+[Current gates and next steps](M4-PILOT-ENTRY-REVIEW.md).
+
 17 November 2026, coordinated cold restore of the current business reference.
 Jiro, Keycloak and both applications restore into separate state and data
 volumes with the rotated signing key and current authorization. Seventeen checks
@@ -95,7 +103,7 @@ reference remains `d8414dc6...`. Neither is a production-readiness certificate.
 | Short integrated I/O screen | Pass on retention-index candidate with 3,624 requests, 40 files and 1,037 occurrences. Storage/delivery error counters remain zero |
 | Extended joint/shared-source endurance | Retention-index two-core profile fails upload latency. The 2.5-core short profile passes all budgets and accounting checks. Its 76-minute extended repeat passes all budgets, exact file/event accounting and delivery checks |
 | Final deployment workload/limits, stable host and storage qualification | Open; lab results do not qualify a business host |
-| Deployment TLS/identity/factor/business recovery and real alerts/off-host observer | Exact-package named local private-CA/Keycloak browser recovery and fault/watchdog drills pass; actual business trust/provider, real recipient and off-host supervision remain open |
+| Deployment TLS/identity/factor/business recovery and real alerts/off-host observer | Named private-CA/Keycloak recovery, current coordinated restore and confirmed Telegram fault/recovery and external DOWN/UP drills pass in the reference; deployment bindings and human recovery custody remain open |
 | Independent security/engine-patch review | Open |
 | Thirty consecutive reviewed business-pilot days and exit review | Not started |
 

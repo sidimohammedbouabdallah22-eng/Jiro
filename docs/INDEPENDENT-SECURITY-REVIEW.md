@@ -13,10 +13,13 @@ reviewed source snapshot available. Distinguish runtime changes from later
 operator-tooling and documentation changes: a current checkout is not proof of
 which source produced an earlier executable.
 
-The current M4 reference package has SHA-256
-`d8414dc620a25eb5336c119a2b3a73cd96dc51be5629f7230c23c816cdecde64`;
+The current M4 qualification target is the retention-index package with SHA-256
+`29a27ddcbe2767d672cd47adf18376ac8f19dc7e9416a3e531dee1b786c9e2f9`;
 its server has SHA-256
-`9dfe4297725c8e6374a85df7d62b7400461a468b6f2cffed0dd3428dd8b5623c`.
+`20641e4d1f917aed34d0bd69eadbf07c1c82c6c883c0821284855c5b0c0320fb`.
+The earlier `d8414dc6...` package remains historical evidence.
+[The current entry review](M4-PILOT-ENTRY-REVIEW.md) binds the live policy and
+identifies deployment-specific gaps.
 Its private candidate directory retains the source snapshot, source identity,
 build logs and platform/CRS results. Have the maintainer provide a sanitized,
 hash-bound export of those inputs; do not give reviewers the entire artifacts
@@ -89,6 +92,7 @@ record for [preflight](DEPLOYMENT-PREFLIGHT.md). The tool's reviewer-name check
 does not authenticate the person or prove the review occurred. The named
 maintainer remains accountable for accepting the evidence and release scope.
 
-Next: complete the running endurance investigation and assemble sanitized exact
-artifact inputs for a selected reviewer. Selecting/contacting a reviewer and
-accepting a deployment remain explicit human decisions.
+Next, assemble sanitized inputs for the current exact candidate and a selected
+reviewer. Complete selected-profile qualification and the remaining entry work.
+Selecting/contacting a reviewer and accepting a deployment remain explicit
+human decisions.

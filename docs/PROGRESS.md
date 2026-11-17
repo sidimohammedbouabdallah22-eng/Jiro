@@ -1,5 +1,13 @@
 # Progress toward an SMB deployment
 
+17 November 2026, updated pilot-entry review. Current same-host recovery,
+rotated-key authorization state and confirmed local/external Telegram delivery
+are recorded. The desktop remains an intermittent lab host. Eight entry gates
+now distinguish completed reference checks from deployment-specific evidence.
+Next is a measured storage/recovery-space budget and clean-destination recovery
+plan, with human factor and backup-custody choices requested. M4 remains open.
+[Current gates and next steps](M4-PILOT-ENTRY-REVIEW.md).
+
 17 November 2026, coordinated cold restore of the current business reference.
 Jiro, Keycloak and both applications restore into separate state and data
 volumes with the rotated signing key and current authorization. Seventeen checks

@@ -1,9 +1,12 @@
 # Deployment-readiness preflight
 
 This is an operator entry gate for M4, not a production-readiness certificate.
-The current local reference is blocked. Passing browser recovery does not
-resolve the retained kernel panic and boot stall, qualify capacity or prove
-real alert delivery. No business pilot or personal manual session has started.
+The current local reference remains blocked. Reference identity and coordinated
+recovery, local Telegram receipt and external missing-heartbeat receipt are now
+verified. Host stability, selected-profile capacity, human recovery custody and
+independent review remain open. No business pilot or personal manual session has
+started. The [current entry review](M4-PILOT-ENTRY-REVIEW.md) identifies the
+remaining deployment-specific evidence and operator decisions.
 
 ## Deployment subjects and reviews
 
@@ -119,6 +122,8 @@ samples and daily reviews may yield `business_pilot_ready_for_review` only for
 a verified business window. `observation_ready_for_review` alone never closes M4.
 This tool cannot establish that all traffic was safe or replace security review.
 
-Next: collect actual selected-host stability/capacity, TLS/identity recovery,
-real recipient and independent observer evidence, then independent review and
-the reviewed pilot. Manual testing remains deferred until overall readiness.
+Next, complete selected-host stability/capacity, deployment-bound trust and
+recovery custody, clean-destination recovery and independent review. Carry the
+verified alert receipt and external observer evidence into the selected-deployment
+reviews. The business pilot follows successful entry. Manual testing remains
+deferred until overall readiness.
