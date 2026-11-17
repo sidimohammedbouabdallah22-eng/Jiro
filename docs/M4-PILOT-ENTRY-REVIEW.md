@@ -56,10 +56,13 @@ Supporting evidence is in [management recovery](M4-MANAGEMENT-RECOVERY.md),
 
 ## Operator input
 
-The next useful choices concern whether the maintainer can keep an authenticator
-on a phone or security key, and whether an external drive or private remote
-backup destination is available. Share capabilities and destination type only.
-Credentials and recovery codes stay outside chat.
+The maintainer selected a phone authenticator and Google Drive for independent
+backup storage. Phone enrollment, human-held recovery credential custody and a
+supervised recovery exercise remain pending. Google Drive backup preparation
+needs available quota, a restricted destination, client-side encryption with
+recoverable key custody, and a verified download/decrypt/restore exercise.
+Credentials and recovery codes stay outside chat. Existing credential-bearing
+archives remain local until the encrypted transfer procedure is ready.
 
 A reviewer and continuously available host can be selected later. Until then,
 record their gates as open and continue bounded engineering qualification.
