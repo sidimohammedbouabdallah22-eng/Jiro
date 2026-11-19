@@ -11,7 +11,10 @@ restore verification. The logon worker now handles aborted guests. The virtual
 uplink drill failed recovery. Two instrumented repeats now pass without manual
 intervention or a reboot, while the original intermittent failure remains
 unexplained. The actual Windows restart and interactive-logon recovery pass in
-340 seconds from boot. Next qualify physical-network loss and restoration.
+340 seconds from boot. Physical Ethernet loss/recovery now passes automated
+checks with local services remaining healthy; external DOWN/UP receipt is
+pending maintainer confirmation. Next update the deployment entry review and
+dispose of the retained intermittent host failure.
 [Network recovery screen](docs/M4-NETWORK-RECOVERY.md).
 [PC recovery status](docs/M4-PC-RECOVERY.md).
 M4 is open.

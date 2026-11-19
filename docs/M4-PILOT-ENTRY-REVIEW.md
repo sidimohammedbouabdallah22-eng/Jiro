@@ -39,13 +39,13 @@ successful live entry preflight remain outstanding.
 
 | Gate | Evidence now available | Remaining evidence or decision |
 | --- | --- | --- |
-| Host stability | Persistent sampling, cold-start workaround and external missing-heartbeat recovery drill | Resolve or avoid the retained VirtualBox firmware failure on the selected host. Qualify physical Windows shutdown/start, network recovery and logon dependency. Select continuous hosting before business entry. |
+| Host stability | Persistent sampling, cold-start workaround, actual Windows restart/logon recovery and physical Ethernet recovery automated checks | Resolve or avoid the retained VirtualBox firmware/intermittent virtual-uplink failure on the selected host. Confirm external DOWN/UP receipt for the physical Ethernet drill and review the interactive-logon dependency. Select continuous hosting before business entry. |
 | Capacity | Exact-package 76-minute joint/shared-source run passes in a four-CPU/four-GiB allocation with a 250% gateway CPU quota | Select the intended workload, allocation and limits. Qualify responsiveness, large uploads, shared-NAT abuse, exact event accounting, storage growth and headroom on that profile. The current one-vCPU reference has functional evidence. |
 | TLS and identity | Named private-CA HTTPS, wrong-name rejection, Keycloak outage/recovery, signing-key rotation and current identity restore | Confirm the intended deployment names, trust distribution, issuer and role mappings. Rebind evidence to the selected deployment. A public CA or different provider is required only if that deployment chooses it. |
 | Administrator recovery | Enforced MFA, phone enrollment, supplied-credential recovery, revoked session and replacement-factor sign-in pass. Native restored account bytes and human phone sign-in pass on a fresh Ubuntu guest | Review the selected deployment's recovery custody and authorized procedure. |
-| Business recovery | Clean-volume recovery and the current business/phone-state restore pass on a new Ubuntu OS, including empty-daemon image import, database/volume comparisons and post-reboot browser checks | Deliver and read back the encrypted startup repair supplement off-PC. Review deployment recovery objectives, backup cadence, retention and operational ownership. Physical-host qualification belongs to the selected deployment. |
+| Business recovery | Clean-volume recovery and the current business/phone-state restore pass on a new Ubuntu OS, including empty-daemon image import, database/volume comparisons and post-reboot browser checks | Encrypted startup repair supplement upload, downloaded-file hashes and restore verification pass. Review deployment recovery objectives, backup cadence, retention and operational ownership. Physical-host qualification belongs to the selected deployment. |
 | Operator alerts | Actual local fault/recovery and watchdog alerts delivered to Telegram, with maintainer receipt confirmed | Retain the receipt evidence and create the selected-deployment review record. Repeat delivery checks after route or deployment changes. |
-| Off-host supervision | External Healthchecks missing-heartbeat DOWN/UP drill with maintainer-confirmed Telegram receipt | Bind the external check and its separate service dependency to the selected deployment. Include physical host/network recovery evidence. The local watchdogs and external heartbeat service have distinct roles. |
+| Off-host supervision | External Healthchecks missing-heartbeat DOWN/UP drill with maintainer-confirmed Telegram receipt | Bind the external check and its separate service dependency to the selected deployment. Physical Windows restart/logon and Ethernet recovery automated evidence pass. Confirm external receipt for this physical-network drill. The local watchdogs and external heartbeat service have distinct roles. |
 | Independent review | Existing security contract and reviewer handoff | Appoint an independent reviewer, supply the exact candidate source/build scope, record findings and resolve blockers. Name ownership for maintaining downstream engine patches. Automated verification supports this work. |
 
 Supporting evidence is in [management recovery](M4-MANAGEMENT-RECOVERY.md),
@@ -64,7 +64,7 @@ Independent custody is attested by the maintainer and the recovery credential
 exercise. The private Drive kit contains an encrypted business baseline,
 post-phone Jiro state and the exact qualified Linux runtime package. All
 ciphertext and recovery-kit downloads match their expected bytes. Quota uses
-the maintainer-reported 5.21 GB used out of 400 GB.
+the 19 November Drive UI observation of 115.84 GB used out of 200 GB.
 
 [Qualification and remaining restore work](M4-ENCRYPTED-BACKUP-AND-HUMAN-MFA.md).
 
@@ -110,5 +110,5 @@ and interactive-logon verification now pass in 340 seconds from boot. [PC recove
 
 Two subsequent instrumented virtual-uplink cycles recover without intervention
 or a reboot. The original failure remains an unresolved deployment risk.
-Physical Ethernet outage/recovery verification is armed for an operator-triggered
-drill. [Network recovery evidence and scope](M4-NETWORK-RECOVERY.md).
+Physical Ethernet outage/recovery passes automated checks after the operator
+disconnected the adapter. External DOWN/UP receipt awaits confirmation. [Network recovery evidence and scope](M4-NETWORK-RECOVERY.md).

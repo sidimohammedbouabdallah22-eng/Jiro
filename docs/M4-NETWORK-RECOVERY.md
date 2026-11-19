@@ -59,3 +59,21 @@ After recovery, inspect `result.json` and confirm the external messages before
 closing the physical-network gate. A silent or unperformed drill never passes.
 The original intermittent virtual-network failure still needs disposition in
 the deployment review. The 30-day business pilot remains unstarted.
+
+## Physical Ethernet result
+
+The recorded adapter transitions are 20:19:36 disconnected and 20:30:00
+reconnected on 19 November, local UTC+1 time. The sampled link-down interval is
+approximately 624.6 seconds. Ten distinct heartbeat failures span 569.8 seconds
+of qualified local-service/adapter-down evidence. Application samples and local
+watchdogs continue, and the guest boot is unchanged. The after-recovery status
+at 20:31:12 has successful heartbeat delivery; the complete checkpoint finishes
+at 20:31:30. All three databases pass integrity checks, both alert outboxes are
+empty, executable/policy hashes match and sample counts advance. Twelve
+cross-checks against the armed baseline pass. The native worker exits normally.
+
+Restricted evidence and hashes are in
+`artifacts/m4-network-recovery-20261119/physical-ethernet/review.json`. External
+HealthchecksBot DOWN/UP receipt is still awaiting explicit maintainer confirmation.
+This pass covers Ethernet loss with the PC and local VM running. The intermittent
+virtual-uplink failure and business pilot entry remain open.
