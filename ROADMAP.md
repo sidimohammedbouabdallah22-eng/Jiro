@@ -8,8 +8,9 @@ address after reboot. The disposable VM is retired and approximately 31.7 GiB
 is free on Windows. This uses the same physical PC. The encrypted startup
 repair supplement now passes private Drive upload, downloaded-file hashes and
 restore verification. The logon worker now handles aborted guests. The virtual
-uplink drill failed recovery and remains open. Next verify the prepared actual
-Windows restart/logon check and investigate network recovery.
+uplink drill failed recovery and remains open. The actual Windows restart and
+interactive-logon recovery now pass in 340 seconds from boot. Next investigate
+virtual-uplink recovery, then qualify physical-network loss and restoration.
 [PC recovery status](docs/M4-PC-RECOVERY.md).
 M4 is open.
 [Fresh-OS proof and remaining work](docs/M4-FRESH-OS-PHONE-RECOVERY.md).

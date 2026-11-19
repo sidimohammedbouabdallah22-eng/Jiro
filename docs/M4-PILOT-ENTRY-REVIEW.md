@@ -105,5 +105,5 @@ reserve. A provider relay address repair passes an actual restored-OS reboot.
 Human phone verification and disposal of the test VM pass. Approximately 31.7 GiB is free on Windows. Off-PC delivery and downloaded-file restore verification of the encrypted
 startup repair supplement pass. The aborted-guest startup fix passes tests.
 The virtual-uplink recovery drill failed and is retained. Actual Windows restart
-and logon verification is prepared. [PC recovery gates](M4-PC-RECOVERY.md).
+and interactive-logon verification now pass in 340 seconds from boot. [PC recovery gates](M4-PC-RECOVERY.md).
 [Fresh-OS recovery follow-up](M4-FRESH-OS-PHONE-RECOVERY.md).

@@ -31,10 +31,19 @@ a later physical Windows boot followed by interactive logon. It requires a
 different guest boot, fresh samples and watchdog polls, successful external
 heartbeat, unchanged executable/policy, integrity checks and empty monitoring
 outboxes. Two tests reject stale and incomplete recovery evidence. Same-boot
-execution records that no Windows restart was observed. Keep this verifier as a
-same-user logon task while awaiting the operator's normal restart.
+execution records that no Windows restart was observed.
 
-The physical-PC restart, physical-network outage and seamless virtual-uplink
-recovery gates remain open until their actual evidence passes. The reference
+The maintainer restarted Windows at 19:13:42 local time on 19 November. The
+normal logon task cold-started the powered-off VM. The temporary verifier passed
+automatically at 19:19:22, approximately 340 seconds after Windows boot. A new
+guest boot, post-boot samples and watchdog polls, external heartbeat, unchanged
+server and policy hashes, three database integrity checks and empty outboxes
+passed. Eleven evidence cross-checks against the armed baseline pass. Later
+status remains healthy. The temporary verifier task was exported and removed
+after success. The permanent monitor remains running. Restricted records are
+under `artifacts/m4-host-recovery-20261119/pc-restart-2`.
+
+Physical Windows restart with interactive logon passes on this reference.
+Physical-network outage and seamless virtual-uplink recovery remain open. The reference
 starts at interactive sign-in. Unattended startup before sign-in is not qualified.
 The formal 30-day business pilot has not started.
