@@ -107,3 +107,8 @@ startup repair supplement pass. The aborted-guest startup fix passes tests.
 The virtual-uplink recovery drill failed and is retained. Actual Windows restart
 and interactive-logon verification now pass in 340 seconds from boot. [PC recovery gates](M4-PC-RECOVERY.md).
 [Fresh-OS recovery follow-up](M4-FRESH-OS-PHONE-RECOVERY.md).
+
+Two subsequent instrumented virtual-uplink cycles recover without intervention
+or a reboot. The original failure remains an unresolved deployment risk.
+Physical Ethernet outage/recovery verification is armed for an operator-triggered
+drill. [Network recovery evidence and scope](M4-NETWORK-RECOVERY.md).

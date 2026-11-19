@@ -42,8 +42,26 @@ def guard(directory, seconds):
         if (directory/'parent-restored.json').exists():
             return
         time.sleep(1)
-    restore_link()
-    save(directory,'safety-restored.json',dict(passed=True,observed_at=time.time(),vm_uuid=monitor.VM_UUID))
+    began=time.time()
+    try:
+        restore_link()
+    except Exception as error:
+        save(directory,'safety-restored.json',dict(passed=False,began=began,observed_at=time.time(),error=str(error)))
+        raise
+    save(directory,'safety-restored.json',dict(passed=True,began=began,observed_at=time.time(),vm_uuid=monitor.VM_UUID))
+
+
+def recovered(baseline, status, restored_at, now):
+    guest=status.get('guest',{})
+    return (status.get('healthy') is True and status.get('heartbeat_sent') is True
+        and status.get('vm_running') is True
+        and restored_at<=status.get('observed_at',0)<=now
+        and now-status.get('observed_at',0)<=120
+        and guest.get('boot_id')==baseline.get('guest',{}).get('boot_id')
+        and guest.get('boot_id') is not None
+        and guest.get('last_sample_at',0)>=restored_at
+        and set(guest.get('watchdog_polls',{}))=={'alerts','supervisor'}
+        and all(value>=restored_at for value in guest['watchdog_polls'].values()))
 
 
 def qualify(directory):
@@ -70,6 +88,7 @@ def qualify(directory):
             if status['observed_at']>=began and not status['healthy'] and not status['heartbeat_sent']:
                 if not failed_samples or failed_samples[-1]['observed_at']!=status['observed_at']:
                     failed_samples.append(status)
+                    save(directory,'failure-samples.json',failed_samples)
             if time.monotonic()>deadline:
                 raise RuntimeError('Independent link restoration deadline')
             time.sleep(2)
@@ -80,7 +99,8 @@ def qualify(directory):
         deadline=time.monotonic()+240
         while True:
             after=host_status()
-            if after['observed_at']>=restored['observed_at'] and after['healthy'] and after['heartbeat_sent']:
+            save(directory,'latest-recovery-status.json',after)
+            if recovered(baseline,after,restored['observed_at'],time.time()):
                 break
             if time.monotonic()>deadline:
                 raise RuntimeError('Healthy heartbeat recovery deadline')
