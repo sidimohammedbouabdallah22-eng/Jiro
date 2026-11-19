@@ -12,8 +12,8 @@ uplink drill failed recovery. Two instrumented repeats now pass without manual
 intervention or a reboot, while the original intermittent failure remains
 unexplained. The actual Windows restart and interactive-logon recovery pass in
 340 seconds from boot. Physical Ethernet loss/recovery now passes automated
-checks with local services remaining healthy; external DOWN/UP receipt is
-pending maintainer confirmation. Next update the deployment entry review and
+checks with local services remaining healthy; the maintainer confirms both
+external HealthchecksBot DOWN/UP messages. Next update the deployment entry review and
 dispose of the retained intermittent host failure.
 [Network recovery screen](docs/M4-NETWORK-RECOVERY.md).
 [PC recovery status](docs/M4-PC-RECOVERY.md).

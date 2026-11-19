@@ -74,6 +74,9 @@ cross-checks against the armed baseline pass. The native worker exits normally.
 
 Restricted evidence and hashes are in
 `artifacts/m4-network-recovery-20261119/physical-ethernet/review.json`. External
-HealthchecksBot DOWN/UP receipt is still awaiting explicit maintainer confirmation.
+HealthchecksBot DOWN/UP receipt is explicitly confirmed by the maintainer. The
+physical Ethernet recovery and external alert-delivery gate passes on this
+reference. The immutable automated result retains its original pending receipt
+field; the separate external receipt and review record complete that evidence.
 This pass covers Ethernet loss with the PC and local VM running. The intermittent
 virtual-uplink failure and business pilot entry remain open.

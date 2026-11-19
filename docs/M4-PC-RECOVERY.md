@@ -46,7 +46,7 @@ under `artifacts/m4-host-recovery-20261119/pc-restart-2`.
 Physical Windows restart with interactive logon passes on this reference.
 Two instrumented virtual-uplink repeats pass without a reboot. The original
 intermittent failure remains unexplained. Physical Ethernet recovery passes
-automated checks, with external message receipt awaiting confirmation in the
+automated checks and maintainer-confirmed external DOWN/UP receipt in the
 [network follow-up](M4-NETWORK-RECOVERY.md). The reference
 starts at interactive sign-in. Unattended startup before sign-in is not qualified.
 The formal 30-day business pilot has not started.
