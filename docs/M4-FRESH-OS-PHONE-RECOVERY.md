@@ -109,8 +109,8 @@ data, weak authentication, TLS bypass and unsupported physical-host claims.
 Human phone verification and clean retirement of the disposable destination
 pass. Diagnostics and startup configuration are preserved. The startup repair
 supplement is encrypted, its decrypted bytes match the expected hash and the
-existing restore entry point verifies its manifest. Off-PC
-upload and readback of that supplement are next, followed by PC/network/logon
-recovery qualification. The selected deployment also needs workload-bound capacity, operator
+existing restore entry point verifies its manifest. Off-PC upload, downloaded
+file hashes and restore verification now pass.
+[PC/network/logon recovery qualification](M4-PC-RECOVERY.md) remains open. The selected deployment also needs workload-bound capacity, operator
 reviews, independent security review and a continuously available 30-day pilot.
 [Current pilot-entry gates](M4-PILOT-ENTRY-REVIEW.md).

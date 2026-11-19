@@ -1,0 +1,120 @@
+"""Bounded virtual-uplink loss and recovery on the UUID-pinned Windows reference."""
+import argparse
+import json
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+import reference_host_monitor as monitor
+
+
+def save(directory, name, value):
+    path=directory/name
+    temporary=path.with_name(path.name+'.next')
+    temporary.write_text(json.dumps(value,indent=2)+'\n')
+    temporary.replace(path)
+
+
+def restore_link():
+    state=monitor.virtual_machine()
+    if state in ('running','paused'):
+        command=[monitor.VBOX,'controlvm',monitor.VM_UUID,'setlinkstate1','on']
+    elif state in ('poweroff','aborted'):
+        command=[monitor.VBOX,'modifyvm',monitor.VM_UUID,'--cableconnected1','on']
+    else:
+        raise RuntimeError('Owned VM is not ready for link restoration')
+    result=monitor.command(command,timeout=30)
+    if result.returncode:
+        raise RuntimeError('Owned virtual link restoration failed')
+
+
+def host_status():
+    path=monitor.DIRECTORY/'host-status.json'
+    if path.stat().st_size>16384:
+        raise ValueError('Unexpected host status size')
+    return json.loads(path.read_text())
+
+
+def guard(directory, seconds):
+    deadline=time.monotonic()+seconds
+    while time.monotonic()<deadline:
+        if (directory/'parent-restored.json').exists():
+            return
+        time.sleep(1)
+    restore_link()
+    save(directory,'safety-restored.json',dict(passed=True,observed_at=time.time(),vm_uuid=monitor.VM_UUID))
+
+
+def qualify(directory):
+    directory.mkdir(exist_ok=False)
+    baseline=host_status()
+    if not baseline['healthy'] or not baseline['heartbeat_sent'] or time.time()-baseline['observed_at']>120:
+        raise RuntimeError('Fresh healthy heartbeat baseline required')
+    if monitor.virtual_machine()!='running':
+        raise RuntimeError('Owned reference VM must be running')
+    save(directory,'before.json',baseline)
+    save(directory,'armed.json',dict(vm_uuid=monitor.VM_UUID,adapter=1,observed_at=time.time()))
+    safety=subprocess.Popen([sys.executable,str(Path(__file__).resolve()),'--output',str(directory),'--restore-after','120'],
+        stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,creationflags=subprocess.CREATE_NO_WINDOW)
+    began=time.time()
+    failed_samples=[]
+    try:
+        result=monitor.command([monitor.VBOX,'controlvm',monitor.VM_UUID,'setlinkstate1','off'],timeout=30)
+        if result.returncode:
+            raise RuntimeError('Owned virtual link fault failed')
+        save(directory,'status.json',dict(phase='virtual_uplink_off',began=began,safety_pid=safety.pid))
+        deadline=time.monotonic()+160
+        while not (directory/'safety-restored.json').exists():
+            status=host_status()
+            if status['observed_at']>=began and not status['healthy'] and not status['heartbeat_sent']:
+                if not failed_samples or failed_samples[-1]['observed_at']!=status['observed_at']:
+                    failed_samples.append(status)
+            if time.monotonic()>deadline:
+                raise RuntimeError('Independent link restoration deadline')
+            time.sleep(2)
+        restored=json.loads((directory/'safety-restored.json').read_text())
+        if not restored['passed'] or not failed_samples:
+            raise RuntimeError('Missing observed failure or independent recovery')
+        save(directory,'status.json',dict(phase='waiting_for_healthy_heartbeat',link_restored_at=restored['observed_at']))
+        deadline=time.monotonic()+240
+        while True:
+            after=host_status()
+            if after['observed_at']>=restored['observed_at'] and after['healthy'] and after['heartbeat_sent']:
+                break
+            if time.monotonic()>deadline:
+                raise RuntimeError('Healthy heartbeat recovery deadline')
+            time.sleep(2)
+        save(directory,'result.json',dict(passed=True,scope='owned VM virtual uplink loss with PC connectivity available',
+            vm_uuid=monitor.VM_UUID,adapter=1,before=baseline,failure_samples=failed_samples,after=after,
+            independent_restorer_passed=True,elapsed_seconds=round(time.time()-began,1),
+            physical_pc_network_outage_tested=False,business_pilot_started=False))
+        save(directory,'status.json',dict(phase='passed',observed_at=time.time()))
+    finally:
+        restore_link()
+        save(directory,'parent-restored.json',dict(passed=True,observed_at=time.time()))
+        safety.wait(timeout=10)
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output',type=Path,required=True)
+    parser.add_argument('--restore-after',type=int)
+    args=parser.parse_args()
+    directory=args.output.resolve()
+    if not directory.is_relative_to((monitor.REPOSITORY/'artifacts').resolve()):
+        raise ValueError('Qualification output must stay inside repository artifacts')
+    if args.restore_after is not None:
+        if not 1<=args.restore_after<=120:
+            raise ValueError('Invalid link-restoration delay')
+        armed=json.loads((directory/'armed.json').read_text())
+        if armed['vm_uuid']!=monitor.VM_UUID or armed['adapter']!=1:
+            raise ValueError('Unexpected armed reference')
+        guard(directory,args.restore_after)
+    else:
+        try:
+            qualify(directory)
+        except Exception as error:
+            if directory.is_dir():
+                save(directory,'status.json',dict(phase='failed',observed_at=time.time(),error=str(error)))
+            raise

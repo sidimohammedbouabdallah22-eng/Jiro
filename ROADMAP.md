@@ -5,8 +5,12 @@ The new Ubuntu guest passes 19 recovery checks, both browser phases, restored
 OS reboot and the maintainer's existing phone MFA sign-in. Windows and Ubuntu
 evidence checks pass. The repaired identity relay follows a changed Docker
 address after reboot. The disposable VM is retired and approximately 31.7 GiB
-is free on Windows. This uses the same physical PC. Next deliver the encrypted
-startup repair supplement off-PC, then qualify PC/network/logon recovery.
+is free on Windows. This uses the same physical PC. The encrypted startup
+repair supplement now passes private Drive upload, downloaded-file hashes and
+restore verification. The logon worker now handles aborted guests. The virtual
+uplink drill failed recovery and remains open. Next verify the prepared actual
+Windows restart/logon check and investigate network recovery.
+[PC recovery status](docs/M4-PC-RECOVERY.md).
 M4 is open.
 [Fresh-OS proof and remaining work](docs/M4-FRESH-OS-PHONE-RECOVERY.md).
 
