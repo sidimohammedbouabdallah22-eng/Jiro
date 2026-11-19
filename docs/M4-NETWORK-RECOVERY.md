@@ -80,3 +80,35 @@ reference. The immutable automated result retains its original pending receipt
 field; the separate external receipt and review record complete that evidence.
 This pass covers Ethernet loss with the PC and local VM running. The intermittent
 virtual-uplink failure and business pilot entry remain open.
+
+## Controlled NAT backend reattachment
+
+A separate 19 November run detaches the owned NAT backend for 120 seconds, then
+an independent native process reattaches it and verifies the original localhost
+SSH forwarding rule and cable state. The complete qualification passes in
+250.4 seconds, with the same guest boot, fresh local samples and watchdog polls,
+and a successful normal-monitor heartbeat. One heartbeat transport attempt
+fails during recovery; a later normal monitor cycle succeeds. The original
+intermittent failure is not reproduced by this test.
+
+Run the controlled mechanism screen from a healthy reference with
+`scripts/qualify-reference-network.py --fault nat-backend --output <new-artifact-directory>`.
+The guard refuses an unexpected VM UUID, adapter mode or forwarding rule. While
+the adapter is detached, VirtualBox omits inactive forwarding details; the guard
+checks the exact rule again after reattachment. Eight network-tool tests pass,
+including a regression that prevents publishing a pass before final cleanup
+and safety-process completion succeed.
+Evidence is in `artifacts/m4-network-recovery-20261119/nat-reattach-1`.
+
+This qualifies the reattachment mechanism under a controlled detach. It does not
+prove that it fixes the retained intermittent failure, and it is not an automatic
+repair policy. No automatic adapter reset or VM reboot was added to the monitor.
+The failed reconnect command in the original run was accepted without a matching
+NAT link-up log until manual backend reattachment. The wakeup socket warning is
+also present in successful runs, so it cannot alone identify the fault.
+
+The original issue remains unaccepted for business pilot entry. Continue using
+this intermittent desktop as a bounded lab; a selected production/pilot host
+must resolve or avoid the host failure and meet its availability requirements.
+The next engineering work can proceed against the selected workload/resource
+profile while this host constraint remains visible.

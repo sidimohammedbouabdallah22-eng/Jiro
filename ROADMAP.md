@@ -13,8 +13,11 @@ intervention or a reboot, while the original intermittent failure remains
 unexplained. The actual Windows restart and interactive-logon recovery pass in
 340 seconds from boot. Physical Ethernet loss/recovery now passes automated
 checks with local services remaining healthy; the maintainer confirms both
-external HealthchecksBot DOWN/UP messages. Next update the deployment entry review and
-dispose of the retained intermittent host failure.
+external HealthchecksBot DOWN/UP messages. A controlled NAT-backend reattachment
+also passes without a reboot, but the original fault remains unresolved. The
+entry review now indexes the updated recovery evidence and retains the host
+availability and independent-review gates. Next prepare deployment operator
+review records and selected workload/resource-profile qualification.
 [Network recovery screen](docs/M4-NETWORK-RECOVERY.md).
 [PC recovery status](docs/M4-PC-RECOVERY.md).
 M4 is open.

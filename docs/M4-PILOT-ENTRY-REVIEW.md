@@ -35,6 +35,17 @@ checkpoint, bounded observation summary and prior qualification checkpoints.
 The review is a gap assessment. Deployment-bound operator review records and a
 successful live entry preflight remain outstanding.
 
+The 19 November refresh hashes 13 newer evidence files under
+`artifacts/pilot-entry-review-20261119/review.json` and rechecks all 17 fresh-OS
+evidence hashes. Its live checkpoint passes integrity and delivery checks. The
+retained local observation contains 867 samples and 30 unhealthy samples,
+including maintenance and recovery drills; the largest start gap is 132,630.1
+seconds. This is intermittent lab evidence, not a continuous business window.
+Backup supplement delivery/readback, actual Windows restart/logon, physical
+Ethernet recovery with confirmed external alerts, two virtual-cable repeats and
+a controlled NAT-backend reattachment pass. The original intermittent host
+failure remains unresolved and unaccepted for business entry.
+
 ## Eight entry gates
 
 | Gate | Evidence now available | Remaining evidence or decision |
@@ -112,3 +123,9 @@ Two subsequent instrumented virtual-uplink cycles recover without intervention
 or a reboot. The original failure remains an unresolved deployment risk.
 Physical Ethernet outage/recovery passes automated checks after the operator
 disconnected the adapter. The maintainer confirms external DOWN/UP receipt. [Network recovery evidence and scope](M4-NETWORK-RECOVERY.md).
+
+The controlled NAT-backend reattachment passes without a guest reboot. This
+qualifies the recovery mechanism under a controlled detach and does not close
+the original failure. Next prepare the deployment operator review and qualify
+the current candidate against a selected workload/resource profile. Host
+availability and independent review remain explicit business-entry gates.
