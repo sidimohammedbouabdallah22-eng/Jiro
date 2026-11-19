@@ -1,4 +1,4 @@
-"""Check the same-host business baseline and post-phone recovery observations."""
+"""Check business and post-phone recovery observations with explicit OS scope."""
 import argparse
 import json
 from pathlib import Path
@@ -30,9 +30,55 @@ def subject_values(rows, field):
 
 
 def check(report):
+    if not __debug__:
+        raise RuntimeError('Evidence checks require Python assertions')
     assert type(report['schema']) is int and report['schema'] == 1
     observed = report['observation']
-    assert observed['scope'] == 'same-host-clean-destination-combined-recovery'
+    fresh_os = observed['scope'] == 'fresh-guest-os-combined-recovery'
+    assert fresh_os or observed['scope'] == 'same-host-clean-destination-combined-recovery'
+    checks = CHECKS
+    if fresh_os:
+        checks = CHECKS - {'source_and_destination_disjoint', 'source_containers_remain_stopped',
+                           'current_source_cohort_stopped'} | {'checkpoint_images_imported_into_empty_daemon'}
+        fresh = report['fresh_os']
+        assert fresh['same_physical_windows_host'] is True
+        assert fresh['source_vm_uuid'] != fresh['destination_vm_uuid']
+        assert len(fresh['source_machine_sha256']) == len(fresh['destination_machine_sha256']) == 64
+        assert fresh['source_machine_sha256'] != fresh['destination_machine_sha256']
+        assert fresh['clean_application_paths'] is True and fresh['clean_service_identity'] is True
+        assert fresh['ssh_reboot_verified'] is True
+        boot = fresh['post_restore_boot']
+        assert boot['passed'] is True and boot['strict_ssh_after_reboot'] is True
+        assert boot['before_boot_id'] and boot['before_boot_id'] != boot['after_boot_id']
+        assert boot['machine_sha256'] == fresh['destination_machine_sha256']
+        assert boot['startup_target_enabled'] is True and boot['post_boot_qualification_passed'] is True
+        assert set(boot['services']) == {'jiro-fresh-reference.target', 'jiro-observation-apps.service',
+            'owaf-joint-066eb686-gateway.service', 'owaf-joint-066eb686-collector.service',
+            'jiro-reference-identity-20261117-relay.service'}
+        assert all(state == 'active' for state in boot['services'].values())
+        assert set(fresh['initial_docker']) == {'images', 'containers', 'volumes'}
+        assert all(rows == [] for rows in fresh['initial_docker'].values())
+        assert fresh['streamed_restore']['passed'] is True
+        assert fresh['streamed_restore']['minimum_host_free_bytes'] >= 5.25 * (1 << 30)
+        transfers = {row['member']: row for row in fresh['streamed_restore']['transfers']}
+        assert len(transfers) == 2 and set(transfers) == {'images.private.tar.gz', 'dolibarr-volume-1.tar.gz'}
+        for name, actual in transfers.items():
+            expected = report['baseline_manifest']['files'][name]
+            assert actual['matched'] is True
+            assert actual['sha256'] == expected['sha256'] and actual['bytes'] == expected['bytes']
+        if fresh['streamed_restore'].get('original_attempt_storage_guard_interrupted'):
+            assert fresh['streamed_restore']['native_restore_reconciled'] is True
+            recovery = fresh['reconciliation']
+            assert recovery['host_controller_storage_guard_interrupted'] is True
+            assert recovery['native_restore_completed'] is True
+            assert recovery['native_progress']['completed_restore'] is True
+            assert all(value is True for value in recovery['native_progress']['checks'].values())
+            assert fresh['cancellation_verification']['passed'] is True
+            assert fresh['cancellation_verification']['parent_and_child_stopped'] is True
+        assert fresh['browser_tooling']['matched'] is True
+        assert fresh['browser_tooling']['donor'] == fresh['browser_tooling']['target']
+        assert report['live_scope'] == 'source_deployment'
+        assert observed['fresh_guest_os_qualified'] is True
     assert observed['passed'] is True
     assert observed['fresh_host_qualified'] is False and observed['business_pilot_started'] is False
     assert observed['package_sha256'] == PACKAGE
@@ -41,7 +87,7 @@ def check(report):
     source, destination = observed['source'], observed['destination']
     assert len(source) == len(destination) == 6
     assert len(subject_values(source, 'id')) == len(subject_values(destination, 'id')) == 6
-    assert all(row['running'] is False for row in source)
+    assert all(row['running'] is fresh_os for row in source)
     assert all(row['running'] is True for row in destination)
     for field in ['id', 'volumes', 'networks']:
         assert subject_values(source, field).isdisjoint(subject_values(destination, field))
@@ -71,7 +117,7 @@ def check(report):
     assert observed['administrator_mfa_enforced'] is True
     progress = observed['progress']
     assert all(progress.get('completed_' + phase) is True for phase in ['restore', 'activate', 'qualify'])
-    assert set(progress['checks']) == CHECKS and all(value is True for value in progress['checks'].values())
+    assert set(progress['checks']) == checks and all(value is True for value in progress['checks'].values())
     assert progress['signed_probe']['kid'] == progress['rotated_kid'] == baseline['rotated_kid']
     browsers = report['browsers']
     assert set(browsers) == {'sso', 'local'}
@@ -99,9 +145,9 @@ def check(report):
     assert live['passed'] is True and live['status']['healthy'] is True
     assert all(row['quick_check'] == 'ok' for row in live['databases'].values())
     assert all(live['databases'][name]['pending'] == 0 for name in ['alerts', 'supervisor'])
-    return dict(passed=True, scope=observed['scope'], recovery_checks=len(CHECKS), databases=3,
+    return dict(passed=True, scope=observed['scope'], recovery_checks=len(checks), databases=3,
                 volumes=2, browser_phases=2, human_phone_verified=True, key_retrieval_verified=True,
-                fresh_host_qualified=False, business_pilot_started=False)
+                fresh_guest_os_qualified=fresh_os, fresh_host_qualified=False, business_pilot_started=False)
 
 
 if __name__ == '__main__':

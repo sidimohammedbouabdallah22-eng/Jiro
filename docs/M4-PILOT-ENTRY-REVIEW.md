@@ -1,6 +1,6 @@
 # M4 pilot-entry review
 
-Reviewed 17 November 2026. M4 remains open and business pilot entry remains
+Updated 19 November 2026. M4 remains open and business pilot entry remains
 blocked. Development and intermittent local observation can continue. The
 maintainer's current availability is intermittent desktop uptime. This replaces
 the earlier continuous-availability assumption in the 16 November draft.
@@ -23,7 +23,7 @@ Policy revision 2 has SHA-256
 `350bfacd8af355feea251539f7f831db5d4e9df669c548b46a79469508f58a94`.
 
 Read-only checks find healthy collection, both watchdogs, empty alert outboxes
-and successful integrity checks on all three monitoring databases. The captured
+and successful integrity checks on all three monitoring databases. The 17 November captured
 window contains 334 samples across approximately 5.6 hours, including 18
 unhealthy samples. Qualification maintenance remains recorded. Its largest sampling gap is
 63.1 seconds. These observations cover this window only. Earlier windows retain
@@ -42,8 +42,8 @@ successful live entry preflight remain outstanding.
 | Host stability | Persistent sampling, cold-start workaround and external missing-heartbeat recovery drill | Resolve or avoid the retained VirtualBox firmware failure on the selected host. Qualify physical Windows shutdown/start, network recovery and logon dependency. Select continuous hosting before business entry. |
 | Capacity | Exact-package 76-minute joint/shared-source run passes in a four-CPU/four-GiB allocation with a 250% gateway CPU quota | Select the intended workload, allocation and limits. Qualify responsiveness, large uploads, shared-NAT abuse, exact event accounting, storage growth and headroom on that profile. The current one-vCPU reference has functional evidence. |
 | TLS and identity | Named private-CA HTTPS, wrong-name rejection, Keycloak outage/recovery, signing-key rotation and current identity restore | Confirm the intended deployment names, trust distribution, issuer and role mappings. Rebind evidence to the selected deployment. A public CA or different provider is required only if that deployment chooses it. |
-| Administrator recovery | Enforced MFA, phone enrollment, supplied-credential recovery, revoked session and replacement-factor sign-in pass. Native restored account bytes match | Review the selected deployment's recovery custody and authorized procedure. Qualify the newest phone state on a clean destination. |
-| Business recovery | Clean separate-volume recovery of the business baseline and post-phone state passes on the existing VM, with retrieved-key decryption and restored human phone sign-in | Qualify a fresh OS/host. Review deployment recovery objectives, backup cadence, retention and operational ownership. |
+| Administrator recovery | Enforced MFA, phone enrollment, supplied-credential recovery, revoked session and replacement-factor sign-in pass. Native restored account bytes match | Review the selected deployment's recovery custody and authorized procedure. Complete human phone sign-in on the new Ubuntu recovery guest. The restored phone-state bytes and post-reboot automated checks pass. |
+| Business recovery | Clean-volume recovery and the current business/phone-state restore pass on a new Ubuntu OS, including empty-daemon image import, database/volume comparisons and post-reboot browser checks | Finish recovered-guest human phone verification. Review deployment recovery objectives, backup cadence, retention, current operator startup repair and operational ownership. Physical-host qualification belongs to the selected deployment. |
 | Operator alerts | Actual local fault/recovery and watchdog alerts delivered to Telegram, with maintainer receipt confirmed | Retain the receipt evidence and create the selected-deployment review record. Repeat delivery checks after route or deployment changes. |
 | Off-host supervision | External Healthchecks missing-heartbeat DOWN/UP drill with maintainer-confirmed Telegram receipt | Bind the external check and its separate service dependency to the selected deployment. Include physical host/network recovery evidence. The local watchdogs and external heartbeat service have distinct roles. |
 | Independent review | Existing security contract and reviewer handoff | Appoint an independent reviewer, supply the exact candidate source/build scope, record findings and resolve blockers. Name ownership for maintaining downstream engine patches. Automated verification supports this work. |
@@ -98,3 +98,9 @@ After the eight entry reviews pass, run the bounded live preflight and start a
 new business window. Thirty consecutive reviewed business-pilot days and the
 exit review follow entry. Intermittent lab days retain their lab scope. Personal
 manual testing remains deferred as requested.
+
+The 19 November fresh-OS repetition retains the failed first storage/controller
+attempt and its correction. The full retry stays above a measured 15.3 GiB host
+reserve. A provider relay address repair passes an actual restored-OS reboot.
+Human phone verification and disposal of the test VM are next.
+[Fresh-OS recovery follow-up](M4-FRESH-OS-PHONE-RECOVERY.md).

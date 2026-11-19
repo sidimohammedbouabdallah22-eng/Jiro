@@ -1,5 +1,14 @@
 # Jiro roadmap toward a dependable small-business WAF
 
+19 November 2026, fresh-OS recovery of the business baseline and phone state.
+A new Ubuntu guest passes 19 recovery checks, both browser phases and a restored
+OS reboot. The identity relay now refreshes its Docker endpoint during startup,
+with the repair applied to the active reference. Streamed inputs, discard and
+hash-verified archive compression keep the measured host reserve above 15 GiB.
+The maintainer's phone sign-in on this guest is pending. Next verify that sign-in
+and retire the disposable VM. Both guests use this physical PC. M4 is open.
+[Fresh-OS proof and remaining work](docs/M4-FRESH-OS-PHONE-RECOVERY.md).
+
 17 November 2026, clean-destination business and phone-state recovery. Three
 databases and both ERP volume inventories match the baseline. The post-phone
 native state, two browser phases, scoped SSO, service restart, retrieved backup

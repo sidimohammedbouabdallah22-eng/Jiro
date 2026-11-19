@@ -343,19 +343,30 @@ for name,expected in [('viewer',200),('operator',401)]:
     except urllib.error.HTTPError as error:status=error.code
     assert status==expected
 PY
-api status >"$stage/audit-delivery.json"
+# Wait for acknowledgements before closing the collector's exclusive SQLite owner.
+for attempt in {1..100}; do
+    api status >"$stage/audit-delivery.json"
+    if python3 - "$stage/audit-delivery.json" <<'PYWAIT'
+import json,sys
+status=json.load(open(sys.argv[1]))['audit_export']
+sys.exit(0 if status['enabled'] and status['healthy'] and status['pending_records']==0 else 1)
+PYWAIT
+    then break; fi
+    sleep .1
+done
 systemctl stop "$unit.service"
+kill "$audit_receiver_pid"
+wait "$audit_receiver_pid"
+audit_receiver_pid=''
 python3 - "$stage/rollback/state/policy.json.audit.jsonl" "$stage/independent-audit.db" "$stage/audit-delivery.json" <<'PY'
-import json,sqlite3,sys,time
+import json,sqlite3,sys
 records=[json.loads(line) for line in open(sys.argv[1])]
 source=records[0]['hash'][:32]
-status=json.load(open(sys.argv[3]));assert status['audit_export']['enabled']
+status=json.load(open(sys.argv[3]))['audit_export']
+assert status['enabled'] and status['healthy'] and status['pending_records']==0
 with sqlite3.connect(sys.argv[2]) as db:
-    for attempt in range(100):
-        delivered={row[0]:json.loads(row[1]) for row in db.execute('SELECT id,data FROM collected_events WHERE source_id=?',(source,))}
-        if all(record['id'] in delivered and record==delivered[record['id']] for record in records):break
-        time.sleep(.1)
-    else:raise AssertionError('Restored audit records were not independently retained')
+    delivered={row[0]:json.loads(row[1]) for row in db.execute('SELECT id,data FROM collected_events WHERE source_id=?',(source,))}
+    assert all(record['id'] in delivered and record==delivered[record['id']] for record in records), 'Restored audit records were not independently retained'
     assert len(delivered)==len({record['id'] for record in delivered.values()})
 PY
 echo 'PASS: packaged service, TLS renewal, application/rate controls, local roles/revocation, credential-file audit export, preserved independent audit receipts across checkpoint restore and service cutover.'

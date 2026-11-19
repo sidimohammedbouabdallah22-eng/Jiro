@@ -5,8 +5,9 @@ The current local reference remains blocked. Reference identity and coordinated
 recovery, local Telegram receipt and external missing-heartbeat receipt are now
 verified. Phone enrollment, supervised recovery and encrypted off-PC backup
 readbacks now pass in the reference. Host stability, selected-profile capacity,
-fresh-OS/host recovery, deployment-specific reviews and independent review
-remain open. No business pilot or personal manual session has
+recovered-guest human phone confirmation, physical-host recovery, deployment-specific
+reviews and independent review remain open. The current fresh Ubuntu restore
+and post-reboot automated checks pass. No business pilot or personal manual session has
 started. The [current entry review](M4-PILOT-ENTRY-REVIEW.md) identifies the
 remaining deployment-specific evidence and operator decisions.
 
