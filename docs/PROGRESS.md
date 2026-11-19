@@ -1,12 +1,13 @@
 # Progress toward an SMB deployment
 
-19 November 2026, fresh-OS recovery of the business baseline and phone state.
-A new Ubuntu guest passes 19 recovery checks, both browser phases and a restored
-OS reboot. The identity relay now refreshes its Docker endpoint during startup,
-with the repair applied to the active reference. Streamed inputs, discard and
-hash-verified archive compression keep the measured host reserve above 15 GiB.
-The maintainer's phone sign-in on this guest is pending. Next verify that sign-in
-and retire the disposable VM. Both guests use this physical PC. M4 is open.
+19 November 2026, fresh-OS recovery and human phone verification complete.
+The new Ubuntu guest passes 19 recovery checks, both browser phases, restored
+OS reboot and the maintainer's existing phone MFA sign-in. Windows and Ubuntu
+evidence checks pass. The repaired identity relay follows a changed Docker
+address after reboot. The disposable VM is retired and approximately 31.7 GiB
+is free on Windows. This uses the same physical PC. Next deliver the encrypted
+startup repair supplement off-PC, then qualify PC/network/logon recovery.
+M4 is open.
 [Fresh-OS proof and remaining work](M4-FRESH-OS-PHONE-RECOVERY.md).
 
 17 November 2026, clean-destination business and phone-state recovery. Three

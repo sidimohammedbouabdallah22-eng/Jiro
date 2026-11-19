@@ -1,9 +1,11 @@
 # M4 fresh-OS business and phone-state recovery
 
 19 November 2026. The corrected full restore and post-restore OS reboot pass.
-Nineteen recovery checks and both browser phases pass after restart. Human
-phone sign-in on the recovered guest is pending. M4 and business pilot entry
-are open.
+Nineteen recovery checks and both browser phases pass after restart. The
+maintainer signs in using the existing password and phone factor on the restored
+OS, with password-only login rejected. Windows and native Ubuntu evidence gates
+pass. The disposable VM is retired and approximately 31.7 GiB is free on Windows.
+M4 and business pilot entry are open.
 
 ## Qualification scope
 
@@ -24,7 +26,8 @@ The recovery inputs are the preserved coordinated business checkpoint and its
 encrypted post-phone native supplement. Their hashes match the recovery points
 previously read back from Drive. This run uses the local copies. The prior
 independent-key retrieval proof applies to the same supplement plaintext.
-The recovered administrator's phone sign-in must be bound to this guest.
+The recovered administrator's phone sign-in is bound to this guest's running
+process, executable and policy hashes.
 
 ## Observations and fixes
 
@@ -103,8 +106,11 @@ rejects optimized Python execution that disables assertions. Its regression
 cases cover shared state, reused images, missing transfers, incorrect native
 data, weak authentication, TLS bypass and unsupported physical-host claims.
 
-Complete human phone verification, then retire the
-disposable destination to return its disk space. The selected deployment still
-needs physical PC/network/logon recovery, workload-bound capacity, operator
+Human phone verification and clean retirement of the disposable destination
+pass. Diagnostics and startup configuration are preserved. The startup repair
+supplement is encrypted, its decrypted bytes match the expected hash and the
+existing restore entry point verifies its manifest. Off-PC
+upload and readback of that supplement are next, followed by PC/network/logon
+recovery qualification. The selected deployment also needs workload-bound capacity, operator
 reviews, independent security review and a continuously available 30-day pilot.
 [Current pilot-entry gates](M4-PILOT-ENTRY-REVIEW.md).
