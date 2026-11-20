@@ -34,7 +34,7 @@ func run(args []string) error {
 		return nil
 	}
 	operation := args[0]
-	allowed := map[string]string{"audit-export": "audit-file export-url export-token-file", "backup": "config event-db collector-db audit-file policy-only external-collector out binary admin-token-file", "verify": "backup", "restore": "backup out", "inspect": "config event-db collector-db audit-file policy-only", "upgrade-check": "backup candidate", "rollback": "backup out candidate"}
+	allowed := map[string]string{"audit-export": "audit-file export-url export-token-file", "backup": "config event-db collector-db audit-file policy-only external-collector out binary admin-token-file", "verify": "backup", "restore": "backup out", "inspect": "config event-db collector-db audit-file policy-only", "upgrade-check": "backup candidate max-concurrent max-connections buffer-mib body-timeout request-timeout", "rollback": "backup out candidate max-concurrent max-connections buffer-mib body-timeout request-timeout"}
 	if _, ok := allowed[operation]; !ok {
 		return fmt.Errorf("unknown operation %q", operation)
 	}
@@ -52,6 +52,13 @@ func run(args []string) error {
 	binary := flags.String("binary", "", "Optional current Go executable to include in backup")
 	credential := flags.String("admin-token-file", "", "Explicitly include this private administrator credential file (backup is sensitive and unencrypted)")
 	candidate := flags.String("candidate", "", "Trusted target executable for rehearsal; rollback defaults to bundled binary")
+	resources := operations.DefaultProcessResources()
+	flags.IntVar(&resources.MaxConcurrent, "max-concurrent", resources.MaxConcurrent, "Intended deployment active request limit")
+	flags.IntVar(&resources.MaxConnections, "max-connections", resources.MaxConnections, "Intended deployment connection limit")
+	flags.Int64Var(&resources.BufferMiB, "buffer-mib", resources.BufferMiB, "Intended deployment buffer budget in MiB")
+	flags.DurationVar(&resources.BodyTimeout, "body-timeout", resources.BodyTimeout, "Intended deployment body deadline")
+	flags.DurationVar(&resources.RequestTimeout, "request-timeout", resources.RequestTimeout, "Intended deployment request deadline")
+	explicitResources := false
 	timeout := flags.Duration("timeout", 5*time.Minute, "Operation deadline (1s..30m)")
 	if err := flags.Parse(args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -64,6 +71,9 @@ func run(args []string) error {
 	}
 	var invalid string
 	flags.Visit(func(f *flag.Flag) {
+		if strings.Contains(" max-concurrent max-connections buffer-mib body-timeout request-timeout ", " "+f.Name+" ") {
+			explicitResources = true
+		}
 		if f.Name != "timeout" && !strings.Contains(" "+allowed[operation]+" ", " "+f.Name+" ") {
 			invalid = f.Name
 		}
@@ -117,12 +127,20 @@ func run(args []string) error {
 		if *backup == "" || *candidate == "" {
 			return errors.New("upgrade-check requires -backup and -candidate")
 		}
-		result.Result, err = operations.UpgradeCheck(ctx, *backup, *candidate)
+		if explicitResources {
+			result.Result, err = operations.UpgradeCheckWithResources(ctx, *backup, *candidate, resources)
+		} else {
+			result.Result, err = operations.UpgradeCheck(ctx, *backup, *candidate)
+		}
 	case "rollback":
 		if *backup == "" || *output == "" {
 			return errors.New("rollback requires -backup and -out")
 		}
-		result.Result, err = operations.Rollback(ctx, *backup, *output, *candidate)
+		if explicitResources {
+			result.Result, err = operations.RollbackWithResources(ctx, *backup, *output, *candidate, resources)
+		} else {
+			result.Result, err = operations.Rollback(ctx, *backup, *output, *candidate)
+		}
 	default:
 		return fmt.Errorf("unknown operation %q", operation)
 	}

@@ -71,7 +71,7 @@ func main() {
 				paths.Events = *config + ".events.db"
 			}
 		}
-		report, err := operations.Probe(context.Background(), paths)
+		report, err := operations.ProbeWithResources(context.Background(), paths, operations.ProcessResources{MaxConcurrent: *maxConcurrent, MaxConnections: *maxConnections, BufferMiB: *bufferMiB, BodyTimeout: *bodyTimeout, RequestTimeout: *requestTimeout})
 		if err != nil {
 			log.Fatal(err)
 		}

@@ -22,29 +22,31 @@ import (
 )
 
 type Capabilities struct {
-	UpstreamPools   int    `json:"upstream_pools,omitempty"`
-	AuditExport     int    `json:"audit_export,omitempty"`
-	TrafficControls int    `json:"traffic_controls,omitempty"`
-	AccountsFormat  int    `json:"accounts_format,omitempty"`
-	AccountSchemas  []int  `json:"account_schemas,omitempty"`
-	AuditFormat     int    `json:"audit_format,omitempty"`
-	Protocol        int    `json:"protocol"`
-	Product         string `json:"product"`
-	OS              string `json:"os"`
-	Arch            string `json:"arch"`
-	Go              string `json:"go"`
-	PolicySchemas   []int  `json:"policy_schemas"`
-	SenderMin       int    `json:"sender_min"`
-	SenderMax       int    `json:"sender_max"`
-	CollectorMin    int    `json:"collector_min"`
-	CollectorMax    int    `json:"collector_max"`
-	HistoryFormat   int    `json:"history_format"`
-	Engine          string `json:"engine"`
-	CRS             string `json:"crs"`
+	ResourceLimitsProbe int    `json:"resource_limits_probe,omitempty"`
+	UpstreamPools       int    `json:"upstream_pools,omitempty"`
+	AuditExport         int    `json:"audit_export,omitempty"`
+	TrafficControls     int    `json:"traffic_controls,omitempty"`
+	AccountsFormat      int    `json:"accounts_format,omitempty"`
+	AccountSchemas      []int  `json:"account_schemas,omitempty"`
+	AuditFormat         int    `json:"audit_format,omitempty"`
+	Protocol            int    `json:"protocol"`
+	Product             string `json:"product"`
+	OS                  string `json:"os"`
+	Arch                string `json:"arch"`
+	Go                  string `json:"go"`
+	PolicySchemas       []int  `json:"policy_schemas"`
+	SenderMin           int    `json:"sender_min"`
+	SenderMax           int    `json:"sender_max"`
+	CollectorMin        int    `json:"collector_min"`
+	CollectorMax        int    `json:"collector_max"`
+	HistoryFormat       int    `json:"history_format"`
+	Engine              string `json:"engine"`
+	CRS                 string `json:"crs"`
 }
 
 func CurrentCapabilities() Capabilities {
 	c := Capabilities{Protocol: 1, Product: "OpenWAF", OS: runtime.GOOS, Arch: runtime.GOARCH, Go: runtime.Version(), PolicySchemas: []int{1, 2}, SenderMin: 1, SenderMax: 2, CollectorMin: 1, CollectorMax: 1, HistoryFormat: 1, CRS: crs.Version}
+	c.ResourceLimitsProbe = 1
 	c.AuditFormat = 1
 	c.AuditExport = 1
 	c.TrafficControls = 1
@@ -56,12 +58,13 @@ func CurrentCapabilities() Capabilities {
 }
 
 type CheckReport struct {
-	Compatible      bool         `json:"compatible"`
-	CandidateSHA256 string       `json:"candidate_sha256"`
-	Capabilities    Capabilities `json:"capabilities"`
-	Before          State        `json:"before"`
-	After           State        `json:"after"`
-	Changes         []string     `json:"changes"`
+	Resources       *ProcessResources `json:"resources,omitempty"`
+	Compatible      bool              `json:"compatible"`
+	CandidateSHA256 string            `json:"candidate_sha256"`
+	Capabilities    Capabilities      `json:"capabilities"`
+	Before          State             `json:"before"`
+	After           State             `json:"after"`
+	Changes         []string          `json:"changes"`
 }
 
 func supports(s State, c Capabilities) error {
@@ -157,7 +160,14 @@ func preserved(before, after State) error {
 // Probe is invoked only by an explicitly requested offline candidate process on
 // disposable copies. No listeners are opened and persisted export is paused.
 func Probe(ctx context.Context, p Paths) (CheckReport, error) {
-	report := CheckReport{Capabilities: CurrentCapabilities(), Changes: []string{}}
+	return ProbeWithResources(ctx, p, DefaultProcessResources())
+}
+
+func ProbeWithResources(ctx context.Context, p Paths, resources ProcessResources) (CheckReport, error) {
+	report := CheckReport{Capabilities: CurrentCapabilities(), Changes: []string{}, Resources: &resources}
+	if err := resources.validate(); err != nil {
+		return report, err
+	}
 	var err error
 	if err = checkProbeMarker(p); err != nil {
 		return report, err
@@ -170,6 +180,7 @@ func Probe(ctx context.Context, p Paths) (CheckReport, error) {
 		return report, err
 	}
 	options := gateway.Options{DisableEventStore: p.Events == "", EventStore: eventstore.Options{Path: p.Events, MaxBytes: 1 << 30, MaxRows: 100000, MaxAge: 365 * 24 * time.Hour, Export: eventstore.ExportOptions{MaxRows: 100000}}}
+	options.Resources = resources.limits()
 	options.AuditPath = p.Audit
 	options.DisableAudit = p.Audit == ""
 	g, err := gateway.NewWithOptions(p.Policy, options)
@@ -210,7 +221,10 @@ type candidateRunner interface {
 	capabilities(context.Context) (Capabilities, error)
 	probe(context.Context, Paths) error
 }
-type executable struct{ path string }
+type executable struct {
+	path      string
+	resources *ProcessResources
+}
 type limitedOutput struct {
 	mu     sync.Mutex
 	buffer bytes.Buffer
@@ -265,6 +279,9 @@ func (e executable) capabilities(ctx context.Context) (Capabilities, error) {
 	if err = json.Unmarshal(data, &c); err != nil {
 		return c, err
 	}
+	if e.resources != nil && c.ResourceLimitsProbe != 1 {
+		return c, errors.New("candidate cannot qualify explicit process resource limits")
+	}
 	return c, nil
 }
 func (e executable) probe(ctx context.Context, p Paths) error {
@@ -280,6 +297,9 @@ func (e executable) probe(ctx context.Context, p Paths) error {
 	if p.Collector != "" {
 		args = append(args, "-probe-collector", p.Collector)
 	}
+	if e.resources != nil {
+		args = append(args, e.resources.args()...)
+	}
 	data, err := e.run(ctx, args...)
 	if err != nil {
 		return err
@@ -288,6 +308,9 @@ func (e executable) probe(ctx context.Context, p Paths) error {
 	if err = json.Unmarshal(data, &result); err != nil {
 		return err
 	}
+	if e.resources != nil && (result.Resources == nil || *result.Resources != *e.resources) {
+		return errors.New("candidate did not verify the requested process resource limits")
+	}
 	if !result.Compatible {
 		return errors.New("candidate probe did not report successful validation")
 	}
@@ -295,6 +318,17 @@ func (e executable) probe(ctx context.Context, p Paths) error {
 }
 
 func UpgradeCheck(ctx context.Context, backup, candidate string) (CheckReport, error) {
+	return upgradeCheck(ctx, backup, candidate, nil)
+}
+
+func UpgradeCheckWithResources(ctx context.Context, backup, candidate string, resources ProcessResources) (CheckReport, error) {
+	if err := resources.validate(); err != nil {
+		return CheckReport{}, err
+	}
+	return upgradeCheck(ctx, backup, candidate, &resources)
+}
+
+func upgradeCheck(ctx context.Context, backup, candidate string, resources *ProcessResources) (CheckReport, error) {
 	path, err := absolute(candidate)
 	if err != nil {
 		return CheckReport{}, err
@@ -306,7 +340,8 @@ func UpgradeCheck(ctx context.Context, backup, candidate string) (CheckReport, e
 	if err != nil {
 		return CheckReport{}, err
 	}
-	report, err := checkWith(ctx, backup, executable{path: path})
+	report, err := checkWith(ctx, backup, executable{path: path, resources: resources})
+	report.Resources = resources
 	report.CandidateSHA256 = sum
 	if err == nil {
 		after, _, e := hashFile(ctx, path)
@@ -375,6 +410,17 @@ type RollbackReport struct {
 }
 
 func Rollback(ctx context.Context, backup, destination, candidate string) (RollbackReport, error) {
+	return rollback(ctx, backup, destination, candidate, nil)
+}
+
+func RollbackWithResources(ctx context.Context, backup, destination, candidate string, resources ProcessResources) (RollbackReport, error) {
+	if err := resources.validate(); err != nil {
+		return RollbackReport{}, err
+	}
+	return rollback(ctx, backup, destination, candidate, &resources)
+}
+
+func rollback(ctx context.Context, backup, destination, candidate string, resources *ProcessResources) (RollbackReport, error) {
 	var report RollbackReport
 	if destination == "" {
 		return report, errors.New("rollback destination is required")
@@ -396,7 +442,7 @@ func Rollback(ctx context.Context, backup, destination, candidate string) (Rollb
 		}
 		candidate = filepath.Join(backup, filepath.FromSlash(manifest.Binary))
 	}
-	report.Check, err = UpgradeCheck(ctx, backup, candidate)
+	report.Check, err = upgradeCheck(ctx, backup, candidate, resources)
 	if err != nil {
 		return report, err
 	}

@@ -38,6 +38,10 @@ func (r ResourceLimits) defaults() ResourceLimits {
 	}
 	return r
 }
+
+// Validate checks explicit settings without substituting defaults.
+func (r ResourceLimits) Validate() error { return r.validate() }
+
 func (r ResourceLimits) validate() error {
 	if r.MaxConcurrent < 1 || r.MaxConcurrent > 1024 || r.MaxConnections < 1 || r.MaxConnections > 4096 || r.BufferBytes < 4<<20 || r.BufferBytes > 8<<30 || r.BodyReadTimeout < time.Second || r.BodyReadTimeout > 5*time.Minute || r.RequestTimeout < time.Second || r.RequestTimeout > 10*time.Minute {
 		return errors.New("invalid process resource limits")
