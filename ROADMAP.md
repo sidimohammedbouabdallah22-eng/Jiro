@@ -1,5 +1,15 @@
 # Jiro roadmap toward a dependable small-business WAF
 
+20 November 2026, scheduling diagnostics and boot-freshness health fix.
+Resource sampling is separated from the generator and worker pools are isolated.
+A partial traced run has no acknowledgement timeout, but its untraced control
+hits a guest RCU/timer stall before load on the four-vCPU VirtualBox/NEM path.
+That control is rejected. The one-vCPU reference is recovered and healthy.
+A deployed health-helper fix prevents prior-boot observations from announcing
+recovery. Capacity and the original acknowledgement issue remain open.
+Next prepare a disk-budgeted replay in the isolated WSL2 capacity lab.
+[Diagnostic evidence and disposition](docs/M4-SCHEDULING-ACK-DIAGNOSTICS.md).
+
 20 November 2026, operator-review drafts and recovered-reference capacity screen.
 Eight concrete lab review records are prepared and the offline preflight rejects
 pilot authorization. Fresh console/application TLS checks pass. The temporary

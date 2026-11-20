@@ -145,3 +145,9 @@ acknowledgement requirements. A prior attempt also exposed harness byte/text,
 queue accounting and startup-budget errors; all captures remain retained. The
 reference returns to one vCPU and is healthy at the 20 November read-only check.
 [Measured profile limits and next diagnostics](M4-REFERENCE-PROFILE.md).
+
+The 20 November scheduling diagnostic separates the recorder from the generator.
+Its untraced multicore control fails during guest-kernel warmup, so the selected
+VirtualBox/NEM path is excluded from further capacity claims until requalified.
+The single-CPU reference is recovered, with stale-boot health reporting fixed.
+[Evidence and next stable-platform replay](M4-SCHEDULING-ACK-DIAGNOSTICS.md).

@@ -117,3 +117,9 @@ The earlier 76-minute four-CPU success used the isolated WSL2 lab. It cannot
 qualify this VirtualBox deployment by allocation size alone. The next work is to
 separate generator/sampler scheduling from server latency and isolate the event
 acknowledgement delay before extending endurance.
+
+The 20 November scheduling diagnostic separates the recorder from the generator.
+Its untraced multicore control fails during guest-kernel warmup, so the selected
+VirtualBox/NEM path is excluded from further capacity claims until requalified.
+The single-CPU reference is recovered, with stale-boot health reporting fixed.
+[Evidence and next stable-platform replay](M4-SCHEDULING-ACK-DIAGNOSTICS.md).

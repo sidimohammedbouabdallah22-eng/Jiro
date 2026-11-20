@@ -11,9 +11,11 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import socket
 import ssl
 import subprocess
+import sys
 import threading
 import time
 import urllib.parse
@@ -46,8 +48,9 @@ def acceptable(rows, uploads):
 
 
 class Screen:
-    def __init__(self, tag, output):
-        self.tag=tag;self.output=output;self.rows=[];self.files=[];self.phases=[];self.lock=threading.Lock()
+    def __init__(self, tag, output, trace_sync=False):
+        self.tag=tag;self.output=output;self.trace_sync=trace_sync
+        self.rows=[];self.files=[];self.phases=[];self.lock=threading.Lock()
         self.active=json.loads((ROOT/'active-deployment.json').read_text())
         self.fixture=json.loads((ROOT/'fixture.private.json').read_text())
         self.manifest=json.loads((ROOT/'observation/evidence/manifest.json').read_text())
@@ -61,6 +64,13 @@ class Screen:
         environment=Path('/proc/'+pid+'/environ').read_bytes().split(bytes([0]))
         self.controls=dict(cpu_max=Path('/sys/fs/cgroup'+group+'/cpu.max').read_text().strip(),
             gomaxprocs=[v.decode().split('=',1)[1] for v in environment if v.startswith(b'GOMAXPROCS=')])
+        self.hierarchy=[]
+        for path in [Path('/sys/fs/cgroup'+group),*Path('/sys/fs/cgroup'+group).parents]:
+            if not path.is_relative_to('/sys/fs/cgroup'):break
+            entry=dict(path=str(path))
+            for file in ['cpu.max','cpuset.cpus.effective','memory.max']:
+                entry[file]=(path/file).read_text().strip() if (path/file).exists() else None
+            self.hierarchy.append(entry)
         if self.controls['cpu_max']!='250000 100000' or self.controls['gomaxprocs']!=['3']:
             raise RuntimeError('Native gateway CPU controls differ from the selected screen')
         self.context=ssl.create_default_context(cafile=self.active['proxy_certificate'])
@@ -127,8 +137,10 @@ class Screen:
                     check=(lambda c,d:c in (403,429,503)) if role=='attack' else None)
                 sequence+=1;stop.wait(.5)
         started=time.monotonic()
-        with ThreadPoolExecutor(max_workers=8) as pool:
-            hostile_jobs=[pool.submit(hostile,i) for i in range(2)] if abuse else []
+        # Preserve eight running workers, while uploads and hostile I/O cannot
+        # occupy the navigation workers in the generator itself.
+        with ThreadPoolExecutor(max_workers=4) as navigation_pool, ThreadPoolExecutor(max_workers=2) as upload_pool, ThreadPoolExecutor(max_workers=2) as hostile_pool:
+            hostile_jobs=[hostile_pool.submit(hostile,i) for i in range(2)] if abuse else []
             jobs=[]
             try:
                 for second in range(seconds):
@@ -140,8 +152,8 @@ class Screen:
                         else:remaining.append(job)
                     jobs=remaining
                     if len(jobs)>12:raise RuntimeError('Bounded legitimate worker backlog exceeded')
-                    for app in ['dolibarr','prestashop']:jobs.append(pool.submit(self.navigation,app,started+second))
-                    if second%30==0:jobs.append(pool.submit(self.upload,name,second,reference,started+second))
+                    for app in ['dolibarr','prestashop']:jobs.append(navigation_pool.submit(self.navigation,app,started+second))
+                    if second%30==0:jobs.append(upload_pool.submit(self.upload,name,second,reference,started+second))
             finally:stop.set()
             for job in [*jobs,*hostile_jobs]:job.result()
         rows=self.rows[first:];files=self.files[first_file:]
@@ -174,22 +186,31 @@ class Screen:
             finally:connection.close()
 
     def run(self):
-        samples=[];sampler_stop=threading.Event();sampling_began=time.monotonic()
-        def sample():
-            previous=None
-            while not sampler_stop.is_set():
-                values=[int(v) for v in Path('/proc/stat').read_text().splitlines()[0].split()[1:9]]
-                total=sum(values);idle=values[3]+values[4]
-                memory=dict(line.split(':',1) for line in Path('/proc/meminfo').read_text().splitlines())
-                item=dict(observed_at=time.time(),monotonic=time.monotonic(),available_memory_kib=int(memory['MemAvailable'].split()[0]))
-                if previous and total>previous[0]:item['aggregate_cpu_percent']=100*(1-(idle-previous[1])/(total-previous[0]))
-                samples.append(item);previous=(total,idle);sampler_stop.wait(1)
-        sampler=threading.Thread(target=sample,daemon=True);sampler.start()
+        samples=[];sampling_began=time.monotonic()
+        tracer=None;trace_error=None
+        if self.trace_sync:
+            trace_path=self.output.with_suffix('.sync.log');trace_path.touch(mode=0o600,exist_ok=False)
+            error_path=self.output.with_suffix('.sync-error.log');trace_error=error_path.open('x')
+            os.chmod(error_path,0o600)
+            pids=[subprocess.check_output(['systemctl','show',unit,'-p','MainPID','--value'],text=True).strip()
+                for unit in ['owaf-joint-066eb686-gateway.service','owaf-joint-066eb686-collector.service']]
+            if any(not p.isdigit() or int(p)<2 for p in pids):raise RuntimeError('Owned tracing subjects unavailable')
+            tracer=subprocess.Popen(['strace','-f','-ttt','-T','-yy','-e','trace=fsync,fdatasync',
+                '-p',pids[0],'-p',pids[1],'-o',str(trace_path)],
+                stdout=subprocess.DEVNULL,stderr=trace_error)
+        sampler_output=self.output.with_suffix('.resources.jsonl')
+        sampler_stop=self.output.with_suffix('.sampler-stop')
+        sampler=subprocess.Popen([sys.executable,str(Path(__file__).with_name('reference_resource_sampler.py')),
+            '--output',str(sampler_output),'--stop',str(sampler_stop),'--seconds','600','--generator',str(os.getpid())],
+            stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         report=dict(scope='lab',functional_only=False,capacity_qualification=False,
             screen_only=True,tag=self.tag,server_sha256=SERVER,policy_sha256=POLICY,
             resource_profile=dict(vcpus=4,memory_mib=4096,gateway_cpu_percent=250,gomaxprocs=3),
             phases=self.phases,files=self.files,requests=self.rows,business_pilot_started=False)
         report['native_controls']=self.controls;report['resource_samples']=samples
+        report['control_hierarchy']=self.hierarchy
+        report['sampler_mode']='independent-process'
+        report['sync_trace_requested']=self.trace_sync
         report['screen_source_sha256']=digest(Path(__file__).read_bytes())
         report['upload_source_sha256']=digest(Path(__file__).with_name('joint_upload_data.py').read_bytes())
         try:
@@ -208,15 +229,30 @@ class Screen:
         finally:
             try:self.cleanup()
             except Exception as error:report.update(screen_passed=False,cleanup_error_type=type(error).__name__)
-            sampler_stop.set();sampler.join(timeout=5)
+            sampler_stop.touch(mode=0o600)
+            try:sampler.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                sampler.terminate();sampler.wait(timeout=5)
+            report['sampler_exit_code']=sampler.returncode
+            if sampler_output.exists():
+                samples.extend(json.loads(line) for line in sampler_output.read_text().splitlines())
+            if tracer is not None:
+                if tracer.poll() is None:
+                    tracer.send_signal(signal.SIGINT)
+                    try:tracer.wait(timeout=5)
+                    except subprocess.TimeoutExpired:tracer.kill();tracer.wait(timeout=5)
+                report['sync_trace_exit_code']=tracer.returncode
+                trace_error.close()
+                report['sync_trace_bytes']=self.output.with_suffix('.sync.log').stat().st_size
             cpu=[s['aggregate_cpu_percent'] for s in samples if 'aggregate_cpu_percent' in s]
             windows=[sum(cpu[i:i+60])/60 for i in range(len(cpu)-59)]
             elapsed=time.monotonic()-sampling_began
             gaps=[b['monotonic']-a['monotonic'] for a,b in zip(samples,samples[1:])]
-            report['resource_coverage_passed']=bool(samples and len(samples)>=elapsed*.8
+            report['resource_coverage_passed']=bool(sampler.returncode==0 and samples and len(samples)>=elapsed*.8
                 and max(gaps,default=elapsed)<=5 and time.monotonic()-samples[-1]['monotonic']<=5)
             report['maximum_60_sample_cpu_percent']=max(windows) if windows else None
-            report['headroom_passed']=bool(report['resource_coverage_passed'] and windows and max(windows)<=80 and min(s['available_memory_kib'] for s in samples)>=256*1024)
+            report['headroom_passed']=bool(report['resource_coverage_passed'] and len(cpu)>=len(samples)-1
+                and windows and max(windows)<=80 and min(s['available_memory_kib'] for s in samples)>=256*1024)
             report['screen_passed']=report.get('screen_passed',False) and report['headroom_passed']
             report['cleanup_passed']=all(f['deleted'] for f in self.files)
             report['screen_passed']=report.get('screen_passed',False) and report['cleanup_passed']
@@ -228,10 +264,11 @@ class Screen:
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--tag',required=True);parser.add_argument('--output',type=Path,required=True)
+    parser.add_argument('--trace-sync',action='store_true')
     args=parser.parse_args()
     if not re.fullmatch('[a-f0-9]{8}',args.tag) or not args.output.resolve().is_relative_to(ROOT):raise ValueError('Owned run required')
     try:
-        report=Screen(args.tag,args.output).run()
+        report=Screen(args.tag,args.output,args.trace_sync).run()
         raise SystemExit(0 if report['screen_passed'] else 1)
     except Exception as error:
         args.output.write_text(json.dumps(dict(scope='lab',screen_only=True,capacity_qualification=False,
