@@ -93,3 +93,8 @@ Next prepare a disk-budgeted replay in the existing isolated WSL2 capacity lab.
 Keep this one-vCPU VirtualBox VM for functional/recovery observation. WSL2
 results must retain their distinct platform scope, and the original uncertain
 acknowledgement still needs stable-host reproduction and resolution.
+
+The planned WSL2 bounded replay subsequently passes all five browser/abuse
+phases with exact event delivery and no ingest timeouts. This narrows the
+observed failure scope without proving a root cause for the earlier deployment.
+[Measured results and next endurance sequence](M4-WSL2-REPLAY.md).

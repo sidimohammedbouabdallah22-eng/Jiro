@@ -151,3 +151,11 @@ Its untraced multicore control fails during guest-kernel warmup, so the selected
 VirtualBox/NEM path is excluded from further capacity claims until requalified.
 The single-CPU reference is recovered, with stale-boot health reporting fixed.
 [Evidence and next stable-platform replay](M4-SCHEDULING-ACK-DIAGNOSTICS.md).
+
+The subsequent bounded WSL2 browser replay passes all five sixty-second phases,
+including shared-source abuse, and independently reconciles 1,051 occurrences.
+It meets the separate two-second navigation assessment, but uses HTTP fixture
+proxies rather than the recovered HTTPS/Keycloak deployment. It does not clear
+that deployment's acknowledgement finding or authorize pilot entry. Next run
+longer WSL2 adverse phases before qualifying that deployment on a stable path.
+[Bounded replay evidence and limits](M4-WSL2-REPLAY.md).

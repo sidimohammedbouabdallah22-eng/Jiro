@@ -1,5 +1,16 @@
 # Jiro roadmap toward a dependable small-business WAF
 
+20 November 2026, bounded WSL2 replay passes all five browser/abuse phases.
+The independent checker verifies 4,267 requests, 80 sessions, 50 checksum-verified
+700-KiB uploads and exact delivery of 1,051 security-event occurrences. No ingest
+timeouts, drops, write failures or export failures are recorded. All phase
+navigation p95 values also meet the separate two-second target. Cleanup and
+owned lab shutdown pass; approximately 28 GiB remains free. This HTTP fixture
+screen does not close the recovered HTTPS/Keycloak profile or the original
+uncertain acknowledgement. Next run five-minute adverse phases on WSL2, then
+qualify the HTTPS/identity deployment on a stable path. M4 remains open.
+[Replay results and scope](docs/M4-WSL2-REPLAY.md).
+
 20 November 2026, scheduling diagnostics and boot-freshness health fix.
 Resource sampling is separated from the generator and worker pools are isolated.
 A partial traced run has no acknowledgement timeout, but its untraced control
