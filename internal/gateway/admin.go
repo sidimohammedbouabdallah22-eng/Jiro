@@ -33,18 +33,17 @@ type session struct {
 	version    uint64
 }
 type Admin struct {
-	gateway        *Gateway
-	token          [32]byte
-	mu             sync.Mutex
-	sessions       map[[32]byte]session
-	failures       int
-	window         time.Time
-	passwordSlots  chan struct{}
-	enrollments    map[[32]byte]mfaEnrollment
-	authentication *authenticationRuntime
-	oidcPending    map[[32]byte]oidcTransaction
-	externalSlots  chan struct{}
-	passkeyPending map[[32]byte]passkeyCeremony
+	gateway            *Gateway
+	token              [32]byte
+	mu                 sync.Mutex
+	sessions           map[[32]byte]session
+	credentialFailures credentialFailures
+	passwordSlots      chan struct{}
+	enrollments        map[[32]byte]mfaEnrollment
+	authentication     *authenticationRuntime
+	oidcPending        map[[32]byte]oidcTransaction
+	externalSlots      chan struct{}
+	passkeyPending     map[[32]byte]passkeyCeremony
 }
 
 func NewAdmin(g *Gateway, token string) http.Handler { return newAdmin(g, token, nil) }
@@ -403,11 +402,6 @@ func (a *Admin) authorized(r *http.Request) bool {
 	return ok
 }
 func (a *Admin) login(w http.ResponseWriter, r *http.Request) {
-	if a.credentialLimited() {
-		w.Header().Set("Retry-After", "60")
-		problem(w, 429, "Too many sign-in attempts; retry in one minute")
-		return
-	}
 	var req struct {
 		Token    string `json:"token"`
 		Username string `json:"username"`
@@ -416,6 +410,15 @@ func (a *Admin) login(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := decode(w, r, &req); err != nil {
 		problem(w, 400, "Invalid sign-in request")
+		return
+	}
+	// Only a verified body credential gets the recovery exception. Management
+	// concurrency, bounded decoding and durable audit admission still apply.
+	sum := sha256.Sum256([]byte(strings.TrimSpace(req.Token)))
+	bootstrap := req.Username == "" && req.Password == "" && subtle.ConstantTimeCompare(sum[:], a.token[:]) == 1
+	if !bootstrap && a.credentialLimited(r, req.Username) {
+		w.Header().Set("Retry-After", "60")
+		problem(w, 429, "Too many sign-in attempts; retry in one minute")
 		return
 	}
 	p := principal{Role: "administrator", Bootstrap: true}
@@ -445,11 +448,10 @@ func (a *Admin) login(w http.ResponseWriter, r *http.Request) {
 		valid = err == nil
 		p = principal{Username: account.Username, Role: account.Role, Version: account.Version, MFAEnabled: account.MFAEnabled}
 	} else {
-		sum := sha256.Sum256([]byte(strings.TrimSpace(req.Token)))
-		valid = subtle.ConstantTimeCompare(sum[:], a.token[:]) == 1
+		valid = bootstrap
 	}
 	if !valid {
-		a.failedCredential()
+		a.failedCredential(r, req.Username)
 		problem(w, 401, "Invalid sign-in credentials")
 		return
 	}

@@ -181,3 +181,9 @@ corrective work. The first source batch fixes reproduced environment-proxy and
 application-share defects. It does not qualify a new deployed executable.
 Resource-aware upgrade rehearsal and the remaining core findings precede pilot
 entry. [Pinned disposition and corrective sequence](M4-CORE-REVIEW.md).
+
+The S3 source correction passes cross-account, same-peer and verified-bootstrap
+recovery throttle checks. S2 is now reproduced at the actual journal capacity:
+login and writes fail closed, authenticated diagnosis and traffic remain usable.
+This gate requires bounded audit admission/capacity recovery before pilot entry.
+[Availability evidence and required semantics](M4-ADMIN-AVAILABILITY.md).

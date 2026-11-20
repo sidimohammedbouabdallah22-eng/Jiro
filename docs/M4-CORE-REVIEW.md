@@ -94,3 +94,14 @@ accounts, audit, event storage, certificates and recovery/upgrade packages.
 The first broad-run startup assertion failure, its isolated pass and the three
 complete event-store diagnostic runs remain retained. No race-detector or
 Linux deployment qualification is claimed by these Windows Go runs.
+
+## Administration availability follow-up
+
+From baseline 620f839, HTTP regressions reproduce cross-account and bootstrap
+lockout after ten failures. The S3 correction introduces bounded account/source
+failure buckets and a higher process backstop, with a verified-bootstrap
+exception that retains durable audit admission. A canonical near-full 32-MiB
+fixture reproduces S2: login and mutation fail, but authenticated inspection and
+application traffic continue and the journal stays valid. S2 remains open;
+throttled requests still consume journal records before handler admission.
+[Implemented isolation and audit-remediation requirements](M4-ADMIN-AVAILABILITY.md).

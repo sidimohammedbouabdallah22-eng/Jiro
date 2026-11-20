@@ -105,7 +105,7 @@ func (a *Admin) beginPasskeyRegistration(w http.ResponseWriter, r *http.Request)
 		problem(w, 400, "Invalid credential confirmation")
 		return
 	}
-	if a.credentialLimited() {
+	if a.credentialLimited(r, p.Username) {
 		problem(w, 429, "Too many credential checks")
 		return
 	}
@@ -124,7 +124,7 @@ func (a *Admin) beginPasskeyRegistration(w http.ResponseWriter, r *http.Request)
 			}
 			account, err := a.gateway.accounts.Authenticate(p.Username, req.Password, req.Code, time.Now())
 			if err != nil || account.Version != p.Version {
-				a.failedCredential()
+				a.failedCredential(r, p.Username)
 				return errors.New("credential confirmation failed")
 			}
 		}
@@ -186,7 +186,7 @@ func (a *Admin) finishPasskeyRegistration(w http.ResponseWriter, r *http.Request
 	}
 	credential, err := a.authentication.passkeys.CreateCredential(pending.user, pending.session, parsed)
 	if err != nil || !credential.Flags.UserVerified {
-		a.failedCredential()
+		a.failedCredential(r, p.Username)
 		problem(w, 401, "Passkey enrollment verification failed")
 		return
 	}
@@ -212,13 +212,13 @@ func (a *Admin) beginPasskeyLogin(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "Invalid username")
 		return
 	}
-	if a.credentialLimited() {
+	if a.credentialLimited(r, req.Username) {
 		problem(w, 429, "Too many sign-in attempts")
 		return
 	}
 	user, ok := a.gateway.accounts.PasskeyUser(req.Username, a.authentication.config.PasskeyRPID)
 	if !ok || len(user.Credentials) == 0 {
-		a.failedCredential()
+		a.failedCredential(r, req.Username)
 		problem(w, 401, "Passkey sign-in is unavailable")
 		return
 	}
@@ -247,13 +247,17 @@ func (a *Admin) finishPasskeyLogin(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "Invalid passkey assertion")
 		return
 	}
-	if a.credentialLimited() {
+	if a.credentialLimited(r, "") {
 		problem(w, 429, "Too many sign-in attempts")
 		return
 	}
 	pending, ok := a.takeCeremony(r, req.ID, "login")
 	if !ok {
 		problem(w, 401, "Invalid or expired passkey ceremony")
+		return
+	}
+	if a.credentialLimited(r, pending.user.Username) {
+		problem(w, 429, "Too many sign-in attempts")
 		return
 	}
 	parsed, err := protocol.ParseCredentialRequestResponseBytes(req.Response)
@@ -270,7 +274,7 @@ func (a *Admin) finishPasskeyLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	credential, err := a.authentication.passkeys.ValidateLogin(pending.user, pending.session, parsed)
 	if err != nil || credential.Authenticator.CloneWarning || !credential.Flags.UserVerified {
-		a.failedCredential()
+		a.failedCredential(r, pending.user.Username)
 		problem(w, 401, "Passkey signature, origin or counter verification failed")
 		return
 	}

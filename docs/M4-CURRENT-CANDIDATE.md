@@ -1,5 +1,16 @@
 # Current source and qualification ledger
 
+20 November 2026, administrator throttle isolation corrected in source.
+HTTP regressions reproduce the prior ten-failure cross-account/bootstrap lockout
+and pass with bounded per-account/per-peer budgets and a higher process ceiling.
+Verified bootstrap login retains audit requirements. A valid near-full 32-MiB
+journal reproduces audit exhaustion; login and writes fail while authenticated
+inspection and application traffic continue. That S2 capacity gate remains open.
+The full Go suite passes on Windows. Next implement bounded audit admission and
+capacity recovery with retained audit/export guarantees. No new package is
+deployed; M4 and pilot entry remain open.
+[Isolation results and open audit gate](M4-ADMIN-AVAILABILITY.md).
+
 20 November 2026, pinned core-review corrective phase begins at 1804559.
 Regression cases reproduce unintended environment-proxy routing and accepted
 application envelopes that cannot fit their buffer shares. Source fixes make

@@ -121,7 +121,7 @@ func (a *Admin) saveSecurityPolicy(w http.ResponseWriter, r *http.Request) {
 			problem(w, 403, "Enroll your authenticator before changing deployment MFA policy")
 			return
 		}
-		if a.credentialLimited() {
+		if a.credentialLimited(r, p.Username) {
 			w.Header().Set("Retry-After", "60")
 			problem(w, 429, "Too many credential checks; retry in one minute")
 			return
@@ -141,7 +141,7 @@ func (a *Admin) saveSecurityPolicy(w http.ResponseWriter, r *http.Request) {
 		if !p.Bootstrap && !strongStepUp {
 			account, err := a.gateway.accounts.Authenticate(p.Username, req.Password, req.Code, time.Now())
 			if err != nil || account.Version != p.Version {
-				a.failedCredential()
+				a.failedCredential(r, p.Username)
 				return errors.New("credential verification failed")
 			}
 		}

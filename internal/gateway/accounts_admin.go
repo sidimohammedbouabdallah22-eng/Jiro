@@ -175,7 +175,7 @@ func (a *Admin) changePassword(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, "Use the current password and a new 15..256 byte password")
 		return
 	}
-	if a.credentialLimited() {
+	if a.credentialLimited(r, p.Username) {
 		w.Header().Set("Retry-After", "60")
 		problem(w, 429, "Too many credential checks; retry in one minute")
 		return
@@ -199,7 +199,7 @@ func (a *Admin) changePassword(w http.ResponseWriter, r *http.Request) {
 	account, err := a.gateway.accounts.Authenticate(p.Username, req.CurrentPassword, req.Code, time.Now())
 	a.gateway.update.Unlock()
 	if err != nil || account.Version != p.Version {
-		a.failedCredential()
+		a.failedCredential(r, p.Username)
 		problem(w, 401, "Current password verification failed")
 		return
 	}
@@ -216,18 +216,6 @@ func (a *Admin) changePassword(w http.ResponseWriter, r *http.Request) {
 	}
 	problem(w, 409, "Account changed; sign in again")
 }
-
-func (a *Admin) credentialLimited() bool {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if time.Since(a.window) > time.Minute {
-		a.window = time.Now()
-		a.failures = 0
-	}
-	return a.failures >= 10
-}
-
-func (a *Admin) failedCredential() { a.mu.Lock(); a.failures++; a.mu.Unlock() }
 
 func (a *Admin) commitAccount(r *http.Request, revision uint64, username, role string, disabled bool, password, reason string, changes ...accountAccessChange) (accounts.Document, error) {
 	if !a.gateway.update.TryLock() {

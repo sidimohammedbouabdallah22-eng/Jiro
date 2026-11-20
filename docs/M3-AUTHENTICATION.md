@@ -1,5 +1,7 @@
 # Automation credentials and authenticator MFA
 
+Credential failure throttling now isolates named accounts and socket peers with a higher process backstop. Verified bootstrap recovery retains audit requirements. See [administration availability and remaining audit-capacity gate](M4-ADMIN-AVAILABILITY.md).
+
 This M3 increment adds scoped automation credentials and opt-in authenticator-app MFA for named local accounts. The management listener remains loopback-only. Remote administration uses the documented authenticated tunnel. The bootstrap credential retains full recovery authority.
 
 ## Automation tokens

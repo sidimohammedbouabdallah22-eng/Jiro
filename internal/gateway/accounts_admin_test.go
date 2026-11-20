@@ -176,9 +176,14 @@ func TestCredentialThrottleIncludesPasswordChanges(t *testing.T) {
 		t.Fatal("password-change guesses bypassed throttle", w.Code)
 	}
 	w = httptest.NewRecorder()
-	a.login(w, httptest.NewRequest("POST", "/api/v1/login", strings.NewReader(`{"token":"unused"}`)))
+	a.login(w, httptest.NewRequest("POST", "/api/v1/login", strings.NewReader(`{"username":"admin","password":"a long correct administrator password"}`)))
 	if w.Code != 429 {
-		t.Fatal("sign-in did not share the credential failure window", w.Code)
+		t.Fatal("same-account sign-in did not share the credential failure window", w.Code)
+	}
+	w = httptest.NewRecorder()
+	a.login(w, httptest.NewRequest("POST", "/api/v1/login", strings.NewReader(`{"token":"unused"}`)))
+	if w.Code != 401 {
+		t.Fatal("account failures leaked into unrelated token checks", w.Code)
 	}
 	if len(a.passwordSlots) != 0 {
 		t.Fatal("failed password checks leaked execution slots")

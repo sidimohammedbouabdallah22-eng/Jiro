@@ -169,7 +169,7 @@ func (a *Admin) mfaRequest(w http.ResponseWriter, r *http.Request) (principal, s
 		problem(w, 401, "Sign in required")
 		return p, "", "", [32]byte{}, false
 	}
-	if a.credentialLimited() {
+	if a.credentialLimited(r, p.Username) {
 		w.Header().Set("Retry-After", "60")
 		problem(w, 429, "Too many credential checks; retry in one minute")
 		return p, "", "", [32]byte{}, false
@@ -199,7 +199,7 @@ func (a *Admin) manageMFA(w http.ResponseWriter, r *http.Request, operation stri
 	}
 	account, valid := a.gateway.accounts.Verify(p.Username, password)
 	if !valid || account.Version != p.Version {
-		a.failedCredential()
+		a.failedCredential(r, p.Username)
 		problem(w, 401, "Credential verification failed")
 		return
 	}
@@ -255,7 +255,7 @@ func (a *Admin) manageMFA(w http.ResponseWriter, r *http.Request, operation stri
 		return err
 	})
 	if err != nil {
-		a.failedCredential()
+		a.failedCredential(r, p.Username)
 		accountProblem(w, err.Error())
 		return
 	}
