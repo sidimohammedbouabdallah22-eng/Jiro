@@ -1,5 +1,17 @@
 # Current source and qualification ledger
 
+20 November 2026, five-minute WSL2 adverse phases pass independent verification.
+The 21-minute sequence verifies 19,379 requests, 336 browser sessions, 178 uploads
+and exact delivery of 5,918 security-event occurrences. All phases also meet
+the separate two-second navigation target. No ingest timeouts, event drops,
+failed writes, write retries or export failures occur. The maximum complete
+write-attempt duration is 1.913 seconds; its cause remains unestablished.
+The owned lab is stopped and about 27.3 GiB remains free. This qualifies the
+HTTP business-fixture endurance profile, not the recovered HTTPS/Keycloak
+deployment. Next prepare a disk-budgeted restore/replay of that deployment on
+a stable execution path. Its acknowledgement finding and M4 remain open.
+[Endurance results and scope](M4-WSL2-ENDURANCE.md).
+
 20 November 2026, bounded WSL2 replay passes all five browser/abuse phases.
 The independent checker verifies 4,267 requests, 80 sessions, 50 checksum-verified
 700-KiB uploads and exact delivery of 1,051 security-event occurrences. No ingest

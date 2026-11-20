@@ -159,3 +159,11 @@ proxies rather than the recovered HTTPS/Keycloak deployment. It does not clear
 that deployment's acknowledgement finding or authorize pilot entry. Next run
 longer WSL2 adverse phases before qualifying that deployment on a stable path.
 [Bounded replay evidence and limits](M4-WSL2-REPLAY.md).
+
+The subsequent 21-minute WSL2 endurance sequence passes independent checks,
+including five-minute shared-source abuse, 178 verified uploads and exact
+receipt of 5,918 security-event occurrences. It also meets the separate
+two-second navigation target. This HTTP fixture profile does not resolve the
+recovered HTTPS/Keycloak deployment's original acknowledgement finding or
+replace the deployment, independent-review and availability gates.
+[Endurance evidence and next deployment replay](M4-WSL2-ENDURANCE.md).

@@ -57,3 +57,7 @@ Next run the established five-minute-per-adverse-phase endurance sequence on
 this WSL2 path, retaining the separate two-second assessment and exact event
 accounting. Then qualify the HTTPS/identity deployment on a stable execution
 path; its original failed profile remains open. M4 and pilot entry remain open.
+
+The planned five-minute adverse phases subsequently pass independent
+verification. [Endurance measurements and remaining deployment scope](M4-WSL2-ENDURANCE.md)
+retain the original HTTPS/identity acknowledgement finding and open M4 gates.
