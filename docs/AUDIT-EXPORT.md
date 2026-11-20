@@ -1,5 +1,7 @@
 # Independent administration audit delivery
 
+Untrusted admission is now rate-bounded, reserves one MiB of recovery headroom, and prepays admitted outcomes. At 80% capacity, health exposes a maintenance warning. Finite trusted capacity and stopped-service archival still apply. [Audit admission contract and remaining lifecycle gate](M4-AUDIT-ADMISSION.md).
+
 The administration journal can deliver its canonical records to a separate reference collector using the existing complete-batch acknowledgement protocol. Use a dedicated receiver database, credential and operational owner for this stream. A separately administered host provides an independent copy of acknowledged records. A local hash chain alone permits a sufficiently privileged host administrator to rewrite the complete journal.
 
 ## Configure delivery

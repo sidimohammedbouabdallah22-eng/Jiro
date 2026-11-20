@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/sidimohammedbouabdallah22-eng/Jiro/internal/adminaudit"
+	"log"
 	"net/http"
 	"strings"
 )
@@ -32,6 +33,53 @@ func (g *Gateway) AuditStatus() adminaudit.Status {
 		return adminaudit.Status{}
 	}
 	return g.audit.Status()
+}
+
+func auditAdmissionProblem(w http.ResponseWriter, err error) {
+	if errors.Is(err, adminaudit.ErrUntrustedRate) {
+		w.Header().Set("Retry-After", "60")
+		problem(w, 429, "Untrusted administration audit rate exhausted")
+		return
+	}
+	problem(w, 503, "Administration audit unavailable or capacity exhausted; change refused")
+}
+
+// Denied requests cannot change privileged state. Their single bounded record
+// competes only for untrusted audit admission; refusals remain observable in
+// journal status/metrics without spending the protected recovery reserve.
+func (a *Admin) denyRequest(w http.ResponseWriter, r *http.Request, status int, message string) {
+	actor := "unauthenticated"
+	if a.authorized(r) {
+		actor = a.actor(r)
+	}
+	_, _ = a.gateway.RecordAudit(adminaudit.Record{Operation: "request.denied", Actor: actor, Outcome: "denied", Status: status, Revision: a.gateway.Config().Revision})
+	problem(w, status, message)
+}
+
+func (a *Admin) auditRequest(w http.ResponseWriter, r *http.Request, actor string) (http.ResponseWriter, func(), bool) {
+	g := a.gateway
+	intent, err := g.RecordAudit(adminaudit.Record{Operation: auditOperation(r), Actor: actor, Outcome: "intent", Revision: g.Config().Revision})
+	if err != nil {
+		auditAdmissionProblem(w, err)
+		return w, nil, false
+	}
+	response := &auditResponse{ResponseWriter: w}
+	finish := func() {
+		outcome := "failed"
+		if response.status >= 200 && response.status < 300 {
+			outcome = "success"
+			if r.URL.Path == "/api/v1/login" || r.URL.Path == "/api/v1/login/passkey/finish" {
+				actor = "administrator"
+				if response.actor != "" {
+					actor = response.actor
+				}
+			}
+		}
+		if _, err := g.RecordAudit(adminaudit.Record{Correlation: intent.Correlation, Operation: intent.Operation, Actor: actor, Outcome: outcome, Status: response.status, Revision: g.Config().Revision}); err != nil {
+			log.Print("Administration audit outcome commit failed; inspect audit health")
+		}
+	}
+	return response, finish, true
 }
 
 type auditResponse struct {

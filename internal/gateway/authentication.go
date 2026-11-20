@@ -264,7 +264,7 @@ func (a *Admin) finishOIDC(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{Name: "openwaf_oidc", Path: "/auth/oidc/callback", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: r.TLS != nil})
 	intent, err := a.gateway.RecordAudit(adminaudit.Record{Operation: "session.oidc", Actor: "unauthenticated", Outcome: "intent"})
 	if err != nil {
-		problem(w, 503, "Administration audit unavailable")
+		auditAdmissionProblem(w, err)
 		return
 	}
 	outcome := "failed"

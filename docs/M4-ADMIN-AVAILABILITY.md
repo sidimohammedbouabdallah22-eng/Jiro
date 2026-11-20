@@ -98,3 +98,9 @@ artifacts/m4-admin-availability-20261120. No service is restarted, no live accou
 or MFA factor is changed, and no new VM disk is created by these tests. Next
 implement the bounded audit-admission/capacity design and its failure tests,
 then return to publication durability, history and candidate qualification.
+
+The subsequent audit-admission source batch mitigates untrusted journal filling
+with bounded denial/authentication records, reserved outcomes, recovery headroom
+and a capacity health warning. The historical exhaustion reproduction above
+remains valid for its pinned baseline. The finite trusted-capacity/archive gate
+is still open. [New admission semantics and evidence](M4-AUDIT-ADMISSION.md).

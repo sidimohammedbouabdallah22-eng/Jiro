@@ -70,27 +70,31 @@ func TestValidBootstrapLoginSurvivesCredentialFailureThrottle(t *testing.T) {
 	}
 }
 
-func TestVerifiedBootstrapSurvivesProcessCeilingWithoutExemptingInvalidTokens(t *testing.T) {
+func TestVerifiedBootstrapSurvivesUntrustedAuditCeilingWithoutExemptingInvalidTokens(t *testing.T) {
 	g, _ := fixture(t, func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "backend") })
 	token := strings.Repeat("r", 64)
 	h := NewAdmin(g, token)
-	for i := 0; i < credentialProcessFailures; i++ {
+	for i := 0; i < adminaudit.UntrustedIntentsPerMinute; i++ {
 		peer := fmt.Sprintf("192.0.2.%d:1000", 1+i/50)
 		if w := credentialRequest(h, peer, "", "", "wrong"); w.Code != 401 {
-			t.Fatalf("failure %d before process ceiling: %d", i, w.Code)
+			t.Fatalf("failure %d before audit ceiling: %d", i, w.Code)
 		}
 	}
 	if w := credentialRequest(h, "192.0.2.99:1000", "", "", "wrong"); w.Code != 429 {
-		t.Fatal("new source evaded process ceiling", w.Code)
+		t.Fatal("new source evaded audit ceiling", w.Code)
 	}
 	if w := credentialRequest(h, "192.0.2.99:1000", "", "", token); w.Code != 200 {
-		t.Fatal("verified recovery credential was blocked by process ceiling", w.Code)
+		t.Fatal("verified recovery credential was blocked by audit ceiling", w.Code)
 	}
 }
 
 // Build a canonical hash chain with one file sync, rather than generating tens
 // of thousands of fsynced HTTP operations. Production capacity remains 32 MiB.
 func fillAuditFixture(t *testing.T, path string) {
+	fillAuditFixtureTo(t, path, adminaudit.MaxBytes)
+}
+
+func fillAuditFixtureTo(t *testing.T, path string, limit int64) {
 	t.Helper()
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_TRUNC, 0600)
 	if err != nil {
@@ -109,7 +113,7 @@ func fillAuditFixture(t *testing.T, path string) {
 		r.Hash = hex.EncodeToString(sum[:])
 		data, _ := json.Marshal(r)
 		data = append(data, '\n')
-		if int64(len(data)) > adminaudit.MaxBytes-used {
+		if int64(len(data)) > limit-used {
 			break
 		}
 		if _, err := writer.Write(data); err != nil {
@@ -126,7 +130,7 @@ func fillAuditFixture(t *testing.T, path string) {
 	}
 }
 
-func TestAuditCapacityExhaustionBlocksLoginAndWritesButNotTraffic(t *testing.T) {
+func TestAuditHardLimitRemainsFailClosedWithBoundedDenials(t *testing.T) {
 	g, path := fixture(t, func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "backend") })
 	if err := g.audit.Close(); err != nil {
 		t.Fatal(err)
@@ -139,20 +143,19 @@ func TestAuditCapacityExhaustionBlocksLoginAndWritesButNotTraffic(t *testing.T) 
 	g.audit = journal
 	token := strings.Repeat("a", 64)
 	h := NewAdmin(g, token)
-	var last int
+	beforeDenials := g.AuditStatus().Metadata
 	for i := 0; i < 4; i++ {
 		r := httptest.NewRequest("POST", "/api/v1/unknown", strings.NewReader(`{}`))
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Origin", "https://untrusted.invalid")
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
-		last = w.Code
-		if last == 503 {
-			break
+		if w.Code != 403 {
+			t.Fatal("invalid-origin request bypassed early validation", w.Code)
 		}
 	}
-	if last != 503 || g.AuditStatus().Healthy {
-		t.Fatal("fixture failed to exhaust the real journal")
+	if g.AuditStatus().Metadata != beforeDenials || g.AuditStatus().UntrustedRejected != 4 || g.AuditStatus().Healthy {
+		t.Fatal("untrusted denials consumed hard-limit journal or capacity was hidden")
 	}
 	if w := credentialRequest(h, "127.0.0.1:1000", "", "", token); w.Code != 503 {
 		t.Fatal("exhausted-journal login behavior changed without recovery design", w.Code)

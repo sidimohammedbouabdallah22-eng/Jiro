@@ -32,6 +32,7 @@ func (g *Gateway) health(storage eventstore.Status) HealthReport {
 		Ready: !g.closed.Load() && active != nil,
 		Checks: map[string]bool{
 			"administration_audit_healthy":       audit.Healthy,
+			"administration_audit_capacity":      !audit.CapacityWarning,
 			"administration_export_healthy":      g.AuditExportStatus().Healthy,
 			"administration_certificate_healthy": administrationCertificate.Healthy,
 			"certificate_healthy":                certificate.Healthy,
@@ -107,6 +108,10 @@ func (g *Gateway) metricsText() string {
 	metric("audit_records", "gauge", "Records in the active administration journal.", audit.Records)
 	metric("audit_bytes", "gauge", "Bytes in the active administration journal.", audit.Bytes)
 	metric("audit_limit_bytes", "gauge", "Administration journal size limit in bytes.", audit.MaxBytes)
+	metric("audit_reserved_bytes", "gauge", "Audit bytes reserved for admitted outcomes.", audit.ReservedBytes)
+	metric("audit_pending_intents", "gauge", "Live-process audit intents awaiting outcomes; restart does not reconcile historical intents.", audit.PendingIntents)
+	metric("audit_capacity_warning", "gauge", "Audit bytes plus reservations have reached 80 percent capacity.", metricBool(audit.CapacityWarning))
+	metric("audit_untrusted_rejected_total", "counter", "Untrusted audit admissions refused by rate or recovery headroom, reset on restart.", audit.UntrustedRejected)
 	metric("tls_enabled", "gauge", "Application TLS is configured.", metricBool(certificate.Enabled))
 	metric("tls_healthy", "gauge", "Certificate validity, expiry warning and reload checks pass.", metricBool(certificate.Healthy))
 	metric("tls_expiring", "gauge", "Certificate expires within thirty days, including already expired.", metricBool(certificate.Expiring))

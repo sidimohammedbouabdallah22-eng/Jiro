@@ -105,3 +105,13 @@ fixture reproduces S2: login and mutation fail, but authenticated inspection and
 application traffic continue and the journal stays valid. S2 remains open;
 throttled requests still consume journal records before handler admission.
 [Implemented isolation and audit-remediation requirements](M4-ADMIN-AVAILABILITY.md).
+
+## Untrusted audit-capacity mitigation
+
+The d6a5656 follow-up adds bounded untrusted audit admission, prepaid outcome
+bytes and persistent byte-derived recovery headroom. A real near-limit journal
+survives denied-request flooding and reopening while verified recovery login
+and a policy change retain all six audit records. Capacity warnings are visible
+without withdrawing traffic readiness. No records are deleted, and no new
+package is deployed. S2's finite trusted-capacity/archive lifecycle remains open.
+[Admission design, tests and remaining lifecycle work](M4-AUDIT-ADMISSION.md).

@@ -9,12 +9,10 @@ import (
 	"encoding/json"
 	"errors"
 	crs "github.com/corazawaf/coraza-coreruleset/crs/v4"
-	"github.com/sidimohammedbouabdallah22-eng/Jiro/internal/adminaudit"
 	"github.com/sidimohammedbouabdallah22-eng/Jiro/internal/engineinfo"
 	"github.com/sidimohammedbouabdallah22-eng/Jiro/internal/eventstore"
 	"github.com/sidimohammedbouabdallah22-eng/Jiro/ui"
 	"io"
-	"log"
 	"net/http"
 	"net/url"
 	"slices"
@@ -317,33 +315,9 @@ func newAdmin(g *Gateway, token string, authentication *authenticationRuntime) h
 			p, ok := a.identity(r)
 			r = r.WithContext(context.WithValue(r.Context(), principalContextKey{}, requestPrincipal{principal: p, valid: ok}))
 		}
-		if strings.HasPrefix(r.URL.Path, "/api/") && r.Method != "GET" && r.Method != "HEAD" {
-			actor := "unauthenticated"
-			if a.authorized(r) {
-				actor = a.actor(r)
-			}
-			intent, err := g.RecordAudit(adminaudit.Record{Operation: auditOperation(r), Actor: actor, Outcome: "intent", Revision: g.Config().Revision})
-			if err != nil {
-				problem(w, 503, "Administration audit unavailable; change refused")
-				return
-			}
-			response := &auditResponse{ResponseWriter: w}
-			w = response
-			defer func() {
-				outcome := "failed"
-				if response.status >= 200 && response.status < 300 {
-					outcome = "success"
-					if r.URL.Path == "/api/v1/login" || r.URL.Path == "/api/v1/login/passkey/finish" {
-						actor = "administrator"
-						if response.actor != "" {
-							actor = response.actor
-						}
-					}
-				}
-				if _, err := g.RecordAudit(adminaudit.Record{Correlation: intent.Correlation, Operation: intent.Operation, Actor: actor, Outcome: outcome, Status: response.status, Revision: g.Config().Revision}); err != nil {
-					log.Print("Administration audit outcome commit failed; inspect audit health")
-				}
-			}()
+		api := strings.HasPrefix(r.URL.Path, "/api/")
+		mutation := api && r.Method != "GET" && r.Method != "HEAD"
+		if mutation {
 			if origin := r.Header.Get("Origin"); origin != "" {
 				u, e := url.Parse(origin)
 				scheme := "http"
@@ -351,25 +325,48 @@ func newAdmin(g *Gateway, token string, authentication *authenticationRuntime) h
 					scheme = "https"
 				}
 				if e != nil || u.Host != r.Host || u.Scheme != scheme {
-					problem(w, 403, "Cross-origin request denied")
+					a.denyRequest(w, r, 403, "Cross-origin request denied")
 					return
 				}
 			}
 			if !strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "application/json") {
-				problem(w, 415, "Content-Type must be application/json")
+				a.denyRequest(w, r, 415, "Content-Type must be application/json")
 				return
 			}
 		}
-		if strings.HasPrefix(r.URL.Path, "/api/") && !publicAuthenticationPath(r.URL.Path) && !a.authorized(r) {
-			problem(w, 401, "Sign in required")
+		if api && !publicAuthenticationPath(r.URL.Path) && !a.authorized(r) {
+			if mutation {
+				a.denyRequest(w, r, 401, "Sign in required")
+			} else {
+				problem(w, 401, "Sign in required")
+			}
 			return
 		}
-		if strings.HasPrefix(r.URL.Path, "/api/") && !publicAuthenticationPath(r.URL.Path) {
+		if api && !publicAuthenticationPath(r.URL.Path) {
 			p, _ := a.identity(r)
 			if !principalAllows(p, r.Method, r.URL.Path) {
-				problem(w, 403, "Your role does not allow this operation")
+				if mutation {
+					a.denyRequest(w, r, 403, "Your role does not allow this operation")
+				} else {
+					problem(w, 403, "Your role does not allow this operation")
+				}
 				return
 			}
+		}
+		// Local login audits inside its handler after bounded decoding and
+		// recovery-secret verification, before any credential/session mutation.
+		if mutation && r.URL.Path != "/api/v1/login" {
+			var finish func()
+			var ok bool
+			actor := "unauthenticated"
+			if !publicAuthenticationPath(r.URL.Path) && a.authorized(r) {
+				actor = a.actor(r)
+			}
+			w, finish, ok = a.auditRequest(w, r, actor)
+			if !ok {
+				return
+			}
+			defer finish()
 		}
 		mux.ServeHTTP(w, r)
 	})
@@ -409,7 +406,7 @@ func (a *Admin) login(w http.ResponseWriter, r *http.Request) {
 		Code     string `json:"code"`
 	}
 	if err := decode(w, r, &req); err != nil {
-		problem(w, 400, "Invalid sign-in request")
+		a.denyRequest(w, r, 400, "Invalid sign-in request")
 		return
 	}
 	// Only a verified body credential gets the recovery exception. Management
@@ -418,9 +415,20 @@ func (a *Admin) login(w http.ResponseWriter, r *http.Request) {
 	bootstrap := req.Username == "" && req.Password == "" && subtle.ConstantTimeCompare(sum[:], a.token[:]) == 1
 	if !bootstrap && a.credentialLimited(r, req.Username) {
 		w.Header().Set("Retry-After", "60")
-		problem(w, 429, "Too many sign-in attempts; retry in one minute")
+		a.denyRequest(w, r, 429, "Too many sign-in attempts; retry in one minute")
 		return
 	}
+	actor := "unauthenticated"
+	if bootstrap {
+		actor = "bootstrap"
+	}
+	var finish func()
+	var admitted bool
+	w, finish, admitted = a.auditRequest(w, r, actor)
+	if !admitted {
+		return
+	}
+	defer finish()
 	p := principal{Role: "administrator", Bootstrap: true}
 	valid := false
 	if req.Username != "" || req.Password != "" {

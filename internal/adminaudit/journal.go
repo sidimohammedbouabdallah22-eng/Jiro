@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -22,6 +23,15 @@ import (
 
 const MaxBytes int64 = 32 << 20
 const MaxRecordBytes = 2048
+
+// Public authentication/denials cannot consume the final recovery headroom.
+// Outcomes of admitted intents retain their own byte reservation.
+const UntrustedReserveBytes int64 = 1 << 20
+const UntrustedIntentsPerMinute = 120
+
+var ErrCapacity = errors.New("administration audit capacity exhausted; archive while stopped")
+var ErrUntrustedCapacity = errors.New("untrusted audit capacity exhausted; recovery headroom retained")
+var ErrUntrustedRate = errors.New("untrusted audit admission rate exhausted")
 
 type Record struct {
 	Sequence    uint64    `json:"sequence"`
@@ -47,8 +57,12 @@ type Metadata struct {
 
 type Status struct {
 	Metadata
-	Healthy  bool  `json:"healthy"`
-	MaxBytes int64 `json:"max_bytes"`
+	Healthy           bool   `json:"healthy"`
+	MaxBytes          int64  `json:"max_bytes"`
+	ReservedBytes     int64  `json:"reserved_bytes"`
+	PendingIntents    int    `json:"pending_intents"`
+	CapacityWarning   bool   `json:"capacity_warning"`
+	UntrustedRejected uint64 `json:"untrusted_rejected"`
 }
 
 type Journal struct {
@@ -61,6 +75,13 @@ type Journal struct {
 	failed   bool
 	closed   bool
 	readOnly bool
+	// Live reservations only. Restart retains historical intents in the file,
+	// but does not resume handlers or infer/reconcile their outcomes.
+	pending           map[string]string
+	reserved          int64
+	untrustedWindow   time.Time
+	untrustedAdmitted int
+	untrustedRejected uint64
 }
 
 func digest(record Record) string {
@@ -193,6 +214,21 @@ func (j *Journal) Append(record Record) (Record, error) {
 	if len(record.Operation) > 64 || len(record.Actor) > 100 || len(record.Outcome) > 32 || len(record.Resource) > 128 || len(record.Correlation) > 64 {
 		return record, errors.New("audit metadata exceeds limits")
 	}
+	operation, pending := j.pending[record.Correlation]
+	if pending && (record.Outcome == "intent" || record.Operation != operation) {
+		return record, errors.New("audit correlation already has an intent or mismatched operation")
+	}
+	untrusted := record.Actor == "unauthenticated" || record.Operation == "request.denied"
+	now := time.Now()
+	if untrusted && !pending {
+		if j.untrustedWindow.IsZero() || !now.Before(j.untrustedWindow.Add(time.Minute)) {
+			j.untrustedWindow, j.untrustedAdmitted = now, 0
+		}
+		if j.untrustedAdmitted >= UntrustedIntentsPerMinute {
+			j.untrustedRejected++
+			return record, ErrUntrustedRate
+		}
+	}
 	nextMeta := j.metadata
 	if record.Operation == "audit.export.bound" {
 		if err := recordBinding(&nextMeta, record); err != nil {
@@ -208,7 +244,7 @@ func (j *Journal) Append(record Record) (Record, error) {
 		record.Correlation = record.ID
 	}
 	record.Sequence = j.metadata.Records + 1
-	record.Time = time.Now().UTC()
+	record.Time = now.UTC()
 	record.Previous = j.metadata.LastHash
 	record.Hash = digest(record)
 	data, err := json.Marshal(record)
@@ -216,9 +252,24 @@ func (j *Journal) Append(record Record) (Record, error) {
 		return record, err
 	}
 	data = append(data, '\n')
-	if len(data) > MaxRecordBytes || int64(len(data)) > MaxBytes-j.metadata.Bytes {
+	if len(data) > MaxRecordBytes {
 		j.failed = true
-		return record, errors.New("administration journal is full; archive it while stopped before further changes")
+		return record, errors.New("audit record exceeds byte limit")
+	}
+	available := MaxBytes - j.metadata.Bytes - j.reserved
+	if pending {
+		available += MaxRecordBytes
+	}
+	required := int64(len(data))
+	if record.Outcome == "intent" {
+		required += MaxRecordBytes
+	}
+	if untrusted && !pending && required > available-UntrustedReserveBytes {
+		j.untrustedRejected++
+		return record, ErrUntrustedCapacity
+	}
+	if required > available {
+		return record, ErrCapacity
 	}
 	n, err := j.file.Write(data)
 	if err == nil && n != len(data) {
@@ -236,6 +287,20 @@ func (j *Journal) Append(record Record) (Record, error) {
 	nextMeta.Bytes = j.metadata.Bytes + int64(n)
 	nextMeta.LastHash = record.Hash
 	j.metadata = nextMeta
+	if pending {
+		delete(j.pending, record.Correlation)
+		j.reserved -= MaxRecordBytes
+	}
+	if record.Outcome == "intent" {
+		if j.pending == nil {
+			j.pending = make(map[string]string)
+		}
+		j.pending[record.Correlation] = strings.Clone(record.Operation)
+		j.reserved += MaxRecordBytes
+	}
+	if untrusted && !pending {
+		j.untrustedAdmitted++
+	}
 	return record, nil
 }
 
@@ -317,7 +382,9 @@ func (j *Journal) Status() Status {
 
 // Call while holding mu, or before publishing the newly opened Journal.
 func (j *Journal) publishStatus() {
-	status := Status{Metadata: j.metadata, Healthy: !j.failed && !j.closed, MaxBytes: MaxBytes}
+	used := j.metadata.Bytes + j.reserved
+	status := Status{Metadata: j.metadata, Healthy: !j.failed && !j.closed && MaxBytes-used >= 2*MaxRecordBytes, MaxBytes: MaxBytes,
+		ReservedBytes: j.reserved, PendingIntents: len(j.pending), CapacityWarning: used >= MaxBytes*4/5, UntrustedRejected: j.untrustedRejected}
 	j.status.Store(&status)
 }
 

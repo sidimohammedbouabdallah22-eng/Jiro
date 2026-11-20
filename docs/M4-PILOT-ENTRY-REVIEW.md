@@ -187,3 +187,9 @@ recovery throttle checks. S2 is now reproduced at the actual journal capacity:
 login and writes fail closed, authenticated diagnosis and traffic remain usable.
 This gate requires bounded audit admission/capacity recovery before pilot entry.
 [Availability evidence and required semantics](M4-ADMIN-AVAILABILITY.md).
+
+Untrusted audit-filling now has a tested source mitigation: rate admission,
+reserved outcomes, recovery headroom and a capacity health warning. Real
+near-limit reopen and audited recovery succeed. Trusted-capacity archival,
+warning/recipient qualification and a new deployed candidate remain gates.
+[Audit mitigation and remaining lifecycle scope](M4-AUDIT-ADMISSION.md).

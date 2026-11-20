@@ -1,5 +1,16 @@
 # Jiro roadmap toward a dependable small-business WAF
 
+20 November 2026, untrusted audit filling mitigated in source.
+Denials and new public authentication intents have bounded audit admission;
+admitted outcomes reserve bytes and untrusted work cannot spend one MiB of
+recovery headroom. A 500-request flood, real near-limit reopen, viewer-role
+bypass check and audited recovery change pass. An 80-percent capacity warning
+is visible while traffic remains ready. No records are deleted and no durable
+intent requirement is bypassed. Full Go tests pass on Windows. Trusted journal
+capacity and archive lifecycle remain open. Next qualify maintenance handling
+and its archive/recovery guarantees before candidate deployment. M4 stays open.
+[Bounded audit admission and remaining gate](docs/M4-AUDIT-ADMISSION.md).
+
 20 November 2026, administrator throttle isolation corrected in source.
 HTTP regressions reproduce the prior ten-failure cross-account/bootstrap lockout
 and pass with bounded per-account/per-peer budgets and a higher process ceiling.
