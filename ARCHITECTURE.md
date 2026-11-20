@@ -48,7 +48,7 @@ Traffic counters and sixty one-minute buckets live in memory. Security events us
 
 ## Boundaries and next work
 
-This release establishes one protected application, one upstream, real inspection, durable policy/history, scoped exceptions, rollback, and an administration UI. Multi-application routing, bot defense, rate limiting, RBAC and cluster coordination remain roadmap work. The separate tools/edgecheck module compares the production connector with Caddy using identical rule files. See docs/SECURITY_CONTRACT.md for the evidence and remaining qualification.
+This release provides host-routed applications, per-application upstream pools and inspection policies, bounded traffic controls, local accounts and application-scoped RBAC, durable policy/history, scoped exceptions, rollback, and an administration UI. Bot defenses and cluster coordination remain roadmap work. The separate tools/edgecheck module compares the production connector with Caddy using identical rule files. See docs/SECURITY_CONTRACT.md for the evidence and remaining qualification.
 
 Focused HTTP/2/streaming/WebSocket, shutdown, forced-crash and storage-fault checks are documented in docs/PROTOCOL-AND-RECOVERY.md. Acknowledged export, a durable reference collector and repeatable mixed-load/outage/restart soaks are implemented. Offline coordinated recovery sets, private-copy upgrade rehearsal and backup-based rollback are implemented in internal/operations and cmd/waf-admin. Process-held sender/receiver leases prevent concurrent maintenance.
 

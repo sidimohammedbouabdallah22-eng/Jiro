@@ -59,7 +59,7 @@ CREATE TRIGGER stalled_initialization BEFORE INSERT ON event_totals BEGIN SELECT
 	}
 	defer store.Close(context.Background())
 	if store.Status().StartupMilliseconds <= 0 || store.opts.CommitTimeout != 5*time.Second || store.opts.StartupTimeout != 30*time.Second {
-		t.Fatal("startup and commit budgets are not independent")
+		t.Fatalf("startup and commit budgets are not independent: startup_ms=%g commit_timeout=%s startup_timeout=%s", store.Status().StartupMilliseconds, store.opts.CommitTimeout, store.opts.StartupTimeout)
 	}
 }
 

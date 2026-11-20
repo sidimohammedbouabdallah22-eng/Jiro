@@ -184,6 +184,9 @@ func NewWithOptions(path string, options Options) (*Gateway, error) {
 		}
 	}()
 	tr := http.DefaultTransport.(*http.Transport).Clone()
+	// Routing is policy-controlled, matching pooled upstreams. Service or shell
+	// proxy variables must not silently insert another hop into that route.
+	tr.Proxy = nil
 	tr.ResponseHeaderTimeout = 30 * time.Second
 	tr.IdleConnTimeout = upstreamIdleTimeout
 	tr.DisableCompression = true

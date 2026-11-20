@@ -4,6 +4,7 @@ import (
 	"container/list"
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"time"
 )
@@ -392,8 +393,26 @@ func (b *resourceBudget) configureApplications(c Config) {
 }
 
 func validateAdmissionShares(c Config, limits ResourceLimits) error {
-	if c.SchemaVersion == 2 && len(c.Applications) > limits.MaxConcurrent {
+	if c.SchemaVersion != 2 {
+		return nil
+	}
+	// Apply invokes this before compilation. Validate policy bounds before
+	// reservation arithmetic, including untrusted integer body limits.
+	if err := c.Validate(); err != nil {
+		return err
+	}
+	if len(c.Applications) > limits.MaxConcurrent {
 		return errors.New("process concurrency must provide at least one slot per application")
+	}
+	count := int64(len(c.Applications))
+	share := limits.BufferBytes / count
+	for _, app := range c.Applications {
+		policy := app.config(c.Revision)
+		required := bufferReservation(policy.RequestLimit, policy)
+		if required > share {
+			minimumMiB := (required*count + (1 << 20) - 1) >> 20
+			return fmt.Errorf("application %q requires %d buffer bytes for its configured request/response envelope, but its application share is %d bytes; lower body limits or raise -buffer-mib to at least %d", app.ApplicationID, required, share, minimumMiB)
+		}
 	}
 	return nil
 }

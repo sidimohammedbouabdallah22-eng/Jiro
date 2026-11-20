@@ -174,3 +174,10 @@ stores remain the verified cold baseline. This is preparation, not a capacity
 or new human phone verification result. The original acknowledgement finding
 remains open. Cgroup-aware accounting is required before the HTTPS replay.
 [Prepared subject and scope](M4-WSL2-HTTPS-PREPARATION.md).
+
+The submitted core review adds confirmed audit-exhaustion, authentication
+isolation, buffer-feasibility and publication-durability findings to the M4
+corrective work. The first source batch fixes reproduced environment-proxy and
+application-share defects. It does not qualify a new deployed executable.
+Resource-aware upgrade rehearsal and the remaining core findings precede pilot
+entry. [Pinned disposition and corrective sequence](M4-CORE-REVIEW.md).

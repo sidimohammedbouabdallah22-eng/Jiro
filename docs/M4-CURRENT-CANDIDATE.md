@@ -1,5 +1,17 @@
 # Current source and qualification ledger
 
+20 November 2026, pinned core-review corrective phase begins at 1804559.
+Regression cases reproduce unintended environment-proxy routing and accepted
+application envelopes that cannot fit their buffer shares. Source fixes make
+single-upstream routing direct and reject impossible schema-2 envelopes before
+compilation/activation, with an actionable buffer-budget remedy. Existing
+oversized configurations now require adjustment before startup. Audit
+exhaustion, global authentication throttling and publication durability remain
+open. The original live package and deployment evidence are not promoted by
+these source changes. Next reproduce audit exhaustion and throttle isolation
+before designing their fixes; resume deployment replay after corrective checks.
+[Findings, reproduced regressions and remaining gates](M4-CORE-REVIEW.md).
+
 20 November 2026, HTTPS/identity replay replica prepared in owned WSL2.
 The cold baseline and current authorization overlay restore successfully; all
 three current application/identity database snapshots roundtrip byte-for-byte.
