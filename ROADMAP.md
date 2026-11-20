@@ -1,5 +1,17 @@
 # Jiro roadmap toward a dependable small-business WAF
 
+20 November 2026, operator-review drafts and recovered-reference capacity screen.
+Eight concrete lab review records are prepared and the offline preflight rejects
+pilot authorization. Fresh console/application TLS checks pass. The temporary
+four-vCPU/four-GiB screen verifies and deletes ten 700-KiB uploads and reconciles
+all 130 security-event occurrences. It remains failed: navigation exceeds the
+two-second target, resource sampling coverage is incomplete, and one event
+acknowledgement times out despite eventual exact delivery. The one-vCPU reference
+is restored and healthy. The earlier four-CPU endurance result was on WSL2.
+Next isolate generator/sampler scheduling and acknowledgement latency before
+longer endurance. M4 and business-pilot entry remain open.
+[Profile evidence and review scope](docs/M4-REFERENCE-PROFILE.md).
+
 19 November 2026, fresh-OS recovery and human phone verification complete.
 The new Ubuntu guest passes 19 recovery checks, both browser phases, restored
 OS reboot and the maintainer's existing phone MFA sign-in. Windows and Ubuntu

@@ -129,3 +129,19 @@ qualifies the recovery mechanism under a controlled detach and does not close
 the original failure. Next prepare the deployment operator review and qualify
 the current candidate against a selected workload/resource profile. Host
 availability and independent review remain explicit business-entry gates.
+
+## Prepared operator records and selected-profile screen
+
+Eight evidence-backed draft records are now prepared under
+artifacts/operator-review-20261119. The one-vCPU reference subject is pinned to
+its package, server, policy, HTTPS origins and hashed operator alert destinations.
+All records retain lab scope, missing observations and blocking findings. No
+maintainer or independent approval is asserted; the existing preflight correctly
+rejects them. The live lab collector is unchanged.
+
+The temporary four-vCPU screen completes its three phases with checksum uploads
+and exact final event delivery, but fails navigation, sampling coverage and
+acknowledgement requirements. A prior attempt also exposed harness byte/text,
+queue accounting and startup-budget errors; all captures remain retained. The
+reference returns to one vCPU and is healthy at the 20 November read-only check.
+[Measured profile limits and next diagnostics](M4-REFERENCE-PROFILE.md).
