@@ -1,5 +1,12 @@
 # M4 pilot-entry review
 
+20 November maintenance update: explicit Linux audit-capacity archival now passes
+native failure/process-exit/ENOSPC tests and a separate business-copy restart.
+The maintenance CLI is installed; the active reference package and journal are
+unchanged. External archives/receiver backups remain separate recovery coverage.
+[Qualified scope and remaining gates](M4-AUDIT-ARCHIVE.md). Pilot entry remains open.
+
+
 20 November update: the corrective candidate is now deployed to the owned lab.
 Its package SHA-256 is `af8a8ad616253da8054b4e6b6932e487bc2394267e276aa185ca4f2d0174e458`;
 the running server SHA-256 is `51c3b7682cd1c4039767152b01bf8a7cae84731faa5a70ddd2109c9ac1fc9d77`.

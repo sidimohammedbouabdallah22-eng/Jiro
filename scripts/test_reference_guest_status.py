@@ -10,7 +10,7 @@ import reference_guest_status as guest
 
 
 class BootFreshness(unittest.TestCase):
-    def observe(self, sample, poll):
+    def observe(self, sample, poll, overlap=False):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory)
             for name in ['evidence','alerts','supervisor']:(root/name).mkdir()
@@ -22,7 +22,18 @@ class BootFreshness(unittest.TestCase):
                 with closing(sqlite3.connect(root/name/'outbox.db')) as db,db:
                     db.executescript('CREATE TABLE meta(last_poll REAL); CREATE TABLE outbox(acked INTEGER);')
                     db.execute('INSERT INTO meta VALUES(?)',(poll,))
-            with patch.object(guest,'ROOT',root),patch.object(guest,'boot_metadata',return_value=(100,'new-boot')),patch.object(guest.time,'time',return_value=150),patch.object(guest.subprocess,'run',return_value=SimpleNamespace(returncode=0)):
+            clock={'now':150}
+            def services(*args,**kwargs):
+                if overlap:
+                    # A real writer finishes after status starts, before its DB reads.
+                    with closing(sqlite3.connect(root/'evidence/evidence.db')) as db,db:
+                        db.execute('UPDATE samples SET finished=150.005')
+                    for name in ['alerts','supervisor']:
+                        with closing(sqlite3.connect(root/name/'outbox.db')) as db,db:
+                            db.execute('UPDATE meta SET last_poll=150.005')
+                    clock['now']=150.01
+                return SimpleNamespace(returncode=0)
+            with patch.object(guest,'ROOT',root),patch.object(guest,'boot_metadata',return_value=(100,'new-boot')),patch.object(guest.time,'time',side_effect=lambda:clock['now']),patch.object(guest.subprocess,'run',side_effect=services):
                 return guest.status()
 
     def test_previous_boot_sample_cannot_report_recovered(self):
@@ -41,6 +52,11 @@ class BootFreshness(unittest.TestCase):
         self.assertTrue(value['healthy'])
         self.assertEqual(value['boot_epoch'],100)
         self.assertEqual(value['boot_id'],'new-boot')
+
+    def test_overlapping_sample_and_watchdog_poll_are_not_future(self):
+        value=self.observe(110,120,overlap=True)
+        self.assertTrue(value["healthy"])
+        self.assertGreaterEqual(value["sample_age_seconds"],0)
 
     def test_future_timestamps_are_rejected(self):
         self.assertFalse(self.observe(151,120)['healthy'])

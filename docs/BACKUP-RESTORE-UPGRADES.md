@@ -150,3 +150,12 @@ Windows and Linux tests exercise the CLI workflow and an actual current server e
 The schema-1→2→restored-schema-1 drill also uses `tools/recoverycheck`, a **test-only** strict schema-1 executable. It is not a historical released WAF and compiles policy using the current pinned engine. This proves the storage/rollback procedure and downgrade guard; it does not qualify arbitrary historic engine releases. A real prior binary must pass its own supported rehearsal or a separately recorded isolated qualification before deployment. Unknown future database versions are refused without modifying the source.
 
 These recovery tools cover the present format and local filesystem. Native Ubuntu 24.04 qualification includes actual r5/r6 service-manager cutover, live rollback and three abrupt guest poweroffs recovering acknowledged state in 42–43 seconds. The exact build hashes and workload are recorded in [M2 qualification](M2-QUALIFICATION.md). Online backups, authenticated/encrypted bundle formats, all-sender shared-receiver snapshots, secret-manager export, arbitrary historical binary compatibility, physical host/controller power failure and production deployment RTO/RPO measurements remain separate work. SHA-256 and SQLite checks do not protect a checkpoint against a host attacker who can rewrite it.
+
+## Administration archive coverage
+
+WAF checkpoints include the active administration journal only. External immutable
+bundles produced by `audit-archive`, their catalogue and the independent audit
+receiver require separately retained/encrypted backups. An active journal's
+predecessor link survives WAF backup/restore, but missing archives cannot be
+reconstructed from that link. Audit-capacity maintenance never restores an older
+account file or credential snapshot. [Audit maintenance runbook](AUDIT-ARCHIVE.md).

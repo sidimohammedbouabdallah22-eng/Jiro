@@ -39,3 +39,12 @@ waf-admin audit-export -audit-file /archive/policy.json.audit.jsonl \
 The command takes the journal's exclusive lease and opens the source read-only. A bound archive retains its destination restriction. An older unbound archive uses the explicitly supplied destination without adding a binding record. The source directory must permit the lease file. Repeated replay relies on the receiver's durable deduplication. Verify the independent copy before archiving the stopped active journal, record the old terminal hash in the operator's archival evidence, then start a fresh journal using the documented stopped-service procedure. A new journal has a new source ID.
 
 Tests cover receiver outages, lost acknowledgements, incomplete acknowledgements, receiver restart, full source replay, source identity across checkpoint restore, destination binding and byte-preserving offline replay. See [M2 qualification](M2-QUALIFICATION.md) for execution evidence and remaining gates.
+
+## Qualified stopped-service rotation
+
+The explicit Linux `waf-admin audit-archive` command retains a complete verified
+local segment, records a fresh complete receiver replay, and publishes a linked
+successor with restart-safe ownership and explicit uncertain-publication handling.
+It never uses lifetime acknowledgement counters to delete records. Retain archives
+and the independent receiver separately from normal WAF checkpoints.
+[Procedure, retry rules and recovery boundaries](AUDIT-ARCHIVE.md).

@@ -30,11 +30,11 @@ func main() {
 }
 func run(args []string) error {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
-		fmt.Fprintln(os.Stdout, "Usage: waf-admin backup|verify|restore|inspect|upgrade-check|rollback|audit-export [flags]\nUse <command> -h for flags. Restore/rollback require a new destination; operations never switch a running service.")
+		fmt.Fprintln(os.Stdout, "Usage: waf-admin backup|verify|restore|inspect|upgrade-check|rollback|audit-export|audit-archive|audit-archive-verify [flags]\nUse <command> -h for flags. Restore/rollback require a new destination; operations never switch a running service.")
 		return nil
 	}
 	operation := args[0]
-	allowed := map[string]string{"audit-export": "audit-file export-url export-token-file", "backup": "config event-db collector-db audit-file policy-only external-collector out binary admin-token-file", "verify": "backup", "restore": "backup out", "inspect": "config event-db collector-db audit-file policy-only", "upgrade-check": "backup candidate max-concurrent max-connections buffer-mib body-timeout request-timeout", "rollback": "backup out candidate max-concurrent max-connections buffer-mib body-timeout request-timeout"}
+	allowed := map[string]string{"audit-archive": "config audit-file out export-url export-token-file", "audit-archive-verify": "backup", "audit-export": "audit-file export-url export-token-file", "backup": "config event-db collector-db audit-file policy-only external-collector out binary admin-token-file", "verify": "backup", "restore": "backup out", "inspect": "config event-db collector-db audit-file policy-only", "upgrade-check": "backup candidate max-concurrent max-connections buffer-mib body-timeout request-timeout", "rollback": "backup out candidate max-concurrent max-connections buffer-mib body-timeout request-timeout"}
 	if _, ok := allowed[operation]; !ok {
 		return fmt.Errorf("unknown operation %q", operation)
 	}
@@ -97,6 +97,20 @@ func run(args []string) error {
 	result := response{Operation: operation}
 	var err error
 	switch operation {
+	case "audit-archive-verify":
+		if *backup == "" {
+			return errors.New("audit-archive-verify requires -backup")
+		}
+		result.Result, err = operations.VerifyAuditArchive(ctx, *backup)
+	case "audit-archive":
+		if *output == "" || *exportURL == "" {
+			return errors.New("audit-archive requires -out and -export-url")
+		}
+		var token string
+		token, err = credentials.Value("OPENWAF_AUDIT_EXPORT_TOKEN", *exportTokenFile)
+		if err == nil {
+			result.Result, err = operations.ArchiveAudit(ctx, *config, *audit, *output, eventstore.ExportOptions{URL: *exportURL, Token: token})
+		}
 	case "audit-export":
 		if *audit == "" || *exportURL == "" {
 			return errors.New("audit-export requires -audit-file and -export-url")

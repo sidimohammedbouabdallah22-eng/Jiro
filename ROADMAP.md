@@ -1,5 +1,21 @@
 # Jiro roadmap toward a dependable small-business WAF
 
+20 November 2026, explicit audit capacity maintenance qualified.
+The Linux archive command preserves complete source bytes, obtains fresh full
+receiver acknowledgements and publishes a linked successor with explicit uncertain
+publication/retry handling. A 49,800-record full-journal test preserves MFA,
+revocations, disabled accounts and the accepted-code watermark. Thirty-nine native
+Linux tests/subtests pass, including real ENOSPC, ownership and process-exit cases.
+A separate restored business copy passes restart, HTTPS/SSO/canary and linked-state
+backup/upgrade checks. Fixed root-created lease ownership found during rehearsal.
+The qualified CLI is installed on the reference; its gateway and journal remain
+unchanged and monitoring is healthy. A reproduced concurrent timestamp-read race
+in the status reader is fixed and tested without weakening future/boot guards.
+No pruning or pilot promotion is introduced.
+Next resolve C7 policy/history publication durability. M4 remains open.
+[Procedure, evidence and limits](docs/M4-AUDIT-ARCHIVE.md).
+
+
 20 November 2026, corrective Linux candidate deployed to the reference lab.
 Full Windows Go tests and native Linux audit, affected gateway and recovery tests
 pass. Resource-aware upgrade rehearsal, HTTPS/scoped SSO, revoked-token rejection

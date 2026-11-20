@@ -123,3 +123,15 @@ resource-aware upgrade, HTTPS/identity and old-binary rollback qualification.
 The reference lab runs the verified candidate with unchanged policy/accounts;
 monitoring and export are healthy. S2 archive lifecycle and C7 publication
 semantics remain open. [Deployment evidence](M4-CORRECTIVE-DEPLOYMENT.md).
+
+## Explicit archive maintenance follow-up
+
+The stopped-service Linux archive/recovery path now has fresh complete receiver
+replay, a retained immutable segment and linked successor, stable leases with
+restart-safe ownership, directory synchronization and suffix-preserving retry.
+Full-capacity, corruption/outage, ENOSPC and interrupted-publication cases pass.
+A separately restored business baseline passes HTTPS/identity/canary restart and
+linked-state backup/upgrade qualification. The CLI is installed on the reference;
+its gateway/journal are unchanged. Automatic pruning and independent production
+receiver retention are separate from this qualified maintenance path. C7 and M4
+remain open. [Evidence and next gate](M4-AUDIT-ARCHIVE.md).
