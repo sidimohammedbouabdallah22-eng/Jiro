@@ -115,3 +115,11 @@ and a policy change retain all six audit records. Capacity warnings are visible
 without withdrawing traffic readiness. No records are deleted, and no new
 package is deployed. S2's finite trusted-capacity/archive lifecycle remains open.
 [Admission design, tests and remaining lifecycle work](M4-AUDIT-ADMISSION.md).
+
+## Corrective deployment qualification
+
+The corrective package through b42872a now passes native Linux affected tests,
+resource-aware upgrade, HTTPS/identity and old-binary rollback qualification.
+The reference lab runs the verified candidate with unchanged policy/accounts;
+monitoring and export are healthy. S2 archive lifecycle and C7 publication
+semantics remain open. [Deployment evidence](M4-CORRECTIVE-DEPLOYMENT.md).

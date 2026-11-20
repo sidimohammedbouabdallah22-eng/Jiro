@@ -94,3 +94,11 @@ Next qualify warning-to-maintenance behavior, then implement bounded archive
 lifecycle with durable export/source/destination accounting and tested recovery
 at crash boundaries. Publication durability/history work and a new candidate's
 Linux and deployment regressions remain prerequisites before pilot entry.
+
+## Native and reference follow-up
+
+The corrective package now passes native Linux audit/gateway/recovery tests,
+replica upgrade/rollback and reference deployment checks. Existing audit/account
+state is preserved and fresh monitoring is healthy. The archive lifecycle remains
+open; this reference deployment does not grant pilot entry.
+[Exact subject and scope](M4-CORRECTIVE-DEPLOYMENT.md).

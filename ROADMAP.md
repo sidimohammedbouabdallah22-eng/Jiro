@@ -1,5 +1,18 @@
 # Jiro roadmap toward a dependable small-business WAF
 
+20 November 2026, corrective Linux candidate deployed to the reference lab.
+Full Windows Go tests and native Linux audit, affected gateway and recovery tests
+pass. Resource-aware upgrade rehearsal, HTTPS/scoped SSO, revoked-token rejection
+and old-binary rollback pass on the isolated replica. A fresh coordinated checkpoint
+and the actual deployment's limits qualify the reference upgrade. The running
+executable matches the candidate; policy/accounts are unchanged, event export is
+drained and a fresh monitoring sample plus external heartbeat are healthy. The
+replica is stopped. This lab deployment does not renew prior capacity evidence or
+close M4. Next qualify trusted audit-capacity maintenance/archive recovery, then
+resolve publication durability and resume the HTTPS capacity replay.
+[Exact package, deployment and remaining gates](docs/M4-CORRECTIVE-DEPLOYMENT.md).
+
+
 20 November 2026, untrusted audit filling mitigated in source.
 Denials and new public authentication intents have bounded audit admission;
 admitted outcomes reserve bytes and untrusted work cannot spend one MiB of

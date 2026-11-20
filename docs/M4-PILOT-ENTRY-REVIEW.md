@@ -1,5 +1,14 @@
 # M4 pilot-entry review
 
+20 November update: the corrective candidate is now deployed to the owned lab.
+Its package SHA-256 is `af8a8ad616253da8054b4e6b6932e487bc2394267e276aa185ca4f2d0174e458`;
+the running server SHA-256 is `51c3b7682cd1c4039767152b01bf8a7cae84731faa5a70ddd2109c9ac1fc9d77`.
+Policy revision 2 and account bytes are unchanged. Fresh monitoring and external
+heartbeat checks pass. [Upgrade, rollback and exact qualification](M4-CORRECTIVE-DEPLOYMENT.md).
+This supersedes the active build selection below; the 19 November observations
+remain historical evidence. M4 and business pilot entry remain open.
+
+
 Updated 19 November 2026. M4 remains open and business pilot entry remains
 blocked. Development and intermittent local observation can continue. The
 maintainer's current availability is intermittent desktop uptime. This replaces
@@ -15,9 +24,9 @@ has completed supplied-credential recovery and replacement-factor sign-in.
 The active restored state preserves
 the rotated signing key, current application grants and revoked automation token.
 
-The selected retention-index package SHA-256 is
+At the 19 November review, the selected retention-index package SHA-256 was
 `29a27ddcbe2767d672cd47adf18376ac8f19dc7e9416a3e531dee1b786c9e2f9`.
-The live server SHA-256 is
+The server SHA-256 at that review was
 `20641e4d1f917aed34d0bd69eadbf07c1c82c6c883c0821284855c5b0c0320fb`.
 Policy revision 2 has SHA-256
 `350bfacd8af355feea251539f7f831db5d4e9df669c548b46a79469508f58a94`.
