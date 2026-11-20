@@ -167,3 +167,10 @@ two-second navigation target. This HTTP fixture profile does not resolve the
 recovered HTTPS/Keycloak deployment's original acknowledgement finding or
 replace the deployment, independent-review and availability gates.
 [Endurance evidence and next deployment replay](M4-WSL2-ENDURANCE.md).
+
+The owned WSL2 HTTPS/identity replica now passes restore, verified TLS, scoped
+SSO and revocation preparation checks with current account/MFA state. Event
+stores remain the verified cold baseline. This is preparation, not a capacity
+or new human phone verification result. The original acknowledgement finding
+remains open. Cgroup-aware accounting is required before the HTTPS replay.
+[Prepared subject and scope](M4-WSL2-HTTPS-PREPARATION.md).

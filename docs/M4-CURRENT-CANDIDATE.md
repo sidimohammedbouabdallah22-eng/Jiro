@@ -1,5 +1,18 @@
 # Current source and qualification ledger
 
+20 November 2026, HTTPS/identity replay replica prepared in owned WSL2.
+The cold baseline and current authorization overlay restore successfully; all
+three current application/identity database snapshots roundtrip byte-for-byte.
+Verified HTTPS, business canaries, required administrator MFA, scoped SSO,
+revoked-token rejection and negative TLS checks pass. Signing keys match the
+source, and current human MFA state is preserved without a new phone sign-in.
+Fixed replay lifecycle issues include idle shutdown, regenerated loopback names
+and Keycloak readiness ordering. Twelve guard tests pass. The lab is stopped;
+about 22 GiB remains free. Event stores retain the verified cold baseline.
+Next add cgroup-aware accounting before the original HTTPS capacity replay.
+The acknowledgement finding, deployment capacity gate and M4 remain open.
+[Prepared subject and remaining capacity gate](M4-WSL2-HTTPS-PREPARATION.md).
+
 20 November 2026, five-minute WSL2 adverse phases pass independent verification.
 The 21-minute sequence verifies 19,379 requests, 336 browser sessions, 178 uploads
 and exact delivery of 5,918 security-event occurrences. All phases also meet

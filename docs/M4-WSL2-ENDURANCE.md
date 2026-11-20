@@ -63,3 +63,7 @@ phone-MFA state, bound any temporary storage, and reproduce its original
 workload before deciding whether a core fix is required. The one-vCPU
 VirtualBox reference remains the functional/recovery observation environment;
 its stalled multicore path is not reused for capacity claims.
+
+The subsequent HTTPS/identity replica preparation passes restore and protocol
+checks. [Prepared subject and accounting prerequisite](M4-WSL2-HTTPS-PREPARATION.md)
+retains the cold event-store starting-state difference and open capacity gate.
