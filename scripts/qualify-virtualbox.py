@@ -29,6 +29,8 @@ def run():
     parser.add_argument("--cpus", type=int, choices=[1, 2], default=1)
     parser.add_argument("--memory-mib", type=int, choices=[2048, 4096], default=2048)
     parser.add_argument("--disk-gib", type=int, choices=[12, 24, 32], default=12)
+    parser.add_argument("--enable-discard", action="store_true",
+                        help="Opt in to guest TRIM only on a host already qualified for discard; disabled by default")
     parser.add_argument("--prepare-only", action="store_true", help="Prepare a clean OS only; does not pass fresh-install qualification")
     parser.add_argument("--vbox", default=r"C:\Program Files\Oracle\VirtualBox\VBoxManage.exe")
     args = parser.parse_args()
@@ -95,7 +97,7 @@ def run():
                   script_sha256=hashlib.sha256((root / "scripts" / "qualify-fresh-vm.sh").read_bytes()).hexdigest(),
                   service_script_sha256=hashlib.sha256((root / "scripts" / "qualify-linux-service.sh").read_bytes()).hexdigest(),
                   passed=False,prepared=False,qualification_performed=not args.prepare_only,
-                  memory_mib=args.memory_mib,disk_gib=args.disk_gib,discard_enabled=True,nonrotational=True,provisioner_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest())
+                  memory_mib=args.memory_mib,disk_gib=args.disk_gib,discard_enabled=args.enable_discard,nonrotational=True,provisioner_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest())
     try:
         vbox("createvm", "--name", name, "--ostype", "Ubuntu_64", "--basefolder", stage, "--register")
         registered = True
@@ -113,7 +115,7 @@ def run():
         vbox("storagectl", name, "--name", "SATA", "--add", "sata", "--controller", "IntelAhci")
         vbox("storageattach", name, "--storagectl", "SATA", "--port", "0", "--device", "0",
              "--type", "hdd", "--medium", stage / "system.vdi",
-             "--discard", "on", "--nonrotational", "on")
+             "--discard", "on" if args.enable_discard else "off", "--nonrotational", "on")
         vbox("storageattach", name, "--storagectl", "SATA", "--port", "1", "--device", "0",
              "--type", "dvddrive", "--medium", stage / "seed.iso")
         vbox("startvm", name, "--type", "headless")

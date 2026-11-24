@@ -1,5 +1,20 @@
 # Jiro roadmap toward a dependable small-business WAF
 
+24 November 2026, allocation accounting qualified; HTTPS replay remains open.
+The recorder now measures effective cgroup-v2 CPU and memory limits,
+ancestor pressure and named process membership, rejecting invalid intervals.
+Ten new tests, 80 reference regressions and native four-CPU/4-GiB and
+half-CPU/128-MiB probes pass. These are short accounting checks.
+A separate reference-VM discard stall required unclean recovery; discard
+is disabled on that attachment and defaults off in new VM preparation.
+HTTPS, business/identity checks and fresh monitoring recover on the same
+gateway executable and policy. No zero-loss or endurance claim is made.
+Next wire this accounting into the pinned original HTTPS screen/checker,
+verify the complete workload placement and replay business/abuse traffic
+with exact delivery accounting and full-history CPU competition. M4 stays open.
+[Evidence, storage recovery and remaining gate](docs/M4-CGROUP-ACCOUNTING.md).
+
+
 24 November 2026, history verification contention qualified and deployed.
 Full ancestry verification streams metadata/selected policy outside the mutation
 mutex, with one concurrent scan and a captured-runtime recheck before rollback.
