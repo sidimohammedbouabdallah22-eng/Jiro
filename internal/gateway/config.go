@@ -195,7 +195,11 @@ func load(path string) (Config, error) {
 }
 
 func persist(path string, c Config) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+	return persistWithPublish(path, c, publishPolicy)
+}
+
+func persistWithPublish(path string, c Config, publish func(string, string) error) error {
+	if err := ensurePolicyDirectory(filepath.Dir(path), syncPolicyDirectory); err != nil {
 		return err
 	}
 	b, err := json.MarshalIndent(c, "", "  ")
@@ -220,5 +224,5 @@ func persist(path string, c Config) error {
 	if closeErr != nil {
 		return closeErr
 	}
-	return os.Rename(f.Name(), path)
+	return publish(f.Name(), path)
 }

@@ -57,6 +57,7 @@ func run() error {
 	files["docs/PROGRESS.md"] = "docs/PROGRESS.md"
 	files["docs/AUDIT-EXPORT.md"] = "docs/AUDIT-EXPORT.md"
 	files["docs/AUDIT-ARCHIVE.md"] = "docs/AUDIT-ARCHIVE.md"
+	files["docs/POLICY-PUBLICATION.md"] = "docs/POLICY-PUBLICATION.md"
 	files["docs/M2-QUALIFICATION.md"] = "docs/M2-QUALIFICATION.md"
 	files["docs/ARM64-QUALIFICATION.md"] = "docs/ARM64-QUALIFICATION.md"
 	files["docs/M2-OPERATIONAL-RUNBOOK.md"] = "docs/M2-OPERATIONAL-RUNBOOK.md"

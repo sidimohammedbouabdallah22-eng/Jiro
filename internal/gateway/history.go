@@ -115,12 +115,21 @@ func (g *Gateway) prepareSnapshot(c Config, parent, restoredFrom uint64, actor, 
 	if err != nil {
 		return err
 	}
-	return closeErr
+	if closeErr != nil {
+		return closeErr
+	}
+	return g.syncPolicyDir(g.historyDir)
 }
 
 func (g *Gateway) initializeHistory(c Config, missing bool) error {
-	if err := os.MkdirAll(g.historyDir, 0700); err != nil {
+	if err := ensurePolicyDirectory(g.historyDir, g.syncPolicyDir); err != nil {
 		return err
+	}
+	if err := g.syncPolicyDir(g.historyDir); err != nil {
+		return fmt.Errorf("sync policy directories: %w", err)
+	}
+	if err := g.syncPolicyDir(filepath.Dir(g.path)); err != nil {
+		return fmt.Errorf("sync active policy parent: %w", err)
 	}
 	entries, err := os.ReadDir(g.historyDir)
 	if err != nil {
@@ -152,6 +161,9 @@ func (g *Gateway) initializeHistory(c Config, missing bool) error {
 }
 
 func (g *Gateway) committedSnapshots() ([]PolicySnapshot, error) {
+	if g.policyUncertain.Load() {
+		return nil, ErrPolicyPublicationUncertain
+	}
 	revision := g.active.Load().config.Revision
 	snapshots := []PolicySnapshot{}
 	for revision != 0 {
@@ -205,6 +217,9 @@ func (g *Gateway) Rollback(expected, target uint64, actor, reason string) (Confi
 		return Config{}, errors.New("another policy operation is in progress; retry")
 	}
 	defer g.update.Unlock()
+	if g.policyUncertain.Load() {
+		return Config{}, ErrPolicyPublicationUncertain
+	}
 	if expected != g.active.Load().config.Revision {
 		return Config{}, errors.New("configuration changed; reload before saving")
 	}

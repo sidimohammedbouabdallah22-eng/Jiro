@@ -135,3 +135,13 @@ linked-state backup/upgrade qualification. The CLI is installed on the reference
 its gateway/journal are unchanged. Automatic pruning and independent production
 receiver retention are separate from this qualified maintenance path. C7 and M4
 remain open. [Evidence and next gate](M4-AUDIT-ARCHIVE.md).
+
+## C7 directory publication follow-up
+
+The Linux correction now synchronizes snapshot/history and active-policy entries
+and distinguishes pre-rename failure from visible publication with uncertain
+parent sync. The latter retains inspection, records an uncertain audit outcome,
+exposes degraded health and fences policy/history operations until verified restart.
+Process-exit/cold-recovery/backup/restore, upgrade and business/rollback checks pass;
+the candidate is deployed to the lab. C3 performance and broader M4 storage/pilot
+gates remain open. [Exact qualification](M4-POLICY-PUBLICATION.md).

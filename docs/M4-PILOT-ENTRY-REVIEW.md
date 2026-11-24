@@ -1,5 +1,13 @@
 # M4 pilot-entry review
 
+24 November update: the shutdown recovery has an explicit roughly 50-hour sample
+gap, followed by healthy startup/application/identity/alert checks. The C7
+publication candidate is now deployed; policy/accounts are unchanged. Its package
+and running server pins supersede the active build selections in historical
+entries below. [Current recovery/deployment evidence](M4-POLICY-PUBLICATION.md).
+Intermittent lab observation continues; M4 and business pilot entry remain open.
+
+
 20 November maintenance update: explicit Linux audit-capacity archival now passes
 native failure/process-exit/ENOSPC tests and a separate business-copy restart.
 The maintenance CLI is installed; the active reference package and journal are

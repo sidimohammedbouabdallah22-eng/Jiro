@@ -108,6 +108,8 @@ type Gateway struct {
 	unrouted                                 uint64
 	rateLimited                              uint64
 	writePolicy                              func(string, Config) error
+	syncPolicyDir                            func(string) error
+	policyUncertain                          atomic.Bool
 	started                                  time.Time
 	transport                                *http.Transport
 	mu                                       sync.Mutex
@@ -146,7 +148,7 @@ func NewWithOptions(path string, options Options) (*Gateway, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err = os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+	if err = ensurePolicyDirectory(filepath.Dir(path), syncPolicyDirectory); err != nil {
 		return nil, err
 	}
 	lease := flock.New(path + ".lock")
@@ -190,7 +192,7 @@ func NewWithOptions(path string, options Options) (*Gateway, error) {
 	tr.ResponseHeaderTimeout = 30 * time.Second
 	tr.IdleConnTimeout = upstreamIdleTimeout
 	tr.DisableCompression = true
-	g := &Gateway{proxyTrust: proxyTrust, engineFactory: options.EngineFactory, path: path, historyDir: path + ".history", lease: lease, writePolicy: persist, started: time.Now(), transport: tr, events: []Event{}, closeDone: make(chan struct{})}
+	g := &Gateway{proxyTrust: proxyTrust, engineFactory: options.EngineFactory, path: path, historyDir: path + ".history", lease: lease, writePolicy: persist, syncPolicyDir: syncPolicyDirectory, started: time.Now(), transport: tr, events: []Event{}, closeDone: make(chan struct{})}
 	g.accounts, err = accounts.Open(path + ".accounts.json")
 	if err != nil {
 		return nil, fmt.Errorf("open administration accounts: %w", err)
@@ -287,6 +289,9 @@ func (g *Gateway) ApplyWithMetadata(c Config, validateOnly bool, actor, reason s
 	return g.applyLocked(c, validateOnly, actor, reason, 0)
 }
 func (g *Gateway) applyLocked(c Config, validateOnly bool, actor, reason string, restoredFrom uint64) (Config, error) {
+	if g.policyUncertain.Load() {
+		return Config{}, ErrPolicyPublicationUncertain
+	}
 	if g.closed.Load() {
 		return Config{}, errors.New("gateway is closed")
 	}
@@ -361,6 +366,10 @@ func (g *Gateway) applyLocked(c Config, validateOnly bool, actor, reason string,
 			return err
 		}
 		if err := g.writePolicy(g.path, c); err != nil {
+			if errors.Is(err, ErrPolicyPublicationUncertain) {
+				g.policyUncertain.Store(true)
+				outcome = "uncertain"
+			}
 			return err
 		}
 		g.lifecycle.Lock()

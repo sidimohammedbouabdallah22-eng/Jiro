@@ -202,7 +202,11 @@ func newAdmin(g *Gateway, token string, authentication *authenticationRuntime) h
 	mux.HandleFunc("GET /api/v1/config/history", func(w http.ResponseWriter, r *http.Request) {
 		history, err := g.History()
 		if err != nil {
-			problem(w, 500, "Could not verify policy history")
+			if errors.Is(err, ErrPolicyPublicationUncertain) {
+				policyProblem(w, err)
+			} else {
+				problem(w, 500, "Could not verify policy history")
+			}
 			return
 		}
 		reply(w, 200, history)
@@ -215,7 +219,11 @@ func newAdmin(g *Gateway, token string, authentication *authenticationRuntime) h
 		}
 		snapshot, err := g.Snapshot(revision)
 		if err != nil {
-			problem(w, 404, "Committed revision unavailable or failed integrity verification")
+			if errors.Is(err, ErrPolicyPublicationUncertain) {
+				policyProblem(w, err)
+			} else {
+				problem(w, 404, "Committed revision unavailable or failed integrity verification")
+			}
 			return
 		}
 		reply(w, 200, snapshot)
@@ -389,6 +397,9 @@ func (a *Admin) actor(r *http.Request) string {
 }
 func policyProblem(w http.ResponseWriter, err error) {
 	status := 400
+	if errors.Is(err, ErrPolicyPublicationUncertain) {
+		status = 503
+	}
 	if strings.Contains(err.Error(), "configuration changed") || strings.Contains(err.Error(), "in progress") {
 		status = 409
 	}

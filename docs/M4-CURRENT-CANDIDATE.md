@@ -1,5 +1,19 @@
 # Current source and qualification ledger
 
+24 November 2026, post-shutdown recovery and C7 publication correction qualified.
+Native startup recovered the aborted reference VM. Applications, verified HTTPS,
+SSO/revocation, monitoring and queued-alert delivery recover; the roughly 50-hour
+observation gap remains explicit. The new candidate syncs snapshot/history and
+active-policy directory entries, exposes visible-but-uncertain publication as
+restart-required, retains inspection and fences further policy/history operations.
+Windows/native Linux fault and process-exit tests, cold recovery/backup/restore,
+resource-aware upgrade and business-protocol/rollback checks pass. The qualified
+candidate is deployed with unchanged policy/accounts and healthy export/monitoring.
+M4 stays open. Next measure history verification cost, then resume the original
+HTTPS capacity replay with cgroup-aware accounting.
+[Recovery, exact candidate, evidence and limits](M4-POLICY-PUBLICATION.md).
+
+
 20 November 2026, explicit audit capacity maintenance qualified.
 The Linux archive command preserves complete source bytes, obtains fresh full
 receiver acknowledgements and publishes a linked successor with explicit uncertain

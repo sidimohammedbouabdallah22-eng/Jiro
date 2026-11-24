@@ -31,6 +31,7 @@ func (g *Gateway) health(storage eventstore.Status) HealthReport {
 	report := HealthReport{
 		Ready: !g.closed.Load() && active != nil,
 		Checks: map[string]bool{
+			"policy_publication_confirmed":       !g.policyUncertain.Load(),
 			"administration_audit_healthy":       audit.Healthy,
 			"administration_audit_capacity":      !audit.CapacityWarning,
 			"administration_export_healthy":      g.AuditExportStatus().Healthy,
@@ -139,6 +140,7 @@ func (g *Gateway) metricsText() string {
 	metric("overload_requests_total", "counter", "Application capacity rejections in this process.", overloaded)
 	metric("unrouted_requests_total", "counter", "Unknown, invalid or misdirected hostname requests in this process.", unrouted)
 	metric("rate_limited_requests_total", "counter", "Application and client rate rejections in this process.", rateLimited)
+	metric("policy_publication_confirmed", "gauge", "Policy publication durability has not become uncertain in this process.", metricBool(!g.policyUncertain.Load()))
 	metric("event_persistence_errors_total", "counter", "Unacknowledged event persistence attempts in this process.", g.persistenceFailures.Load())
 
 	g.budget.mu.Lock()
