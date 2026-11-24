@@ -110,6 +110,8 @@ type Gateway struct {
 	writePolicy                              func(string, Config) error
 	syncPolicyDir                            func(string) error
 	policyUncertain                          atomic.Bool
+	historyScan                              sync.Mutex
+	historyRead                              func(string) ([]byte, error)
 	started                                  time.Time
 	transport                                *http.Transport
 	mu                                       sync.Mutex

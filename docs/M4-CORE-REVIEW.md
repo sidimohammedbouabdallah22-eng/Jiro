@@ -145,3 +145,11 @@ exposes degraded health and fences policy/history operations until verified rest
 Process-exit/cold-recovery/backup/restore, upgrade and business/rollback checks pass;
 the candidate is deployed to the lab. C3 performance and broader M4 storage/pilot
 gates remain open. [Exact qualification](M4-POLICY-PUBLICATION.md).
+
+## C3 contention/retention follow-up
+
+Verification now streams outside the mutation mutex, with one scan at a time,
+full ancestry/checksum validation and rollback's captured-runtime recheck. Native
+interleavings and tamper cases pass; the qualified candidate is deployed. The
+synthetic benchmark reduces allocation/peak RSS, but full verification is about
+12% slower and remains a capacity workload. [Measured scope](M4-HISTORY-VERIFICATION.md).

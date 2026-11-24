@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -44,7 +45,11 @@ func (g *Gateway) snapshotPath(revision uint64) string {
 
 func (g *Gateway) readSnapshot(revision uint64) (PolicySnapshot, error) {
 	var s PolicySnapshot
-	b, err := os.ReadFile(g.snapshotPath(revision))
+	read := readHistoryBytes
+	if g.historyRead != nil {
+		read = g.historyRead
+	}
+	b, err := read(g.snapshotPath(revision))
 	if err != nil {
 		return s, err
 	}
@@ -160,59 +165,96 @@ func (g *Gateway) initializeHistory(c Config, missing bool) error {
 	return nil
 }
 
-func (g *Gateway) committedSnapshots() ([]PolicySnapshot, error) {
+// Verification never trusts cached decoded policies. A view is pinned to the
+// immutable runtime captured at request start; all its ancestors are checked.
+var errHistoryBusy = errors.New("another policy history verification is in progress; retry")
+
+func (g *Gateway) walkHistory(view *runtime, visit func(PolicySnapshot)) error {
 	if g.policyUncertain.Load() {
-		return nil, ErrPolicyPublicationUncertain
+		return ErrPolicyPublicationUncertain
 	}
-	revision := g.active.Load().config.Revision
-	snapshots := []PolicySnapshot{}
-	for revision != 0 {
-		if len(snapshots) >= maxPolicySnapshots {
-			return nil, errors.New("policy history exceeds supported depth")
+	if !g.historyScan.TryLock() {
+		return errHistoryBusy
+	}
+	defer g.historyScan.Unlock()
+	if g.policyUncertain.Load() {
+		return ErrPolicyPublicationUncertain
+	}
+	revision := view.config.Revision
+	anchor := policyDigest(view.config)
+	for depth := 0; revision != 0; depth++ {
+		if depth >= maxPolicySnapshots {
+			return errors.New("policy history exceeds supported depth")
 		}
-		s, err := g.readSnapshot(revision)
+		snapshot, err := g.readSnapshot(revision)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		snapshots = append(snapshots, s)
-		revision = s.Parent
+		if depth == 0 && snapshot.SHA256 != anchor {
+			return errors.New("active policy differs from its recorded revision")
+		}
+		visit(snapshot)
+		revision = snapshot.Parent
 	}
-	return snapshots, nil
+	if g.policyUncertain.Load() {
+		return ErrPolicyPublicationUncertain
+	}
+	return nil
 }
 
 func (g *Gateway) History() ([]Revision, error) {
-	g.update.Lock()
-	defer g.update.Unlock()
-	snapshots, err := g.committedSnapshots()
+	view := g.active.Load()
+	history := []Revision{}
+	err := g.walkHistory(view, func(s PolicySnapshot) { history = append(history, s.Revision) })
 	if err != nil {
 		return nil, err
 	}
-	history := make([]Revision, 0, len(snapshots))
-	for _, s := range snapshots {
-		history = append(history, s.Revision)
-	}
 	return history, nil
 }
-
 func (g *Gateway) Snapshot(revision uint64) (PolicySnapshot, error) {
-	g.update.Lock()
-	defer g.update.Unlock()
-	return g.committedSnapshot(revision)
+	return g.snapshotForView(g.active.Load(), revision)
 }
-func (g *Gateway) committedSnapshot(revision uint64) (PolicySnapshot, error) {
-	snapshots, err := g.committedSnapshots()
+func (g *Gateway) snapshotForView(view *runtime, revision uint64) (PolicySnapshot, error) {
+	var selected PolicySnapshot
+	found := false
+	err := g.walkHistory(view, func(s PolicySnapshot) {
+		if s.Revision.Revision == revision {
+			selected = s
+			found = true
+		}
+	})
 	if err != nil {
 		return PolicySnapshot{}, err
 	}
-	for _, s := range snapshots {
-		if s.Revision.Revision == revision {
-			return s, nil
-		}
+	if !found {
+		return PolicySnapshot{}, errors.New("revision is not in committed policy history")
 	}
-	return PolicySnapshot{}, errors.New("revision is not in committed policy history")
+	return selected, nil
 }
 
 func (g *Gateway) Rollback(expected, target uint64, actor, reason string) (Config, error) {
+	// Fast admission avoids a costly scan when another mutation is already busy.
+	if !g.update.TryLock() {
+		return Config{}, errors.New("another policy operation is in progress; retry")
+	}
+	view := g.active.Load()
+	uncertain := g.policyUncertain.Load()
+	g.update.Unlock()
+	if uncertain {
+		return Config{}, ErrPolicyPublicationUncertain
+	}
+	if expected != view.config.Revision {
+		return Config{}, errors.New("configuration changed; reload before saving")
+	}
+	if strings.TrimSpace(reason) == "" {
+		return Config{}, errors.New("a rollback reason is required")
+	}
+	snapshot, err := g.snapshotForView(view, target)
+	if err != nil {
+		return Config{}, err
+	}
+	// Verification releases the mutation lock. Recheck the captured runtime before
+	// building or persisting anything so concurrent changes cannot be overwritten.
 	if !g.update.TryLock() {
 		return Config{}, errors.New("another policy operation is in progress; retry")
 	}
@@ -220,17 +262,41 @@ func (g *Gateway) Rollback(expected, target uint64, actor, reason string) (Confi
 	if g.policyUncertain.Load() {
 		return Config{}, ErrPolicyPublicationUncertain
 	}
-	if expected != g.active.Load().config.Revision {
+	if g.active.Load() != view {
 		return Config{}, errors.New("configuration changed; reload before saving")
-	}
-	if strings.TrimSpace(reason) == "" {
-		return Config{}, errors.New("a rollback reason is required")
-	}
-	snapshot, err := g.committedSnapshot(target)
-	if err != nil {
-		return Config{}, err
 	}
 	c := snapshot.Config.clone()
 	c.Revision = expected
 	return g.applyLocked(c, false, actor, reason, target)
+}
+
+func readHistoryBytes(path string) ([]byte, error) {
+	before, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !before.Mode().IsRegular() || before.Size() > 256<<10 {
+		return nil, errors.New("policy snapshot must be a regular file of at most 256 KiB")
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() || !os.SameFile(before, info) || info.Size() > 256<<10 {
+		return nil, errors.New("policy snapshot changed or exceeds size limit")
+	}
+	data := make([]byte, int(info.Size())+1)
+	n, err := io.ReadFull(f, data)
+	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
+		return nil, err
+	}
+	if int64(n) != info.Size() {
+		return nil, errors.New("policy snapshot changed size while reading")
+	}
+	return data[:n], nil
 }

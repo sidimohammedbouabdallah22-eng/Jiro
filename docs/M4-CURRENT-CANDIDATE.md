@@ -1,5 +1,19 @@
 # Current source and qualification ledger
 
+24 November 2026, history verification contention qualified and deployed.
+Full ancestry verification streams metadata/selected policy outside the mutation
+mutex, with one concurrent scan and a captured-runtime recheck before rollback.
+Deterministic interleavings preserve concurrent updates; corruption, bounds and
+publication uncertainty remain checked. In the Linux synthetic 1,000-revision
+benchmark, peak RSS falls from 87.2 to 23.8 MiB and allocation about 19%, while full
+scan latency rises about 12%. This is a memory/contention trade-off, not a speedup.
+Windows/native suites, upgrade and business/rollback checks pass. Reference policy
+and accounts are unchanged; history API, export and monitoring are healthy.
+Next add cgroup-aware accounting and the original HTTPS capacity replay, including
+full-history CPU competition. M4 and business pilot entry remain open.
+[Measurements, integrity contract and remaining work](M4-HISTORY-VERIFICATION.md).
+
+
 24 November 2026, post-shutdown recovery and C7 publication correction qualified.
 Native startup recovered the aborted reference VM. Applications, verified HTTPS,
 SSO/revocation, monitoring and queued-alert delivery recover; the roughly 50-hour

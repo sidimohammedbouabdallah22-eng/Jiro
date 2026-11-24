@@ -1,5 +1,12 @@
 # M4 pilot-entry review
 
+24 November history update: the streaming/concurrency candidate is deployed with
+unchanged policy/accounts and healthy history APIs, export and fresh monitoring.
+Its exact pins supersede earlier active-build entries below. The measured CPU
+trade-off must be covered by capacity replay; this does not grant pilot entry.
+[Current subject and measurements](M4-HISTORY-VERIFICATION.md).
+
+
 24 November update: the shutdown recovery has an explicit roughly 50-hour sample
 gap, followed by healthy startup/application/identity/alert checks. The C7
 publication candidate is now deployed; policy/accounts are unchanged. Its package

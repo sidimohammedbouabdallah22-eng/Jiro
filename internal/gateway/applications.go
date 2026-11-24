@@ -1,11 +1,11 @@
 package gateway
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"strings"
 )
 
 const MaxApplications = 8
@@ -130,7 +130,7 @@ func (c Config) MarshalJSON() ([]byte, error) {
 }
 
 func strictDocument(data []byte, target any) error {
-	decoder := json.NewDecoder(strings.NewReader(string(data)))
+	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(target); err != nil {
 		return err
@@ -143,7 +143,7 @@ func strictDocument(data []byte, target any) error {
 }
 
 func (c *Config) UnmarshalJSON(data []byte) error {
-	if trimmed := strings.TrimSpace(string(data)); len(trimmed) == 0 || trimmed[0] != '{' {
+	if trimmed := bytes.TrimSpace(data); len(trimmed) == 0 || trimmed[0] != '{' {
 		return errors.New("policy must be a JSON object")
 	}
 	var header struct {

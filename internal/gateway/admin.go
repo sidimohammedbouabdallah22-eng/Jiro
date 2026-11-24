@@ -205,7 +205,11 @@ func newAdmin(g *Gateway, token string, authentication *authenticationRuntime) h
 			if errors.Is(err, ErrPolicyPublicationUncertain) {
 				policyProblem(w, err)
 			} else {
-				problem(w, 500, "Could not verify policy history")
+				if errors.Is(err, errHistoryBusy) {
+					policyProblem(w, err)
+				} else {
+					problem(w, 500, "Could not verify policy history")
+				}
 			}
 			return
 		}
@@ -222,7 +226,11 @@ func newAdmin(g *Gateway, token string, authentication *authenticationRuntime) h
 			if errors.Is(err, ErrPolicyPublicationUncertain) {
 				policyProblem(w, err)
 			} else {
-				problem(w, 404, "Committed revision unavailable or failed integrity verification")
+				if errors.Is(err, errHistoryBusy) {
+					policyProblem(w, err)
+				} else {
+					problem(w, 404, "Committed revision unavailable or failed integrity verification")
+				}
 			}
 			return
 		}
@@ -399,8 +407,7 @@ func policyProblem(w http.ResponseWriter, err error) {
 	status := 400
 	if errors.Is(err, ErrPolicyPublicationUncertain) {
 		status = 503
-	}
-	if strings.Contains(err.Error(), "configuration changed") || strings.Contains(err.Error(), "in progress") {
+	} else if strings.Contains(err.Error(), "configuration changed") || strings.Contains(err.Error(), "in progress") {
 		status = 409
 	}
 	problem(w, status, err.Error())
