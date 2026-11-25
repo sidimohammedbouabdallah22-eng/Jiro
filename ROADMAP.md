@@ -1,5 +1,26 @@
 # Jiro roadmap toward a dependable small-business WAF
 
+25 November 2026, original HTTPS screen passes with allocation accounting.
+The unchanged 60/120/120-second schedule now has an explicit pinned mode
+that verifies all workload components inside the four-CPU/four-GiB slice
+and recomputes resource intervals from raw hierarchy evidence. Two full
+captures pass. After correcting response-side refusal classification,
+the final capture has 1,080 requests, 600 successful navigation checks,
+ten verified/cleaned uploads and 394 exactly delivered security occurrences
+in 286 new records. All 294 older collector receipts are preserved.
+Retention-aware accounting verifies acknowledgement totals, fresh payload
+digests and receipt history instead of demanding whole-table equality.
+Navigation p95 is about 20 ms, upload p95 3.16 s, highest 60-interval CPU
+average 30.76 percent and minimum allocation headroom about 2.13 GiB.
+All 101 relevant Windows Python tests and 15 native Linux cases pass.
+Temporary settings are restored, the replica is stopped and reference
+monitoring/heartbeat are healthy. This is a short lab screen, not capacity
+or long-endurance approval. Next qualify actual history/snapshot API
+contention with a separate 1,000-revision business-policy fixture, then
+repeat joint endurance. M4 and business-pilot entry remain open.
+[Exact subject, measurements and scope](docs/M4-HTTPS-ALLOCATION-SCREEN.md).
+
+
 24 November 2026, allocation accounting qualified; HTTPS replay remains open.
 The recorder now measures effective cgroup-v2 CPU and memory limits,
 ancestor pressure and named process membership, rejecting invalid intervals.

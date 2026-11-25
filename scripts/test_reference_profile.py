@@ -4,6 +4,9 @@ from m4_reference_profile_guest import acceptable,p95,security_refusal
 
 
 class ProfileAcceptance(unittest.TestCase):
+    def test_response_side_block_is_a_security_refusal(self):
+        self.assertTrue(security_refusal(403,b'Response blocked by security policy\n',None))
+
     def test_upstream_403_is_not_a_waf_security_event(self):
         self.assertFalse(security_refusal(403,b'<html>Application CSRF refusal</html>',None))
         self.assertTrue(security_refusal(403,b'Request blocked by security policy\n',None))

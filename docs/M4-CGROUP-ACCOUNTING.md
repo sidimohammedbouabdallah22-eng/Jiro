@@ -1,5 +1,9 @@
 # M4 allocation accounting — 24 November 2026
 
+25 November update: the original HTTPS screen now passes with this accounting.
+See [the integrated capture and remaining contention gate](M4-HTTPS-ALLOCATION-SCREEN.md).
+The sections below preserve the 24 November qualification scope.
+
 The reference recorder now has an explicit cgroup-v2 mode. Host-wide CPU and
 MemAvailable remain diagnostic fields; they must not establish spare capacity
 for a smaller workload allocation. Existing historical profile acceptance and

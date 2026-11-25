@@ -35,7 +35,7 @@ def p95(values):
 
 
 def security_refusal(status, body, retry_after):
-    return ((status==403 and body.strip()==b'Request blocked by security policy')
+    return ((status==403 and body.strip() in (b'Request blocked by security policy',b'Response blocked by security policy'))
         or (status==413 and body.strip()==b'Request body exceeds configured limit')
         or (status in (429,503) and retry_after is not None))
 
@@ -48,15 +48,28 @@ def acceptable(rows, uploads):
 
 
 class Screen:
-    def __init__(self, tag, output, trace_sync=False):
+    def __init__(self, tag, output, trace_sync=False, allocation_profile=None):
         self.tag=tag;self.output=output;self.trace_sync=trace_sync
+        self.allocation_profile=allocation_profile
+        self.server=SERVER
+        if allocation_profile is not None:
+            from reference_allocation_profile import validate, expected_limits, SERVER as current_server
+            from linux_cgroup_resources import capture
+            allocation_profile=dict(allocation_profile,members={**allocation_profile['members'],'generator':os.getpid()})
+            validate(allocation_profile)
+            marker=json.loads(Path('/etc/jiro-m4-owned-lab.json').read_text())
+            if marker!={'scope':'owned-jiro-m4-lab','lab_id':allocation_profile['lab_id']}:
+                raise RuntimeError('Owned allocation marker mismatch')
+            if not expected_limits(capture(allocation_profile['allocation'],allocation_profile['members'])['limits']):
+                raise RuntimeError('Four-CPU/four-GiB allocation required')
+            self.allocation_profile=allocation_profile;self.server=current_server
         self.rows=[];self.files=[];self.phases=[];self.lock=threading.Lock()
         self.active=json.loads((ROOT/'active-deployment.json').read_text())
         self.fixture=json.loads((ROOT/'fixture.private.json').read_text())
         self.manifest=json.loads((ROOT/'observation/evidence/manifest.json').read_text())
-        if digest(Path(self.active['binary']).read_bytes())!=SERVER or digest(Path(self.active['policy']).read_bytes())!=POLICY:
+        if digest(Path(self.active['binary']).read_bytes())!=self.server or digest(Path(self.active['policy']).read_bytes())!=POLICY:
             raise RuntimeError('Reference executable/policy differs from qualified subject')
-        if os.cpu_count()!=4 or shutil.disk_usage(ROOT).free<3<<30:
+        if (allocation_profile is None and os.cpu_count()!=4) or shutil.disk_usage(ROOT).free<3<<30:
             raise RuntimeError('Four CPUs and three GiB disk reserve required')
         unit='owaf-joint-066eb686-gateway.service'
         group=subprocess.check_output(['systemctl','show',unit,'-p','ControlGroup','--value'],text=True).strip()
@@ -100,6 +113,7 @@ class Screen:
             with self.lock:self.rows.append(dict(application=app,role=role,status=code,valid=valid,error=error,
                 duration_ms=round((time.monotonic()-(scheduled_at if scheduled_at is not None else started))*1000,3),
                 request_duration_ms=round((time.monotonic()-started)*1000,3),security_refusal=refusal,
+                response_sha256=digest(data) if code else None,response_bytes=len(data),
                 observed_at=time.time(),body_bytes=len(body or b''),peer=peer))
         return code,data
 
@@ -164,7 +178,10 @@ class Screen:
 
     def cleanup(self):
         # Delete only this run's registered attachments through the native API.
-        inspected=json.loads(subprocess.check_output(['docker','inspect','jiro-clean-20261117-dolibarr-app']))[0]
+        container=self.allocation_profile['cleanup_container'] if self.allocation_profile else 'jiro-clean-20261117-dolibarr-app'
+        inspected=json.loads(subprocess.check_output(['docker','inspect',container]))[0]
+        if self.allocation_profile and inspected['Config']['Labels'].get('jiro.coordinated')!=self.allocation_profile['cleanup_label']:
+            raise RuntimeError('Owned application cleanup label mismatch')
         addresses=[v['IPAddress'] for v in inspected['NetworkSettings']['Networks'].values() if v['IPAddress']]
         if len(addresses)!=1 or not ipaddress.ip_address(addresses[0]).is_private:
             raise RuntimeError('Owned application cleanup target is ambiguous')
@@ -200,16 +217,24 @@ class Screen:
                 stdout=subprocess.DEVNULL,stderr=trace_error)
         sampler_output=self.output.with_suffix('.resources.jsonl')
         sampler_stop=self.output.with_suffix('.sampler-stop')
-        sampler=subprocess.Popen([sys.executable,str(Path(__file__).with_name('reference_resource_sampler.py')),
-            '--output',str(sampler_output),'--stop',str(sampler_stop),'--seconds','600','--generator',str(os.getpid())],
+        sampler_args=[sys.executable,str(Path(__file__).with_name('reference_resource_sampler.py')),
+            '--output',str(sampler_output),'--stop',str(sampler_stop),'--seconds','600','--generator',str(os.getpid())]
+        if self.allocation_profile:
+            members=self.output.with_suffix('.members.json')
+            members.write_text(json.dumps(self.allocation_profile['members']));members.chmod(0o600)
+            sampler_args+=['--allocation',self.allocation_profile['allocation'],'--members',str(members)]
+        sampler=subprocess.Popen(sampler_args,
             stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         report=dict(scope='lab',functional_only=False,capacity_qualification=False,
-            screen_only=True,tag=self.tag,server_sha256=SERVER,policy_sha256=POLICY,
+            screen_only=True,tag=self.tag,server_sha256=self.server,policy_sha256=POLICY,
             resource_profile=dict(vcpus=4,memory_mib=4096,gateway_cpu_percent=250,gomaxprocs=3),
             phases=self.phases,files=self.files,requests=self.rows,business_pilot_started=False)
         report['native_controls']=self.controls;report['resource_samples']=samples
         report['control_hierarchy']=self.hierarchy
         report['sampler_mode']='independent-process'
+        if self.allocation_profile:
+            report['allocation_profile']=self.allocation_profile
+            report['sampler_mode']='independent-process-cgroup-v2'
         report['sync_trace_requested']=self.trace_sync
         report['screen_source_sha256']=digest(Path(__file__).read_bytes())
         report['upload_source_sha256']=digest(Path(__file__).with_name('joint_upload_data.py').read_bytes())
@@ -253,6 +278,12 @@ class Screen:
             report['maximum_60_sample_cpu_percent']=max(windows) if windows else None
             report['headroom_passed']=bool(report['resource_coverage_passed'] and len(cpu)>=len(samples)-1
                 and windows and max(windows)<=80 and min(s['available_memory_kib'] for s in samples)>=256*1024)
+            if self.allocation_profile:
+                from reference_allocation_profile import assess_resources
+                report['host_diagnostic_maximum_60_sample_cpu_percent']=report['maximum_60_sample_cpu_percent']
+                report['allocation_accounting']=assess_resources(samples,self.allocation_profile)
+                report['maximum_60_sample_cpu_percent']=report['allocation_accounting']['maximum_60_sample_cpu_percent']
+                report['headroom_passed']=report['resource_coverage_passed'] and report['allocation_accounting']['passed']
             report['screen_passed']=report.get('screen_passed',False) and report['headroom_passed']
             report['cleanup_passed']=all(f['deleted'] for f in self.files)
             report['screen_passed']=report.get('screen_passed',False) and report['cleanup_passed']
@@ -265,10 +296,16 @@ class Screen:
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--tag',required=True);parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--trace-sync',action='store_true')
+    parser.add_argument('--allocation-profile',type=Path,help='Explicit pinned owned-WSL cgroup profile')
     args=parser.parse_args()
     if not re.fullmatch('[a-f0-9]{8}',args.tag) or not args.output.resolve().is_relative_to(ROOT):raise ValueError('Owned run required')
     try:
-        report=Screen(args.tag,args.output,args.trace_sync).run()
+        profile=None
+        if args.allocation_profile:
+            if not args.allocation_profile.resolve().is_relative_to(ROOT) or args.allocation_profile.stat().st_size>16384:
+                raise ValueError('Bounded owned allocation profile required')
+            profile=json.loads(args.allocation_profile.read_text())
+        report=Screen(args.tag,args.output,args.trace_sync,profile).run()
         raise SystemExit(0 if report['screen_passed'] else 1)
     except Exception as error:
         args.output.write_text(json.dumps(dict(scope='lab',screen_only=True,capacity_qualification=False,
