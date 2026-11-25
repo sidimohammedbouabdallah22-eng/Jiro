@@ -1,5 +1,13 @@
 # M4 pilot-entry review
 
+The nine-minute policy history endurance run passed on the owned replica.
+It completed 590 authenticated reads over the 1,000-revision chain, 1,080
+page checks and 18 verified uploads. All 580 prior receipts were preserved
+and the replica was restored and stopped. Next run a longer combined soak
+with history-list and snapshot reads in the same workload. M4 remains open.
+[Measured results](M4-HISTORY-ENDURANCE.md).
+
+
 25 November 2026, policy history contention screen passed.
 A five-minute run on the four-CPU, 4 GiB replica completed 294 authenticated
 reads over a 1,000-revision chain alongside 600 page checks and ten verified
