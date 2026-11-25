@@ -1,5 +1,14 @@
 # Current source and qualification ledger
 
+25 November 2026, policy history contention screen passed.
+A five-minute run on the four-CPU, 4 GiB replica completed 294 authenticated
+reads over a 1,000-revision chain alongside 600 page checks and ten verified
+upload workflows. All 580 historical receipts were preserved. The highest
+60-interval CPU average was 26.85%. Next run longer joint endurance with
+policy reads in the workload. M4 and pilot entry remain open.
+[Measurements and scope](M4-HISTORY-CONTENTION-SCREEN.md).
+
+
 25 November 2026, original HTTPS screen passes with allocation accounting.
 The unchanged 60/120/120-second schedule now has an explicit pinned mode
 that verifies all workload components inside the four-CPU/four-GiB slice
