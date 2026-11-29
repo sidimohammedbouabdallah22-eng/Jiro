@@ -182,6 +182,27 @@ Jiro records the administration action and result status in its audit trail.
 The trace stays in memory for the calculation. Replay sends no application
 requests and changes no policy or live buckets.
 
+### Review, apply and roll back
+
+**Review and apply** shows the active and replayed rate and burst pairs, the
+source revision and the number of refusals. Review any newly refused rows
+before entering an approval reason and confirming activation. When a client
+limit is active, use an attributed trace so the review covers both buckets.
+
+Jiro signs the replay receipt in memory. It binds approval to the current
+account, application, policy revision, observation and exact replayed values.
+Changing the policy or restarting Jiro requires a fresh replay. Approved
+changes run through normal policy validation and commit as a new revision.
+Only the reviewed request limit fields change. Policy history records the
+actor, reason, replay digest and refusal counts, and the audit trail records
+the approval operation. Downloaded replay reports omit the receipt.
+
+To roll back immediately, compare the previous revision in **Policy history**
+and select **Restore as new revision** with a rollback reason. Check for later
+edits before restoring an older deployment-wide revision. Application-scoped
+operators can approve within their assignments. Restoring a deployment-wide
+revision requires deployment-wide access.
+
 ### Capture arrival timestamps in a lab
 
 Set `OPENWAF_TRAFFIC_TRACE_ROWS` to a number from 1 to 8,000 when starting an

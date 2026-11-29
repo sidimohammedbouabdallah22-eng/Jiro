@@ -46,6 +46,7 @@ type trafficReplayResult struct {
 	CurrentCauses    map[string][]int     `json:"current_refusal_causes"`
 	CandidateCauses  map[string][]int     `json:"candidate_refusal_causes"`
 	ClientImpact     []replayClientImpact `json:"client_impact,omitempty"`
+	ReviewReceipt    string               `json:"review_receipt,omitempty"`
 }
 
 type replayClientImpact struct {
@@ -209,5 +210,8 @@ func (a *Admin) trafficReplay(w http.ResponseWriter, r *http.Request) {
 	result.ApplicationID = app.config.ApplicationID
 	result.PolicyRevision = app.config.Revision
 	result.StartedAt = app.observation.started.UTC()
+	if result.CandidateClient != nil || app.traffic.ClientRequestsPerSecond == 0 {
+		result.ReviewReceipt = a.trafficReviewForReplay(r, request, result)
+	}
 	reply(w, http.StatusOK, result)
 }

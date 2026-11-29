@@ -307,9 +307,30 @@ async function main(binary) {
     await proposal.getByLabel("Candidate client burst").fill("1");
     await proposal.getByRole("button", { name: "Run shadow replay" }).click();
     await proposal.getByText(/Candidate causes: Client request limit × 2.*Most affected client alias: 1/).waitFor();
-    await proposal.getByRole("button", { name: "Close" }).click();
+    await proposal.getByRole("button", { name: "Apply reviewed limits" }).waitFor();
+    assert.match(await proposal.locator("#traffic-review-comparison").innerText(), /Application\s+1 req\/s · burst 1\s+2 req\/s · burst 2/);
+    const reviewedDownload = page.waitForEvent("download");
+    await proposal.getByRole("button", { name: "Download replay results" }).click();
+    const reviewedReport = JSON.parse(await fs.readFile(await (await reviewedDownload).path(), "utf8"));
+    assert.equal(Object.hasOwn(reviewedReport, "review_receipt"), false);
+    await proposal.getByLabel("Approval reason").fill("Verify reviewed rates on the isolated fixture");
+    await proposal.getByLabel(/I reviewed the replay results and approve these settings/).check();
+    await proposal.getByRole("button", { name: "Apply reviewed limits" }).click();
+    await page.getByRole("status").filter({ hasText: "Reviewed limits are active in revision 2" }).waitFor();
+    const readPolicy = () => fs.readFile(config, "utf8").then(JSON.parse);
+    let active = await readPolicy();
+    assert.equal(active.applications.find((app) => app.application_id === "rate-fixture").traffic_controls.requests_per_second, 2);
+    await page.locator('[data-view="history"]').click();
+    await page.locator("#policy-history tr").filter({
+      has: page.getByRole("cell", { name: "r1", exact: true }),
+    }).getByRole("button", { name: "Compare" }).click();
+    await page.locator("#rollback-reason").fill("Restore fixture rates after review test");
+    await page.getByRole("button", { name: "Restore as new revision", exact: true }).click();
+    await page.getByRole("status").filter({ hasText: "Previous settings restored as revision 3" }).waitFor();
+    active = await readPolicy();
+    assert.equal(active.applications.find((app) => app.application_id === "rate-fixture").traffic_controls.requests_per_second, 1);
     assert.deepEqual(errors, []);
-    console.log("PASS: drill-down, filters, rate-limit attribution, per-app traffic observation, reload, pagination, mobile layout and export");
+    console.log("PASS: event drill-down, traffic learning, shadow replay, audited approval and policy rollback");
   } finally {
     await browser?.close();
     if (processHandle?.pid && processHandle.exitCode === null && !processHandle.signalCode) {

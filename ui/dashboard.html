@@ -819,6 +819,20 @@
           </div>
           <p id="traffic-replay-status" role="status"></p>
         </fieldset>
+        <fieldset id="traffic-review" hidden>
+          <legend>Review and apply</legend>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th scope="col">LIMIT</th><th scope="col">ACTIVE</th><th scope="col">REVIEWED</th></tr></thead>
+              <tbody id="traffic-review-comparison"></tbody>
+            </table>
+          </div>
+          <p id="traffic-review-evidence"></p>
+          <label>Approval reason<input id="traffic-review-reason" maxlength="240" /></label>
+          <label><input id="traffic-review-approved" type="checkbox" /> I reviewed the replay results and approve these settings as a new policy revision.</label>
+          <div class="dialog-actions"><button id="apply-traffic-review" type="button" class="primary">Apply reviewed limits</button></div>
+          <p id="traffic-review-error" role="status"></p>
+        </fieldset>
       </form>
     </dialog>
     <dialog id="event-dialog" aria-labelledby="event-dialog-title">

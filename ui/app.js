@@ -264,6 +264,34 @@ function resetTrafficReplay() {
   $("#traffic-replay-status").textContent = "";
   $("#export-traffic-replay").hidden = true;
   $("#run-traffic-replay").disabled = false;
+  resetTrafficReview();
+}
+function resetTrafficReview() {
+  $("#traffic-review").hidden = true;
+  $("#traffic-review-reason").value = "";
+  $("#traffic-review-approved").checked = false;
+  $("#traffic-review-error").textContent = "";
+  $("#apply-traffic-review").disabled = false;
+}
+function showTrafficReview(report) {
+  if (!report.review_receipt) return;
+  const formatPair = ({ per_second, burst }) => per_second ? per_second + " req/s · burst " + burst : "Off";
+  const limits = [["Application", formatPair(report.current), formatPair(report.candidate)]];
+  if (report.candidate_client) limits.push(["Client", formatPair(report.current_client), formatPair(report.candidate_client)]);
+  else limits.push(["Client", "Off", "Off"]);
+  $("#traffic-review-comparison").replaceChildren(...limits.map((values) => {
+    const row = document.createElement("tr");
+    for (const value of values) {
+      const cell = document.createElement("td");
+      cell.textContent = value;
+      row.append(cell);
+    }
+    return row;
+  }));
+  $("#traffic-review-evidence").textContent = "Revision " + report.policy_revision + " · " +
+    report.attempts.toLocaleString() + " replayed · " + report.candidate_refused_rows.length.toLocaleString() +
+    " candidate refusals · " + report.newly_refused.toLocaleString() + " newly refused";
+  $("#traffic-review").hidden = false;
 }
 $("#open-traffic-proposal").addEventListener("click", () => {
   if (activeTrafficObservation?.application_id !== selectedApplicationID) return;
@@ -382,6 +410,7 @@ $("#run-traffic-replay").addEventListener("click", async () => {
     $("#traffic-replay-separate").checked === separate &&
     $("#traffic-replay-client-rate").value === clientRate && $("#traffic-replay-client-burst").value === clientBurst;
   trafficReplayReport = null;
+  resetTrafficReview();
   $("#export-traffic-replay").hidden = true;
   if (!file || file.size > 192 * 1024 || !separate) {
     output.textContent = "Choose a trace no larger than 192 KiB and confirm that it is a separate sample.";
@@ -438,6 +467,8 @@ $("#run-traffic-replay").addEventListener("click", async () => {
     }
     trafficReplayReport = report;
     $("#export-traffic-replay").hidden = false;
+    showTrafficReview(report);
+    if (!report.review_receipt) output.textContent += " · Use a trace with client aliases to review activation while client limits are active.";
   } catch (error) {
     if (stillCurrent()) output.textContent = error instanceof SyntaxError ? "The trace must contain valid JSON." : error.message;
   } finally {
@@ -447,12 +478,49 @@ $("#run-traffic-replay").addEventListener("click", async () => {
 for (const id of ["#traffic-replay-trace", "#traffic-replay-separate", "#traffic-replay-client-rate", "#traffic-replay-client-burst"]) {
   $(id).addEventListener("change", () => {
     trafficReplayReport = null;
+    resetTrafficReview();
     $("#traffic-replay-status").textContent = "";
     $("#export-traffic-replay").hidden = true;
   });
 }
 $("#export-traffic-replay").addEventListener("click", () => {
-  if (trafficReplayReport) download("jiro-shadow-replay.json", trafficReplayReport);
+  if (trafficReplayReport) {
+    const { review_receipt, ...report } = trafficReplayReport;
+    download("jiro-shadow-replay.json", report);
+  }
+});
+$("#apply-traffic-review").addEventListener("click", async () => {
+  const review = trafficReplayReport;
+  if (!review?.review_receipt || busy) return;
+  const status = $("#traffic-review-error");
+  if (dirty) {
+    status.textContent = "Save or discard your policy draft before applying reviewed limits.";
+    return;
+  }
+  const reason = $("#traffic-review-reason").value.trim();
+  const approved = $("#traffic-review-approved").checked;
+  if (!reason || !approved) {
+    status.textContent = "Enter an approval reason and confirm the reviewed change.";
+    return;
+  }
+  $("#apply-traffic-review").disabled = true;
+  lock(true);
+  status.textContent = "Validating and applying the reviewed limits…";
+  try {
+    config = await api("traffic-review/apply", "POST", { receipt: review.review_receipt, reason, approved });
+    fillForm();
+    renderPolicy();
+    $("#traffic-proposal-dialog").close();
+    const rollback = currentUser.access
+      ? "An operator with deployment-wide access can restore revision " + review.policy_revision + " from Policy history."
+      : "Restore revision " + review.policy_revision + " from Policy history to roll back.";
+    notice("Reviewed limits are active in revision " + config.revision + ". " + rollback);
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    $("#apply-traffic-review").disabled = false;
+    lock(false);
+  }
 });
 async function loadTrafficObservation() {
   if (!signedIn || !selectedApplicationID || $('[data-page="application"]').hidden) return;
