@@ -67,10 +67,11 @@ type Record struct {
 	Occurrences      uint64
 }
 type Query struct {
-	Application    string
-	Before         int64
-	Limit          int
-	Action, Search string
+	From, Until                            time.Time
+	Before                                 int64
+	Limit, Status, RuleID                  int
+	Application, Action, Search, Authority string
+	IP, DestinationIP, Method              string
 }
 type Status struct {
 	StartupMilliseconds   float64      `json:"startup_ms"`
@@ -690,7 +691,15 @@ func (s *Store) Query(ctx context.Context, q Query) ([]Record, error) {
 	// Match search text literally, including LIKE metacharacters.
 	search := strings.NewReplacer("\\", "\\\\", "%", "\\%", "_", "\\_").Replace(q.Search)
 	sqlText := "SELECT seq,id,time_ns,action,ip,path,data FROM events WHERE time_ns>=?"
-	args := []any{s.now().Add(-s.opts.MaxAge).UnixNano()}
+	start := s.now().Add(-s.opts.MaxAge)
+	if q.From.After(start) {
+		start = q.From
+	}
+	args := []any{start.UnixNano()}
+	if !q.Until.IsZero() {
+		sqlText += " AND time_ns<?"
+		args = append(args, q.Until.UnixNano())
+	}
 	if q.Before > 0 {
 		sqlText += " AND seq<?"
 		args = append(args, q.Before)
@@ -699,9 +708,30 @@ func (s *Store) Query(ctx context.Context, q Query) ([]Record, error) {
 		sqlText += " AND action=?"
 		args = append(args, q.Action)
 	}
-	if q.Application != "" {
-		sqlText += ` AND json_extract(CASE WHEN json_valid(CAST(data AS TEXT)) THEN CAST(data AS TEXT) ELSE '{}' END,'$.application_id')=?`
-		args = append(args, q.Application)
+	const eventJSON = "CASE WHEN json_valid(CAST(data AS TEXT)) THEN CAST(data AS TEXT) ELSE '{}' END"
+	for _, filter := range []struct{ column, value string }{
+		{"ip", q.IP},
+		{"json_extract(" + eventJSON + ",'$.application_id')", q.Application},
+		{"json_extract(" + eventJSON + ",'$.destination_ip')", q.DestinationIP},
+		{"json_extract(" + eventJSON + ",'$.method')", q.Method},
+	} {
+		if filter.value != "" {
+			sqlText += " AND " + filter.column + "=?"
+			args = append(args, filter.value)
+		}
+	}
+	if q.Authority != "" {
+		const host = "json_extract(" + eventJSON + ",'$.host')"
+		sqlText += " AND (" + host + "=? OR " + host + " GLOB ?)"
+		args = append(args, q.Authority, strings.ReplaceAll(q.Authority, "[", "[[]")+":*")
+	}
+	if q.Status != 0 {
+		sqlText += " AND json_extract(" + eventJSON + ",'$.status')=?"
+		args = append(args, q.Status)
+	}
+	if q.RuleID != 0 {
+		sqlText += " AND EXISTS (SELECT 1 FROM json_each(" + eventJSON + ",'$.matches') AS match WHERE json_extract(CASE WHEN match.type='object' THEN match.value ELSE '{}' END,'$.id')=?)"
+		args = append(args, q.RuleID)
 	}
 	if q.Search != "" {
 		sqlText += ` AND (ip LIKE ? ESCAPE '\' OR path LIKE ? ESCAPE '\' OR CAST(data AS TEXT) LIKE ? ESCAPE '\')`

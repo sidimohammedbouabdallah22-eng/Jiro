@@ -4,7 +4,7 @@ const { once } = require("node:events");
 const { spawn } = require("node:child_process");
 const { randomBytes } = require("node:crypto");
 const fs = require("node:fs/promises");
-const { createServer } = require("node:http");
+const { createServer, get } = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
@@ -37,7 +37,10 @@ async function waitFor(check, message) {
 async function main(binary) {
   assert.ok(binary, "Pass the path to an isolated waf-server build");
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "jiro-event-drilldown-"));
-  const backend = createServer((_req, res) => res.end("Fixture upstream"));
+  const backend = createServer((req, res) => {
+    if (req.url.startsWith("/upstream-offline?")) return res.destroy();
+    res.end("Fixture upstream");
+  });
   let processHandle, browser;
   try {
     const upstream = await listen(backend);
@@ -134,6 +137,34 @@ async function main(binary) {
     await waitCount(1);
     assert.equal(await action.inputValue(), "detected");
     assert.equal(await rows.filter({ hasText: "/detected-fixture" }).count(), 1);
+    await rows.first().click();
+    const detail = page.getByRole("dialog", { name: "Event details" });
+    await detail.waitFor();
+    assert.match(await detail.innerText(), /Listener destination IP\s+127\.0\.0\.1/);
+    assert.match(await detail.innerText(), /200 · Upstream response/);
+    assert.match(await detail.innerText(), /10002 · Detected fixture/);
+    await detail.getByRole("button", { name: "Close" }).click();
+
+    await page.getByText("More filters", { exact: true }).click();
+    await page.getByLabel("Hostname", { exact: true }).fill("127.0.0.1");
+    await page.getByLabel("Client IP", { exact: true }).fill("127.0.0.1");
+    await page.getByLabel("Listener destination IP", { exact: true }).fill("127.0.0.1");
+    await page.getByLabel("HTTP method", { exact: true }).fill("GET");
+    await page.getByLabel("HTTP status", { exact: true }).fill("200");
+    await page.getByLabel("Rule ID", { exact: true }).fill("10002");
+    await page.getByRole("button", { name: "Apply filters" }).click();
+    await waitCount(1);
+    assert.match(await page.locator("#event-active-filters").innerText(), /6 applied/);
+    await page.reload();
+    await waitCount(1);
+    assert.match(await page.locator("#event-active-filters").innerText(), /6 applied/);
+    await page.locator("#event-advanced summary").click();
+    await page.getByLabel("Rule ID", { exact: true }).fill("10001");
+    await page.getByRole("button", { name: "Apply filters" }).click();
+    await waitCount(0);
+    await page.getByRole("button", { name: "Reset more filters" }).click();
+    await waitCount(1);
+
     const refreshed = page.waitForResponse((response) => {
       const url = new URL(response.url());
       return url.pathname === "/api/v1/events/search" && url.searchParams.get("action") === "detected";
@@ -147,8 +178,22 @@ async function main(binary) {
     await page.getByRole("button", { name: "Export loaded JSON" }).click();
     const exported = JSON.parse(await fs.readFile(await (await downloaded).path(), "utf8"));
     assert.deepEqual(exported.map(({ action }) => action), ["detected"]);
+    const failureStatus = await new Promise((resolve, reject) => {
+      get(`http://127.0.0.1:${proxy}/upstream-offline?note=private-fixture-value`, {
+        headers: { Host: "fixture.test" },
+      }, (response) => {
+        response.resume().on("end", () => resolve(response.statusCode)).on("error", reject);
+      }).on("error", reject);
+    });
+    assert.equal(failureStatus, 502);
+    await action.selectOption("error");
+    await rows.filter({ hasText: "/upstream-offline" }).first().click();
+    assert.match(await detail.innerText(), /502 · Jiro/);
+    assert.match(await detail.innerText(), /No rule match/);
+    assert.doesNotMatch(await detail.innerText(), /private-fixture-value/);
+    await detail.getByRole("button", { name: "Close" }).click();
     assert.deepEqual(errors, []);
-    console.log("PASS: event drill-down, reload, clear, pagination, mobile layout and export");
+    console.log("PASS: drill-down, combined filters, event details, reload, pagination, mobile layout and export");
   } finally {
     await browser?.close();
     if (processHandle?.pid && processHandle.exitCode === null && !processHandle.signalCode) {

@@ -54,6 +54,44 @@ func TestPersistenceCursorLiteralSearchAndRetention(t *testing.T) {
 		t.Fatalf("restart: %v %v", rows, e)
 	}
 }
+func TestCombinedFiltersUseRetainedFieldsBeforePaginating(t *testing.T) {
+	s := openTest(t, Options{Path: filepath.Join(t.TempDir(), "events.db")})
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+	data := []byte(`{"application_id":"shop","host":"[::1]:8443","destination_ip":"::1","method":"GET","status":403,"matches":[{"id":10001},{"id":10002}]}`)
+	legacy := []byte(`{"application_id":"shop","host":"[::1]","method":"GET","status":403,"matches":[{"id":10002},"legacy"]}`)
+	for _, row := range []Record{
+		{ID: "old", Time: now.Add(-3 * time.Minute), Action: "blocked", IP: "::1", Data: data},
+		{ID: "start", Time: now.Add(-2 * time.Minute), Action: "blocked", IP: "::1", Data: data},
+		{ID: "legacy", Time: now.Add(-time.Minute), Action: "blocked", IP: "::1", Data: legacy},
+		{ID: "latest", Time: now.Add(-time.Minute), Action: "blocked", IP: "::1", Data: data},
+		{ID: "mixed", Time: now.Add(-time.Minute), Action: "blocked", IP: "*", Data: data},
+		{ID: "end", Time: now, Action: "blocked", IP: "::1", Data: data},
+	} {
+		if err := s.Append(ctx, row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	flushTest(t, s)
+	q := Query{From: now.Add(-2 * time.Minute), Until: now, Limit: 1, Status: 403,
+		RuleID: 10002, Application: "shop", Action: "blocked", Authority: "[::1]",
+		IP: "::1", DestinationIP: "::1", Method: "GET"}
+	rows, err := s.Query(ctx, q)
+	if err != nil || len(rows) != 1 || rows[0].ID != "latest" {
+		t.Fatalf("first page: %v, %v", rows, err)
+	}
+	q.Before = rows[0].Sequence
+	rows, err = s.Query(ctx, q)
+	if err != nil || len(rows) != 1 || rows[0].ID != "start" {
+		t.Fatalf("next page: %v, %v", rows, err)
+	}
+	q.DestinationIP, q.Limit = "", 10
+	rows, err = s.Query(ctx, q)
+	if err != nil || len(rows) != 2 || rows[0].ID != "legacy" {
+		t.Fatalf("legacy row: %v, %v", rows, err)
+	}
+}
+
 func TestDiskBudgetAndCorruptStartup(t *testing.T) {
 	o := Options{Path: filepath.Join(t.TempDir(), "events.db"), MaxBytes: 4 << 20, MaxRows: 10000}
 	s := openTest(t, o)

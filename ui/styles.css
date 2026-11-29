@@ -759,6 +759,33 @@ textarea {
 #clear-event-action {
   white-space: nowrap;
 }
+.event-advanced {
+  margin: 0 20px 16px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.event-advanced summary {
+  cursor: pointer;
+  padding: 12px;
+}
+.event-advanced form {
+  padding: 0 12px 12px;
+}
+.event-details {
+  padding: 12px 22px 20px;
+  overflow-wrap: anywhere;
+}
+.event-details dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 10px 16px;
+}
+.event-details dt {
+  font-weight: 600;
+}
+.event-details dd {
+  margin: 0;
+}
 .system-details {
   padding: 5px 0;
   margin: 15px 0 24px;

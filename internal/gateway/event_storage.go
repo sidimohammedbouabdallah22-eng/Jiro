@@ -37,6 +37,7 @@ func boundedEvent(e Event) Event {
 	e.Host = clip(e.Host, 320)
 	e.IP = clip(e.IP, 64)
 	e.PeerIP = clip(e.PeerIP, 64)
+	e.DestinationIP = clip(e.DestinationIP, 64)
 	e.ProxyConfigSHA256 = clip(e.ProxyConfigSHA256, 64)
 	e.Method = clip(e.Method, 32)
 	e.Path = clip(e.Path, 2048)

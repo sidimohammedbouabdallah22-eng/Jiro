@@ -13,6 +13,7 @@ let storedEvents = [],
   nextBefore = 0,
   eventSearchTimer,
   eventQueryGeneration = 0;
+let advancedEventFilters = {};
 let auditEntries = [];
 let authenticationOptions = {oidc:false,passkeys:false};
 let currentUser = { role: "viewer", bootstrap: false },
@@ -237,6 +238,11 @@ function navigate(route) {
     const select = $("#event-action");
     select.value = action || "";
     if (!select.value) select.value = "";
+    const saved = history.state?.advancedEventFilters;
+    advancedEventFilters = saved?.owner === eventFilterOwner() ? saved.values : {};
+    const form = $("#event-filters");
+    for (const input of form.querySelectorAll("input"))
+      input.value = advancedEventFilters[input.name] || "";
     if (select.value) {
       $("#event-search").value = "";
       $("#event-application").value = "";
@@ -1035,6 +1041,63 @@ function chart(series) {
   $("#chart-peak").textContent =
     "Peak: " + Math.max(0, ...series.map((b) => b.requests)) + " / min";
 }
+function eventRuleSummary(event) {
+  return event.matches?.[0]?.id || (event.truncated ? "Unavailable" : "No rule match");
+}
+function eventValue(value, fallback = "Unavailable") {
+  return value === "*" ? "Multiple values" : value || fallback;
+}
+function showEventDetails(event) {
+  const timestamp = (value) => new Date(value).toLocaleString([], { timeZoneName: "short" });
+  const statusSource = {
+    gateway: "Jiro",
+    upstream: "Upstream response",
+    internal: "Internal outcome",
+  }[event.status_source] || "source unavailable";
+  const fields = [
+    ["Event ID", event.id],
+    ["First observed", timestamp(event.time)],
+    ["Application", eventValue(event.application_id, "Unassigned")],
+    ["Hostname / authority", eventValue(event.host)],
+    ["HTTP method", eventValue(event.method)],
+    ["Request path", eventValue(event.path)],
+    ["Client IP", eventValue(event.ip)],
+    ["Proxy peer IP", eventValue(event.peer_ip)],
+    ["Listener destination IP", eventValue(event.destination_ip)],
+    ["Action", event.action.replaceAll("_", " ")],
+    ["Reason", eventValue(event.reason)],
+    ["Status", event.status ? event.status + " · " + statusSource : "Unavailable"],
+    ["Policy revision", eventValue(event.policy_revision)],
+    ["Upstream attempt", event.upstream_attempted ? "Attempted" : "None recorded"],
+    ["Selected backend", eventValue(event.upstream_backend)],
+  ];
+  if (event.upstream_error_class) fields.push(["Upstream error", event.upstream_error_class]);
+  if (event.delivery_incomplete) fields.push(["Delivery", "Incomplete"]);
+  if (event.aggregated) {
+    fields.push(["Occurrences", (event.occurrences || 1) + " in this summary"]);
+    if (event.last_seen) fields.push(["Last observed", timestamp(event.last_seen)]);
+  } else if (event.duration_ms > 0) {
+    fields.push(["Latency", event.duration_ms.toLocaleString() + " ms"]);
+  }
+  if (event.truncated) fields.push(["Detail retention", "Some fields were truncated"]);
+  $("#event-detail").replaceChildren(...fields.flatMap(([label, value]) => {
+    const term = document.createElement("dt");
+    const description = document.createElement("dd");
+    term.textContent = label;
+    description.textContent = value;
+    return [term, description];
+  }));
+  const matches = (event.matches || []).map((match) => {
+    const item = document.createElement("li");
+    item.textContent = [match.id, match.message, match.phase ? "Phase " + match.phase : "",
+      match.targets?.join(", ")].filter(Boolean).join(" · ");
+    return item;
+  });
+  $("#event-no-rule").hidden = matches.length > 0;
+  $("#event-no-rule").textContent = event.truncated ? "Rule details unavailable" : "No rule match";
+  $("#event-matches").replaceChildren(...matches);
+  $("#event-dialog").showModal();
+}
 function eventRows(target, items) {
   const rows = items.map((event) => {
     const tr = document.createElement("tr");
@@ -1052,10 +1115,10 @@ function eventRows(target, items) {
         (event.aggregated
           ? ` × ${(event.occurrences || 1).toLocaleString()}`
           : ""),
-      event.ip,
-      `${event.application_id || "Unassigned"} · ${event.method} ${event.path}`,
-      event.status + (event.delivery_incomplete ? " · incomplete" : ""),
-      event.matches?.[0]?.id || "—",
+      eventValue(event.ip),
+      `${eventValue(event.application_id, "Unassigned")} · ${eventValue(event.method)} ${eventValue(event.path)}`,
+      eventValue(event.status) + (event.delivery_incomplete ? " · incomplete" : ""),
+      eventRuleSummary(event),
     ];
     for (let i = 0; i < cells.length; i++) {
       const td = document.createElement("td");
@@ -1075,10 +1138,7 @@ function eventRows(target, items) {
       }
       tr.append(td);
     }
-    const open = () => {
-      $("#event-detail").textContent = JSON.stringify(event, null, 2);
-      $("#event-dialog").showModal();
-    };
+    const open = () => showEventDetails(event);
     tr.addEventListener("click", open);
     tr.addEventListener("keydown", (e) => {
       if (e.key === "Enter") open();
@@ -1102,6 +1162,7 @@ function renderRecentEvents() {
   $("#event-count").textContent = events.length;
 }
 async function loadStoredEvents(append = false) {
+  if (append && !nextBefore) return;
   clearTimeout(eventSearchTimer);
   const generation = ++eventQueryGeneration;
   const action = $("#event-action").value;
@@ -1111,6 +1172,12 @@ async function loadStoredEvents(append = false) {
     action,
     application: $("#event-application").value.trim() || (currentUser.access ? selectedApplicationID : ""),
   });
+  for (const [name, value] of Object.entries(advancedEventFilters)) {
+    query.set(name, name === "from" || name === "until" ? new Date(value).toISOString() : value);
+  }
+  const extraFilters = Object.keys(advancedEventFilters).length;
+  $("#event-active-filters").textContent = extraFilters ? " · " + extraFilters + " applied" : "";
+  if (!append && !document.querySelector('[data-page="events"]').hidden) notice("");
   if (append && nextBefore) query.set("before", nextBefore);
   if (!append) {
     storedEvents = [];
@@ -1137,8 +1204,32 @@ async function loadStoredEvents(append = false) {
   eventRows("#all-events", storedEvents);
   $("#filtered-count").textContent = storedEvents.length + " loaded events";
 }
+function eventFilterOwner() {
+  return currentUser.bootstrap ? "bootstrap" : "account:" + currentUser.username;
+}
+function applyAdvancedEventFilters(values) {
+  advancedEventFilters = values;
+  history.replaceState({
+    ...history.state,
+    advancedEventFilters: { owner: eventFilterOwner(), values },
+  }, "");
+  loadStoredEvents().catch((e) => notice(e.message, true));
+}
+$("#event-filters").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const values = Object.fromEntries(
+    [...new FormData(event.currentTarget)]
+      .map(([name, value]) => [name, value.trim()])
+      .filter(([, value]) => value),
+  );
+  applyAdvancedEventFilters(values);
+});
+$("#event-filters").addEventListener("reset", () => applyAdvancedEventFilters({}));
 $("#event-search").addEventListener("input", () => {
   ++eventQueryGeneration;
+  nextBefore = 0;
+  $("#more-events").hidden = true;
+  $("#export-events").disabled = true;
   clearTimeout(eventSearchTimer);
   eventSearchTimer = setTimeout(
     () => loadStoredEvents().catch((e) => notice(e.message, true)),

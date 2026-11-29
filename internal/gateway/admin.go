@@ -304,7 +304,12 @@ func newAdmin(g *Gateway, token string, authentication *authenticationRuntime) h
 			problem(w, 403, "Select an assigned application")
 			return
 		}
-		page, err := g.QueryEvents(r.Context(), eventstore.Query{Before: before, Limit: limit, Action: q.Get("action"), Search: q.Get("q"), Application: q.Get("application")})
+		filters := eventstore.Query{Before: before, Limit: limit, Action: q.Get("action"), Search: q.Get("q"), Application: q.Get("application")}
+		if err := parseEventFilters(q, &filters); err != nil {
+			problem(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		page, err := g.QueryEvents(r.Context(), filters)
 		if err != nil {
 			problem(w, 503, "Security event storage query failed")
 			return

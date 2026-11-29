@@ -536,13 +536,33 @@
                 </button>
                 <span id="filtered-count" class="muted" role="status"></span>
               </div>
+              <details id="event-advanced" class="event-advanced">
+                <summary>More filters <span id="event-active-filters"></span></summary>
+                <form id="event-filters">
+                  <div class="field-grid">
+                    <label>Hostname<input name="hostname" maxlength="253" placeholder="shop.example.com" /></label>
+                    <label>Client IP<input name="ip" maxlength="64" /></label>
+                    <label>Listener destination IP<input name="destination_ip" maxlength="64" /></label>
+                    <label>HTTP method<input name="method" maxlength="32" placeholder="GET" /></label>
+                    <label>HTTP status<input name="status" type="number" min="100" max="599" /></label>
+                    <label>Rule ID<input name="rule_id" type="number" min="1" max="2147483647" /></label>
+                    <label>From (local time)<input name="from" type="datetime-local" min="1678-01-01T00:00" max="2261-12-31T23:59" /></label>
+                    <label>Before (local time)<input name="until" type="datetime-local" min="1678-01-01T00:00" max="2261-12-31T23:59" /></label>
+                  </div>
+                  <p class="muted">Time filters use the first observation in each retained record.</p>
+                  <div class="dialog-actions">
+                    <button type="reset" class="secondary">Reset more filters</button>
+                    <button type="submit" class="primary">Apply filters</button>
+                  </div>
+                </form>
+              </details>
               <div class="table-wrap">
                 <table>
                   <thead>
                     <tr>
                       <th>TIME</th>
                       <th>ACTION</th>
-                      <th>SOURCE IP</th>
+                      <th>CLIENT IP</th>
                       <th>REQUEST</th>
                       <th>STATUS</th>
                       <th>RULE</th>
@@ -715,12 +735,17 @@
         </footer>
       </div>
     </div>
-    <dialog id="event-dialog">
+    <dialog id="event-dialog" aria-labelledby="event-dialog-title">
       <div class="panel-heading">
-        <h2>Event details</h2>
+        <h2 id="event-dialog-title">Event details</h2>
         <button id="close-dialog" class="secondary">Close</button>
       </div>
-      <pre id="event-detail"></pre>
+      <div class="event-details">
+        <dl id="event-detail"></dl>
+        <h3>Rule matches</h3>
+        <p id="event-no-rule"></p>
+        <ul id="event-matches"></ul>
+      </div>
     </dialog>
     <dialog id="exception-dialog">
       <div class="panel-heading">

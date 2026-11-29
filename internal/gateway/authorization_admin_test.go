@@ -161,14 +161,19 @@ func TestAssignedApplicationsFilterReadsAndMergeWrites(t *testing.T) {
 	if err := g.FlushEvents(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{"/api/v1/events", "/api/v1/events?application=portal", "/api/v1/events/search", "/api/v1/events/search?application=portal", "/api/v1/events/search?application=shop&application=portal"} {
+	for _, path := range []string{"/api/v1/events", "/api/v1/events?application=portal", "/api/v1/events/search", "/api/v1/events/search?application=portal", "/api/v1/events/search?application=shop&application=portal", "/api/v1/events/search?application=portal&hostname=shop.test&status=403"} {
 		if w := securityCall(h, "GET", path, nil, "", cookie); w.Code != 403 {
 			t.Fatal("cross-application query allowed", path, w.Code)
 		}
 	}
-	w = securityCall(h, "GET", "/api/v1/events/search?application=shop", nil, "", cookie)
-	if w.Code != 200 || strings.Contains(w.Body.String(), "portal") {
+	w = securityCall(h, "GET", "/api/v1/events/search?application=shop&hostname=SHOP.TEST.&method=GET&status=403&rule_id=10001", nil, "", cookie)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "/shop-only") || strings.Contains(w.Body.String(), "portal") {
 		t.Fatal("event isolation", w.Code, w.Body)
+	}
+	for _, query := range []string{"ip=bogus", "destination_ip=bogus", "hostname=shop.test:443", "method=bad+method", "status=600", "rule_id=0", "from=2026-01-01", "from=2500-01-01T00:00:00Z", "from=2026-02-01T00:00:00Z&until=2026-01-01T00:00:00Z"} {
+		if response := securityCall(h, "GET", "/api/v1/events/search?application=shop&"+query, nil, "", cookie); response.Code != http.StatusBadRequest {
+			t.Fatal("invalid filter accepted", query, response.Code)
+		}
 	}
 	now := time.Now()
 	_, token, err := g.accounts.CreateToken(g.accounts.List().Revision, "scoped", "shop reader", []string{"policy:read", "events:read"}, now.Add(time.Hour), now, "test", "Scoped automation")

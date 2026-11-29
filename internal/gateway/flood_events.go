@@ -87,6 +87,7 @@ func (g *Gateway) recordOverload(e Event) {
 	current.LastSeen = e.Time
 	if current.Status != e.Status {
 		current.Status = 0
+		current.StatusSource = ""
 		current.Reason = "Aggregated rejections with different status codes"
 	} else if current.Reason != e.Reason && current.Status != 0 {
 		current.Reason = "Aggregated capacity rejections with different reasons"
@@ -96,6 +97,9 @@ func (g *Gateway) recordOverload(e Event) {
 	}
 	if current.PeerIP != e.PeerIP {
 		current.PeerIP = "*"
+	}
+	if current.DestinationIP != e.DestinationIP {
+		current.DestinationIP = "*"
 	}
 	if current.Host != e.Host {
 		current.Host = "*"

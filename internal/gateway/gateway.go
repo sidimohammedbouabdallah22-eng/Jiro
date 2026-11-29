@@ -50,6 +50,8 @@ type Event struct {
 	UpstreamErrorClass string    `json:"upstream_error_class,omitempty"`
 	UpstreamBackend    string    `json:"upstream_backend,omitempty"`
 	Host               string    `json:"host,omitempty"`
+	DestinationIP      string    `json:"destination_ip,omitempty"`
+	StatusSource       string    `json:"status_source,omitempty"`
 	PeerIP             string    `json:"peer_ip,omitempty"`
 	ProxyConfigSHA256  string    `json:"proxy_config_sha256,omitempty"`
 	Occurrences        uint64    `json:"occurrences,omitempty"`
@@ -394,6 +396,18 @@ func (g *Gateway) applyLocked(c Config, validateOnly bool, actor, reason string,
 	return c.clone(), nil
 }
 
+func recordRequestLocation(e *Event, r *http.Request, authority string, legacyRouting bool) {
+	e.Host = authority
+	if legacyRouting {
+		_, e.Host, _ = requestAuthority(r.Host)
+	}
+	if local, ok := r.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr); ok {
+		if ip := local.AddrPort().Addr().Unmap(); ip.IsValid() && !ip.IsUnspecified() {
+			e.DestinationIP = ip.WithZone("").String()
+		}
+	}
+}
+
 func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	g.lifecycle.RLock()
 	if g.closed.Load() {
@@ -408,13 +422,15 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer g.requests.Done()
 	identity := g.proxyTrust.resolve(r)
 	rt, authority, routeStatus := deployment.selectApplication(r)
+	legacyRouting := deployment.config.SchemaVersion == 1
 	if routeStatus != 0 {
 		g.lifecycle.RUnlock()
 		reason := "Request does not match an application hostname"
 		if routeStatus == http.StatusBadRequest {
 			reason = "Invalid application request authority"
 		}
-		evt := Event{ID: fmt.Sprintf("route-%d-%d", time.Now().UnixNano(), g.overloadID.Add(1)), Time: time.Now(), PolicyRevision: deployment.config.Revision, Host: authority, IP: identity.IP, Method: r.Method, Path: r.URL.EscapedPath(), Action: "unrouted", Status: routeStatus, Reason: reason, Matches: []Match{}}
+		evt := Event{ID: fmt.Sprintf("route-%d-%d", time.Now().UnixNano(), g.overloadID.Add(1)), Time: time.Now(), PolicyRevision: deployment.config.Revision, IP: identity.IP, Method: r.Method, Path: r.URL.EscapedPath(), Action: "unrouted", Status: routeStatus, StatusSource: "gateway", Reason: reason, Matches: []Match{}}
+		recordRequestLocation(&evt, r, authority, legacyRouting)
 		if identity.Forwarded {
 			evt.PeerIP = identity.PeerIP
 		}
@@ -467,7 +483,8 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if admission.status != 0 {
 		g.lifecycle.RUnlock()
 		evt := Event{ID: fmt.Sprintf("overload-%d-%d", time.Now().UnixNano(), g.overloadID.Add(1)), Time: time.Now(), IP: identity.IP, PolicyRevision: rt.config.Revision, ApplicationID: rt.config.ApplicationID, Method: r.Method, Path: r.URL.EscapedPath(), Action: "overloaded", Status: 503, Reason: "Process inspection capacity exhausted", Matches: []Match{}}
-		evt.Host = authority
+		evt.StatusSource = "gateway"
+		recordRequestLocation(&evt, r, authority, legacyRouting)
 		if identity.Forwarded {
 			evt.PeerIP = identity.PeerIP
 		}
@@ -495,7 +512,6 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	g.lifecycle.RUnlock()
 	start := admissionStart
 	evt := Event{PolicyRevision: rt.config.Revision, ApplicationID: rt.config.ApplicationID, Time: start, IP: identity.IP, Method: r.Method, Path: r.URL.EscapedPath(), Action: "pass", Status: 200, Matches: []Match{}}
-	evt.Host = authority
 	if identity.Forwarded {
 		evt.PeerIP = identity.PeerIP
 	}
@@ -548,6 +564,9 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			evt.Action = "detected"
 			evt.Reason = "Rules matched in detection mode or below the blocking threshold"
 		}
+		if evt.Action != "pass" {
+			recordRequestLocation(&evt, r, authority, legacyRouting)
+		}
 		evt.Duration = float64(time.Since(start).Microseconds()) / 1000
 		g.record(evt)
 		_ = tx.Close()
@@ -558,6 +577,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	reject := func(status int, reason string) {
 		evt.Action = "blocked"
 		evt.Status = status
+		evt.StatusSource = "gateway"
 		evt.Reason = reason
 		w.Header().Set("X-OpenWAF-Request-ID", evt.ID)
 		http.Error(w, reason, status)
@@ -690,6 +710,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if selected == nil {
 			evt.Action = "error"
 			evt.Status = 503
+			evt.StatusSource = "gateway"
 			evt.Reason = "No upstream backend is currently available"
 			w.Header().Set("Retry-After", "1")
 			http.Error(w, evt.Reason, 503)
@@ -723,11 +744,13 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				evt.Action = "cancelled"
 				if clientContext.Err() == nil {
 					evt.Status = http.StatusServiceUnavailable
+					evt.StatusSource = "gateway"
 					evt.Reason = "Gateway is shutting down"
 					http.Error(w, evt.Reason, evt.Status)
 					return
 				}
 				evt.Status = 499
+				evt.StatusSource = "internal"
 				evt.Reason = "Client cancelled request"
 				return
 			}
@@ -736,6 +759,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				evt.UpstreamErrorClass = upstreamErrorClass(e)
 				evt.Reason = "Upstream connection or response inspection failed"
 				evt.Status = 502
+				evt.StatusSource = "gateway"
 			}
 			http.Error(w, evt.Reason, evt.Status)
 		},
@@ -743,6 +767,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	rp.ModifyResponse = func(resp *http.Response) error {
 		stripConsoleSetCookies(resp.Header)
 		evt.Status = resp.StatusCode
+		evt.StatusSource = "upstream"
 		if tx.IsRuleEngineOff() {
 			return nil
 		}
@@ -758,6 +783,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			evt.Action = "blocked"
 			evt.Status = status
+			evt.StatusSource = "gateway"
 			evt.Reason = "Response blocked by security policy"
 			_ = resp.Body.Close()
 			return errors.New("response interrupted")

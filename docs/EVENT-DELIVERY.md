@@ -36,6 +36,44 @@ Flush and graceful shutdown publish outstanding summaries. An abrupt crash can l
 
 The legacy internal nonblocking Enqueue helper remains for fault-injection tests; the production gateway uses acknowledged Append.
 
+## Investigating retained events
+
+In **Security events**, use **More filters** to narrow the retained history by
+hostname, client IP, listener destination IP, HTTP method, status, rule ID or time.
+These filters combine with the application, action and text filters. **Apply
+filters** restarts the search at the newest matching record. **Load older events**
+continues that search, and **Export loaded JSON** exports the records loaded so
+far. The time controls use the browser's local time. The start is inclusive and
+the end is exclusive, using the first observation in each record.
+
+- **Client IP** comes from the connection or from the configured trusted-proxy
+  profile. **Proxy peer IP** is recorded when Jiro uses that profile to resolve
+  a forwarded client.
+- **Listener destination IP** is the local address of the connection Jiro
+  accepted. A public address translated by NAT may be visible only to the edge
+  device. An upstream attempt and the selected pool member are shown separately
+  when recorded. The event does not claim a resolved upstream socket IP.
+- **Status source** distinguishes a Jiro response, upstream response and internal
+  outcome. Older records may lack a status source or destination IP. Exact
+  filters require a stored value. A summary reports the first and last times,
+  its occurrence count and any fields that had multiple values.
+- Capacity, rate and routing decisions can show **No rule match**. The decision
+  reason is retained when known. The request detail shows the escaped URL path.
+  It excludes query values, cookies, authorization headers and bodies.
+
+The authenticated `GET /api/v1/events/search` endpoint accepts `hostname` (DNS
+name or IP without a port), `ip`, `destination_ip`, `method`, `status`,
+`rule_id`, `from` and `until` (RFC 3339). Keep the filters fixed when passing
+`next_before` as the next page's `before` parameter. Existing application
+assignments apply to every page.
+
+A local Windows benchmark against 10,000 synthetic retained events averaged
+0.19 ms for the broad first page and 0.27 ms for the next page before and after
+the change. A broad read during background ingestion averaged 0.27 ms before
+and 0.29 ms after. The existing narrow text filter averaged about 21 ms on both
+builds. A new selective rule-ID search averaged 27 ms. These are store query
+times for this fixture. This change adds no indexes or schema migration.
+
 ## Retention accounting index
 
 Startup creates the covering `events_size` index in the existing schema-2
