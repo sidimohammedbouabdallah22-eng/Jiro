@@ -164,17 +164,17 @@ func (o *trafficObservation) snapshot(clock func() time.Time) trafficObservation
 	}
 }
 
-func (a *Admin) trafficObservation(w http.ResponseWriter, r *http.Request) {
+func (a *Admin) trafficObservationApplication(w http.ResponseWriter, r *http.Request) (*runtime, *runtime) {
 	query := r.URL.Query()["application"]
 	if len(query) != 1 || !identifier.MatchString(query[0]) {
 		problem(w, http.StatusBadRequest, "Select exactly one application")
-		return
+		return nil, nil
 	}
 	id := query[0]
 	p, _ := a.identity(r)
 	if p.Access != nil && !slices.Contains(p.Access.IDs, id) {
 		problem(w, http.StatusForbidden, "Select an assigned application")
-		return
+		return nil, nil
 	}
 	deployment := a.gateway.active.Load()
 	app := deployment.applications[id]
@@ -183,10 +183,14 @@ func (a *Admin) trafficObservation(w http.ResponseWriter, r *http.Request) {
 	}
 	if app == nil {
 		problem(w, http.StatusNotFound, "Application does not exist")
-		return
+		return nil, nil
 	}
+	return deployment, app
+}
+
+func (app *runtime) trafficSnapshot() trafficObservationSnapshot {
 	snapshot := app.observation.snapshot(time.Now)
-	snapshot.ApplicationID = id
+	snapshot.ApplicationID = app.config.ApplicationID
 	snapshot.PolicyRevision = app.config.Revision
 	snapshot.InspectionMode = app.config.Mode
 	c := app.traffic
@@ -195,6 +199,15 @@ func (a *Admin) trafficObservation(w http.ResponseWriter, r *http.Request) {
 		ClientRequests:      observedRate{c.ClientRequestsPerSecond, c.ClientBurst},
 		ClientBodyKiB:       observedRate{c.ClientBodyKiBPerSecond, c.ClientBodyBurstKiB},
 	}
+	return snapshot
+}
+
+func (a *Admin) trafficObservation(w http.ResponseWriter, r *http.Request) {
+	_, app := a.trafficObservationApplication(w, r)
+	if app == nil {
+		return
+	}
+	snapshot := app.trafficSnapshot()
 	snapshot.Summary = summarizeTraffic(snapshot)
 	snapshot.Breakdown.rank()
 	reply(w, http.StatusOK, snapshot)

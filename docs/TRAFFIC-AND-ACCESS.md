@@ -90,6 +90,37 @@ assignments. The readings show what reached this deployment and how its current
 controls treated that traffic. Capacity testing and recommendations are separate
 steps.
 
+## Advisory application limits
+
+Under **Traffic observation**, open **Calculate application limit**. Enter a
+sustained rate and a burst ceiling from a capacity test that represents the
+same application, deployment, inspection policy and workload mix. Enter
+ceilings that already reserve operating headroom. Verify the burst budget with
+the sustained workload running and keep the capacity evidence for review.
+
+Jiro takes the busiest complete minute, converts its attempts to requests per
+second, adds 20% and rounds up. It estimates the extra request credits needed
+across spans of complete seconds at that rate and adds 20% to those credits,
+rounded up. Counts in adjacent seconds can fall on either side of the same
+boundary, so the burst estimate credits only refill time guaranteed between
+the two buckets.
+
+The calculator uses the observation's initial coverage check and at least
+30 complete seconds with recent traffic. It withholds the proposal when
+admission controls refused requests during the sample, the demand exceeds
+either supplied ceiling, or the burst exceeds the policy budget. It binds the
+result to the observation start and active revision so a restart or policy
+activation requires new input. The supplied ceilings rely on the operator's
+capacity evidence. The calculator compares against the active application
+limits and makes no policy change. Shadow testing with representative traffic
+is a separate step before activation.
+
+The same calculation is available to authorized console sessions via
+`GET /api/v1/traffic-proposal` with `application`, `policy_revision`,
+`started_at`, `sustained_rps`, `burst` and `representative=true`. Use the
+revision and start time from the observation API. The calculation does not
+propose a client limit.
+
 ## Admission shares
 
 A schema-2 deployment with N applications allocates each application up to floor(process concurrency / N) concurrent requests and floor(process buffer budget / N) bytes of connector buffer reservations. The process must have at least one concurrency slot per application. The **application concurrent requests** setting can lower that application's slot ceiling. **Client concurrent requests** limits simultaneous admitted requests from one validated client IP. Zero uses the application ceiling without an additional client limit.

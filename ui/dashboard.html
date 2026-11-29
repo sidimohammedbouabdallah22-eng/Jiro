@@ -317,6 +317,7 @@
                     </table>
                   </div>
                   <p id="traffic-observation-coverage"></p>
+                  <button id="open-traffic-proposal" type="button" class="secondary">Calculate application limit</button>
                   <details>
                     <summary>Demand and bursts</summary>
                     <p class="muted">Values show attempted / admitted requests in complete intervals. At least 95% of intervals have a count at or below P95. Busy P95 uses intervals with attempts.</p>
@@ -780,6 +781,27 @@
         </footer>
       </div>
     </div>
+    <dialog id="traffic-proposal-dialog" aria-labelledby="traffic-proposal-title">
+      <div class="panel-heading">
+        <h2 id="traffic-proposal-title">Advisory application limit</h2>
+        <button id="close-traffic-proposal" type="button" class="secondary">Close</button>
+      </div>
+      <form id="traffic-proposal-form" class="dialog-form">
+        <p id="traffic-proposal-scope" class="muted"></p>
+        <p>Use a capacity test for this deployment, inspection policy and representative workload. Enter ceilings that already reserve operating headroom.</p>
+        <div class="field-grid">
+          <label>Measured sustained ceiling (requests/sec)<input id="traffic-capacity-rate" type="number" min="1" max="100000" required /></label>
+          <label>Measured burst ceiling (request credits)<input id="traffic-capacity-burst" type="number" min="1" max="100000" required /><small>Use a burst tested while serving the sustained workload.</small></label>
+        </div>
+        <label><input id="traffic-capacity-confirmed" type="checkbox" required /> This observation includes representative business traffic and bursts, and the ceilings come from testing this deployment and policy.</label>
+        <div class="dialog-actions"><button id="calculate-traffic-proposal" type="submit" class="primary">Calculate proposal</button></div>
+        <div id="traffic-proposal-result" role="status" hidden>
+          <p id="traffic-proposal-status"></p>
+          <p id="traffic-proposal-values"></p>
+          <ul id="traffic-proposal-blockers"></ul>
+        </div>
+      </form>
+    </dialog>
     <dialog id="event-dialog" aria-labelledby="event-dialog-title">
       <div class="panel-heading">
         <h2 id="event-dialog-title">Event details</h2>

@@ -255,6 +255,16 @@ async function main(binary) {
     await page.waitForFunction(() =>
       document.querySelector("#traffic-observation-burst").textContent.includes("2 attempted / 1 admitted"),
     );
+    await page.getByRole("button", { name: "Calculate application limit" }).click();
+    const proposal = page.getByRole("dialog", { name: "Advisory application limit" });
+    await proposal.getByLabel("Measured sustained ceiling (requests/sec)").fill("20");
+    await proposal.getByLabel("Measured burst ceiling (request credits)").fill("40");
+    await proposal.getByRole("checkbox").check();
+    await proposal.getByRole("button", { name: "Calculate proposal" }).click();
+    await proposal.getByText("Proposal withheld.", { exact: true }).waitFor();
+    assert.match(await proposal.innerText(), /Existing admission limits refused traffic/);
+    assert.match(await proposal.innerText(), /Current: 1 req\/s · burst 1/);
+    await proposal.getByRole("button", { name: "Close" }).click();
     assert.deepEqual(errors, []);
     console.log("PASS: drill-down, filters, rate-limit attribution, per-app traffic observation, reload, pagination, mobile layout and export");
   } finally {
