@@ -1,11 +1,17 @@
 package gateway
 
 import (
+	"cmp"
 	"net/http"
 	"slices"
 	"strconv"
 	"time"
 )
+
+type trafficTraceArrival struct {
+	offset int64
+	alias  uint16
+}
 
 type trafficTraceSnapshot struct {
 	PolicyRevision uint64    `json:"policy_revision"`
@@ -13,6 +19,22 @@ type trafficTraceSnapshot struct {
 	Captured       int       `json:"captured"`
 	Dropped        uint64    `json:"dropped"`
 	Offsets        []int64   `json:"offsets_ns"`
+	ClientAliases  []uint16  `json:"client_aliases"`
+	arrivals       []trafficTraceArrival
+}
+
+// Called under the observation lock. Ambiguous forwarding gets alias zero.
+func (o *trafficObservation) recordTraceArrival(at time.Time, identity clientIdentity) {
+	var alias uint16
+	if identity.KnownIP && !identity.Invalid && (identity.Forwarded || !identity.TrustedPeer) {
+		key := o.breakdown.fingerprint("client", identity.IP)
+		alias = o.traceClients[key]
+		if alias == 0 {
+			alias = uint16(len(o.traceClients) + 1)
+			o.traceClients[key] = alias
+		}
+	}
+	o.trace = append(o.trace, trafficTraceArrival{offset: max(0, at.Sub(o.started).Nanoseconds()), alias: alias})
 }
 
 func (o *trafficObservation) traceSnapshot(after int, revision uint64) (trafficTraceSnapshot, int) {
@@ -26,8 +48,8 @@ func (o *trafficObservation) traceSnapshot(after int, revision uint64) (trafficT
 	}
 	return trafficTraceSnapshot{
 		PolicyRevision: revision, StartedAt: o.started.UTC(), Captured: len(o.trace),
-		Dropped: o.totals.Attempted - uint64(len(o.trace)),
-		Offsets: append([]int64{}, o.trace[after:]...),
+		Dropped:  o.totals.Attempted - uint64(len(o.trace)),
+		arrivals: append([]trafficTraceArrival{}, o.trace[after:]...),
 	}, http.StatusOK
 }
 
@@ -50,12 +72,12 @@ func (a *Admin) trafficTrace(w http.ResponseWriter, r *http.Request) {
 		problem(w, status, "Trace capture disabled or cursor outside captured rows")
 		return
 	}
-	slices.Sort(trace.Offsets)
-	if len(trace.Offsets) > 0 {
-		first := trace.Offsets[0]
-		for i := range trace.Offsets {
-			trace.Offsets[i] -= first
-		}
+	slices.SortStableFunc(trace.arrivals, func(a, b trafficTraceArrival) int { return cmp.Compare(a.offset, b.offset) })
+	trace.Offsets = make([]int64, 0, len(trace.arrivals))
+	trace.ClientAliases = make([]uint16, 0, len(trace.arrivals))
+	for _, arrival := range trace.arrivals {
+		trace.Offsets = append(trace.Offsets, arrival.offset-trace.arrivals[0].offset)
+		trace.ClientAliases = append(trace.ClientAliases, arrival.alias)
 	}
 	reply(w, http.StatusOK, trace)
 }

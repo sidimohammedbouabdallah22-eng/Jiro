@@ -3,7 +3,9 @@ package gateway
 import (
 	"encoding/json"
 	"net/http"
+	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -12,7 +14,9 @@ import (
 func TestTrafficReplayMatchesApplicationAdmission(t *testing.T) {
 	offsets := []replayOffset{0, 0, 0, 200000000, 499999999, 500000000, 500000000, 1000000000, 60000000000, 60000000000}
 	current, candidate := observedRate{1, 1}, observedRate{2, 2}
-	result := replayApplicationLimits(offsets, current, candidate)
+	currentControls := TrafficControls{RequestsPerSecond: current.PerSecond, Burst: current.Burst}
+	candidateControls := TrafficControls{RequestsPerSecond: candidate.PerSecond, Burst: candidate.Burst}
+	result := replayTrafficLimits(offsets, nil, currentControls, candidateControls)
 	for _, test := range []struct {
 		rate observedRate
 		rows []int
@@ -35,9 +39,61 @@ func TestTrafficReplayMatchesApplicationAdmission(t *testing.T) {
 			t.Fatalf("rate %+v replay=%v live=%v", test.rate, test.rows, actual)
 		}
 	}
-	disabled := replayApplicationLimits(offsets, observedRate{}, candidate)
+	disabled := replayTrafficLimits(offsets, nil, TrafficControls{}, candidateControls)
 	if len(disabled.CurrentRefused) != 0 || disabled.NewlyRefused != len(disabled.CandidateRefused) {
 		t.Fatal("incorrect comparison against a disabled current limit", disabled)
+	}
+}
+
+func TestCombinedReplayMatchesLiveAdmissionAndSharedIP(t *testing.T) {
+	offsets := []replayOffset{0, 0, 0, 500000000, 1000000000, 1000000000}
+	aliases := []uint16{1, 1, 2, 1, 2, 1}
+	current := TrafficControls{RequestsPerSecond: 1, Burst: 1, ClientRequestsPerSecond: 1, ClientBurst: 1}
+	candidate := TrafficControls{RequestsPerSecond: 2, Burst: 2, ClientRequestsPerSecond: 1, ClientBurst: 1}
+	report := replayTrafficLimits(offsets, aliases, current, candidate)
+	for _, test := range []struct {
+		config  TrafficControls
+		refused []int
+		causes  map[string][]int
+	}{{current, report.CurrentRefused, report.CurrentCauses}, {candidate, report.CandidateRefused, report.CandidateCauses}} {
+		budget := &resourceBudget{limits: ResourceLimits{}.defaults()}
+		var refused []int
+		causes := map[string][]int{}
+		for i, offset := range offsets {
+			outcome := budget.admit("shop", strconv.Itoa(int(aliases[i])), 4, test.config, 1, time.Unix(0, int64(offset)))
+			if outcome.status == 429 {
+				refused = append(refused, i+1)
+				key := outcome.rateRefusal.eventKey()
+				causes[key] = append(causes[key], i+1)
+			} else if outcome.status == 0 {
+				outcome.release()
+			} else {
+				t.Fatal(outcome)
+			}
+		}
+		if !slices.Equal(refused, test.refused) || !reflect.DeepEqual(causes, test.causes) {
+			t.Fatalf("combined replay differed from live admission: %v %v", refused, causes)
+		}
+	}
+	if !slices.Equal(report.CurrentCauses["application_requests+client_requests"], []int{2, 4}) ||
+		!slices.Equal(report.CandidateCauses["client_requests"], []int{2, 4}) ||
+		report.ClientImpact[0].Alias != 1 || report.ClientImpact[0].CandidateRefused != 2 {
+		t.Fatalf("shared-IP cause misattributed: %+v", report)
+	}
+}
+
+func TestCombinedReplayModelsClientTrackingExpiry(t *testing.T) {
+	offsets := make([]replayOffset, maxClientBuckets+2)
+	aliases := make([]uint16, len(offsets))
+	for i := range aliases {
+		aliases[i] = uint16(i + 1)
+	}
+	offsets[len(offsets)-1] = replayOffset(11 * time.Minute)
+	candidate := TrafficControls{RequestsPerSecond: 10000, Burst: 10000, ClientRequestsPerSecond: 1, ClientBurst: 1}
+	report := replayTrafficLimits(offsets, aliases, TrafficControls{}, candidate)
+	if !slices.Equal(report.CandidateCauses["client_tracking_capacity"], []int{maxClientBuckets + 1}) ||
+		report.NewlyRefused != 1 {
+		t.Fatalf("client tracking expiry diverged: %v", report.CandidateCauses)
 	}
 }
 
@@ -97,4 +153,17 @@ func TestTrafficReplayAPIIsBoundedAndLeavesLiveStateAlone(t *testing.T) {
 	bad = request
 	bad.StartedAt = bad.StartedAt.Add(-time.Second)
 	run(bad, http.StatusConflict)
+	bad = request
+	bad.ClientAliases = []uint16{1, 0, 2, 1}
+	run(bad, http.StatusBadRequest)
+	bad.ClientAliases = []uint16{1, 2}
+	run(bad, http.StatusBadRequest)
+	bad.ClientAliases = nil
+	bad.CandidateClient = &observedRate{1, 1}
+	run(bad, http.StatusBadRequest)
+	bad.ClientAliases = []uint16{1, 1, 2, 1}
+	if err := json.Unmarshal(run(bad, http.StatusOK), &result); err != nil ||
+		!slices.Equal(result.CandidateCauses["client_requests"], []int{2, 4}) {
+		t.Fatalf("combined replay endpoint: %+v, %v", result, err)
+	}
 }

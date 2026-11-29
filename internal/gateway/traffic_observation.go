@@ -51,12 +51,13 @@ type trafficWindow struct {
 }
 
 type trafficObservation struct {
-	mu        sync.Mutex
-	started   time.Time
-	totals    trafficCounts
-	windows   [3]trafficWindow
-	breakdown *trafficBreakdown
-	trace     []int64
+	mu           sync.Mutex
+	started      time.Time
+	totals       trafficCounts
+	windows      [3]trafficWindow
+	breakdown    *trafficBreakdown
+	trace        []trafficTraceArrival
+	traceClients map[[16]byte]uint16
 }
 
 type trafficSample struct {
@@ -102,7 +103,8 @@ func (deployment *runtime) startTrafficObservations(at time.Time, traceRows int)
 	initialize := func(app *runtime) {
 		app.observation = newTrafficObservation(at, app)
 		if traceRows > 0 {
-			app.observation.trace = make([]int64, 0, traceRows)
+			app.observation.trace = make([]trafficTraceArrival, 0, traceRows)
+			app.observation.traceClients = make(map[[16]byte]uint16)
 		}
 	}
 	if deployment.config.SchemaVersion == 1 {
@@ -127,7 +129,7 @@ func (o *trafficObservation) recordAttempt(at time.Time, identity clientIdentity
 	defer o.mu.Unlock()
 	o.count(at, trafficAttempted)
 	if len(o.trace) < cap(o.trace) {
-		o.trace = append(o.trace, max(0, at.Sub(o.started).Nanoseconds()))
+		o.recordTraceArrival(at, identity)
 	}
 	o.breakdown.record(identity, o.breakdown.route(r.Method, r.URL.Path))
 }

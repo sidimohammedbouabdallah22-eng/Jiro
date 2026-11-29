@@ -36,16 +36,17 @@ func TestTrafficTraceIsOptInBoundedAndReplayReady(t *testing.T) {
 	app := g.active.Load().applications["shop"]
 	request := httptest.NewRequest(http.MethodGet, "/private-fixture-parameter", nil)
 	identity := clientIdentity{IP: "192.0.2.17", KnownIP: true}
-	for _, offset := range []time.Duration{13 * time.Nanosecond, 3 * time.Nanosecond, 29 * time.Nanosecond} {
-		app.observation.recordAttempt(app.observation.started.Add(offset), identity, request)
-	}
+	second := clientIdentity{IP: "192.0.2.21", KnownIP: true}
+	app.observation.recordAttempt(app.observation.started.Add(13*time.Nanosecond), identity, request)
+	app.observation.recordAttempt(app.observation.started.Add(3*time.Nanosecond), second, request)
+	app.observation.recordAttempt(app.observation.started.Add(29*time.Nanosecond), identity, request)
 	trace := read("", http.StatusOK)
 	if trace.PolicyRevision != cfg.Revision || trace.Captured != 2 || trace.Dropped != 1 ||
-		!slices.Equal(trace.Offsets, []int64{0, 10}) {
+		!slices.Equal(trace.Offsets, []int64{0, 10}) || !slices.Equal(trace.ClientAliases, []uint16{2, 1}) {
 		t.Fatalf("unexpected capture: %+v", trace)
 	}
 	next := read("&after=1", http.StatusOK)
-	if !slices.Equal(next.Offsets, []int64{0}) {
+	if !slices.Equal(next.Offsets, []int64{0}) || !slices.Equal(next.ClientAliases, []uint16{2}) {
 		t.Fatalf("capture cursor did not produce rebased offsets: %+v", next)
 	}
 	read("&after=3", http.StatusConflict)
@@ -56,5 +57,11 @@ func TestTrafficTraceIsOptInBoundedAndReplayReady(t *testing.T) {
 	reset := read("", http.StatusOK)
 	if reset.Captured != 0 || reset.Dropped != 0 || reset.PolicyRevision <= trace.PolicyRevision || !reset.StartedAt.After(trace.StartedAt) {
 		t.Fatalf("trace survived policy activation: %+v", reset)
+	}
+	nextApp := g.active.Load().applications["shop"]
+	nextApp.observation.recordAttempt(time.Now(), clientIdentity{IP: "192.0.2.1", KnownIP: true, TrustedPeer: true}, request)
+	nextApp.observation.recordAttempt(time.Now(), second, request)
+	if got := read("", http.StatusOK); !slices.Equal(got.ClientAliases, []uint16{0, 1}) {
+		t.Fatalf("ambiguous request or new alias was misclassified: %+v", got)
 	}
 }

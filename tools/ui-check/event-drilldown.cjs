@@ -286,6 +286,14 @@ async function main(binary) {
     assert.deepEqual(replay.current_refused_rows, [2, 3, 4]);
     assert.equal(replay.newly_refused, 0);
     assert.equal(replay.no_longer_refused, 2);
+    await proposal.getByLabel("Arrival trace (JSON)").setInputFiles({
+      name: "shared-ip-trace.json", mimeType: "application/json",
+      buffer: Buffer.from('{"offsets_ns":[0,0,0,500000000],"client_aliases":[1,1,2,1]}'),
+    });
+    await proposal.getByLabel("Candidate client requests/sec").fill("1");
+    await proposal.getByLabel("Candidate client burst").fill("1");
+    await proposal.getByRole("button", { name: "Run shadow replay" }).click();
+    await proposal.getByText(/Candidate causes: Client request limit × 2.*Most affected client alias: 1/).waitFor();
     await proposal.getByRole("button", { name: "Close" }).click();
     assert.deepEqual(errors, []);
     console.log("PASS: drill-down, filters, rate-limit attribution, per-app traffic observation, reload, pagination, mobile layout and export");

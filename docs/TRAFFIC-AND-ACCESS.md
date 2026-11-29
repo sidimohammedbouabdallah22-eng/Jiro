@@ -121,28 +121,40 @@ The same calculation is available to authorized console sessions via
 revision and start time from the observation API. The calculation does not
 propose a client limit.
 
-## Shadow replay of application limits
+## Shadow replay of request limits
 
 After calculating a candidate, use **Shadow replay** in the same dialog. Upload
 a JSON array of arrival offsets from a separate run of representative
 workflows. Use integer nanoseconds from the first arrival, in arrival order.
 Equal timestamps are allowed. For example, `[0, 0, 500000000]` represents two
 arrivals together and one half a second later. The trace can contain up to
-8,000 timestamps, span up to 24 hours and fit within 128 KiB. Keep workflow
+8,000 timestamps, span up to 24 hours and fit within 192 KiB. Keep workflow
 labels separately if you want to match results to individual business actions.
 
-The replay compares two independent, full-at-start application token buckets
-using the same refill and debit logic as live admission. The console shows
+The replay starts each policy's buckets full and uses Jiro's live request
+admission logic with independent state for each policy. The console shows
 refusals under the current limit and the candidate, and how many decisions
 changed. The download includes every refused row number, starting at 1. The
-result covers the submitted trace and the application request bucket. Client
-limits, body budgets, concurrency, inspection and backend behavior require
-separate evaluation. A zero-refusal replay only describes that trace.
+result covers the submitted trace. A zero-refusal replay only describes that
+trace.
+
+Upload a JSON object containing `offsets_ns` and its parallel
+`client_aliases` array to replay both buckets. Each alias represents one
+effective client IP. Users sharing an office NAT can share the same alias and
+consume the same credits. Enter a candidate client rate and burst to compare
+against the active pair, or leave both fields blank to carry the current client
+limit forward. Explicit zeroes model a disabled client limit. The replay
+reports refusal rows for the application bucket, client bucket, both, or
+client tracking capacity. It also lists the most affected aliases. Body
+budgets, concurrency, inspection and backend behavior remain separate tests.
 
 Operators and administrators can call `POST /api/v1/traffic-replay?application=<id>`
 within their application permissions. Send `policy_revision`, `started_at`,
 `candidate` with `per_second` and `burst`, `separate_sample: true`, and
 `offsets_ns`. Use the observation revision and start time from the proposal.
+For combined replay, also send `client_aliases` and optionally
+`candidate_client` with `per_second` and `burst`. Trace rows with zero or
+missing client attribution are eligible for application-only replay.
 Reopening the calculator after an observation reset requires current evidence.
 Jiro records the administration action and result status in its audit trail.
 The trace stays in memory for the calculation. Replay sends no application
@@ -154,8 +166,10 @@ Set `OPENWAF_TRAFFIC_TRACE_ROWS` to a number from 1 to 8,000 when starting an
 isolated Jiro instance. The default of 0 disables capture. The first requests
 routed to each application are timestamped at the gateway's admission entry,
 before waiting, inspection and forwarding. Capture keeps offsets in memory
-and records no request paths, client addresses or payloads. A policy activation
-or restart starts a fresh trace.
+and assigns numeric aliases within the observation using the effective client
+identity. The trace excludes request paths, raw client addresses and payloads.
+Alias zero indicates incomplete attribution. A policy activation or restart
+starts a fresh trace with independent aliases.
 
 Operators and administrators can read
 `GET /api/v1/traffic-trace?application=<id>` within their application
@@ -163,9 +177,9 @@ assignments. Capture the response's revision, start time and `captured` count
 after warm-up completes. Run the independent workflows, wait for outstanding
 requests to finish, and retrieve the same endpoint with `after=<captured>`.
 Check that revision and start time match, `dropped` is zero and the number of
-offsets equals the number of requests sent. Save the returned `offsets_ns`
-array as the shadow replay file. A full capture increments `dropped` and
-preserves the recorded prefix.
+offsets equals the number of requests sent. Save the response as the combined
+replay file, or save only `offsets_ns` for application-only replay. A full
+capture increments `dropped` and preserves the recorded prefix.
 
 On 29 November 2026, the isolated business replicas each recorded 48 arrivals
 over 12.75 seconds with zero dropped timestamps. Dolibarr served navigation
@@ -174,6 +188,12 @@ storefront searches. At 1 request/sec with burst 1, replay refused 40 of 48
 attempts per app. At 4 requests/sec with burst 4, replay refused zero. These
 are functional checks of capture and replay. Capacity qualification requires
 longer runs and broader business workflows.
+
+A second run used one effective client IP per app to model a shared office
+address. Each app captured all 48 requests. With the application pair fixed
+at 4 requests/sec and burst 4, the client pair 2/2 refused 24 requests per app.
+Every refusal came from the client bucket. The client pair 4/4 refused zero
+on these traces.
 
 ## Admission shares
 

@@ -249,6 +249,8 @@ function resetTrafficReplay() {
   $("#traffic-replay-controls").hidden = true;
   $("#traffic-replay-trace").value = "";
   $("#traffic-replay-separate").checked = false;
+  $("#traffic-replay-client-rate").value = "";
+  $("#traffic-replay-client-burst").value = "";
   $("#traffic-replay-status").textContent = "";
   $("#export-traffic-replay").hidden = true;
   $("#run-traffic-replay").disabled = false;
@@ -335,24 +337,38 @@ $("#run-traffic-replay").addEventListener("click", async () => {
   const button = $("#run-traffic-replay");
   const file = $("#traffic-replay-trace").files[0];
   const separate = $("#traffic-replay-separate").checked;
+  const clientRate = $("#traffic-replay-client-rate").value;
+  const clientBurst = $("#traffic-replay-client-burst").value;
   const sameCandidate = () => sample === proposalObservation && candidate === trafficReplayCandidate;
   const stillCurrent = () => sameCandidate() && $("#traffic-replay-trace").files[0] === file &&
-    $("#traffic-replay-separate").checked === separate;
+    $("#traffic-replay-separate").checked === separate &&
+    $("#traffic-replay-client-rate").value === clientRate && $("#traffic-replay-client-burst").value === clientBurst;
   trafficReplayReport = null;
   $("#export-traffic-replay").hidden = true;
-  if (!file || file.size > 128 * 1024 || !separate) {
-    output.textContent = "Choose a trace no larger than 128 KiB and confirm that it is a separate sample.";
+  if (!file || file.size > 192 * 1024 || !separate) {
+    output.textContent = "Choose a trace no larger than 192 KiB and confirm that it is a separate sample.";
     return;
   }
   button.disabled = true;
   output.textContent = "Running shadow replay…";
   try {
-    const offsets = JSON.parse(await file.text());
+    const trace = JSON.parse(await file.text());
     if (!stillCurrent()) return;
+    const offsets = Array.isArray(trace) ? trace : trace?.offsets_ns;
+    const aliases = Array.isArray(trace) ? undefined : trace?.client_aliases;
     if (!Array.isArray(offsets) || offsets.length === 0 || offsets.length > 8000 ||
         offsets.some((value, i) => !Number.isSafeInteger(value) || value < 0 || (i && offsets[i-1] > value)) ||
         offsets[0] !== 0 || offsets.at(-1) > 86400000000000) {
       throw new Error("Use an ordered JSON array of 1–8,000 integer nanosecond offsets starting at zero and spanning up to 24 hours.");
+    }
+    if (trace?.dropped > 0) throw new Error("This capture dropped arrivals. Record a shorter qualifying trace.");
+    if (aliases !== undefined && (!Array.isArray(aliases) || aliases.length !== offsets.length ||
+        aliases.some((alias) => !Number.isSafeInteger(alias) || alias < 1 || alias > 8000))) {
+      throw new Error("Combined replay requires one attributed client alias from 1 to 8,000 per arrival.");
+    }
+    const hasClientCandidate = clientRate !== "" || clientBurst !== "";
+    if (hasClientCandidate && (!aliases || clientRate === "" || clientBurst === "")) {
+      throw new Error("Supply both proposed client values and a trace with client aliases.");
     }
     const report = await api("traffic-replay?" + new URLSearchParams({ application: sample.application_id }), "POST", {
       policy_revision: sample.policy_revision,
@@ -360,26 +376,37 @@ $("#run-traffic-replay").addEventListener("click", async () => {
       candidate,
       separate_sample: separate,
       offsets_ns: offsets,
+      client_aliases: aliases,
+      candidate_client: hasClientCandidate ? { per_second: Number(clientRate), burst: Number(clientBurst) } : undefined,
     });
     if (!stillCurrent()) return;
     const outcome = (rows) => rows.length.toLocaleString() + " (" +
       (rows.length / report.attempts).toLocaleString(undefined, { style: "percent", maximumFractionDigits: 2 }) + ")";
     const first = report.candidate_refused_rows.slice(0, 10);
-    output.textContent = report.attempts.toLocaleString() + " attempts · Current application bucket refused " +
+    output.textContent = report.attempts.toLocaleString() + " attempts · " +
+      (report.candidate_client ? "Current application and client buckets refused " : "Current application bucket refused ") +
       outcome(report.current_refused_rows) + " · Candidate refused " +
       outcome(report.candidate_refused_rows) + " · Newly refused " +
       report.newly_refused.toLocaleString() + " · No longer refused " +
       report.no_longer_refused.toLocaleString() +
       (first.length ? " · First candidate refusal rows: " + first.join(", ") : "");
+    if (report.candidate_client) {
+      const causes = Object.entries(report.candidate_refusal_causes)
+        .map(([cause, rows]) => rateCauseLabel(cause) + " × " + rows.length.toLocaleString());
+      if (causes.length) output.textContent += " · Candidate causes: " + causes.join(", ");
+      const group = report.client_impact?.[0];
+      if (group?.candidate_refused > 0) output.textContent += " · Most affected client alias: " + group.alias +
+        " (" + group.candidate_refused + " of " + group.attempts + " attempts refused). An alias may represent a shared IP.";
+    }
     trafficReplayReport = report;
     $("#export-traffic-replay").hidden = false;
   } catch (error) {
-    if (stillCurrent()) output.textContent = error instanceof SyntaxError ? "The trace must be a JSON array." : error.message;
+    if (stillCurrent()) output.textContent = error instanceof SyntaxError ? "The trace must contain valid JSON." : error.message;
   } finally {
     if (sameCandidate()) button.disabled = false;
   }
 });
-for (const id of ["#traffic-replay-trace", "#traffic-replay-separate"]) {
+for (const id of ["#traffic-replay-trace", "#traffic-replay-separate", "#traffic-replay-client-rate", "#traffic-replay-client-burst"]) {
   $(id).addEventListener("change", () => {
     trafficReplayReport = null;
     $("#traffic-replay-status").textContent = "";
@@ -1368,17 +1395,19 @@ function eventRuleSummary(event) {
 function eventValue(value, fallback = "Unavailable") {
   return value === "*" ? "Multiple values" : value || fallback;
 }
-function rateLimitBreakdown(event) {
+function rateCauseLabel(key) {
   const labels = {
     application_requests: "Application request limit",
     client_requests: "Client request limit",
     client_body_bytes: "Client body-byte limit",
     client_tracking_capacity: "Client tracking capacity",
   };
+  return key.split("+").map((cause) => labels[cause] || "Unknown cause").join(" + ");
+}
+function rateLimitBreakdown(event) {
   const groups = Object.entries(event.rate_limit_breakdown || {}).sort();
   return groups.map(([key, count]) => {
-    const group = key.split("+").map((cause) => labels[cause] || "Unknown cause").join(" + ");
-    return group + " × " + count.toLocaleString();
+    return rateCauseLabel(key) + " × " + count.toLocaleString();
   }).join(" · ") || "Unavailable for this event";
 }
 function showEventDetails(event) {

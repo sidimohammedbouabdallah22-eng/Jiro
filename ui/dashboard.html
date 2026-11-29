@@ -802,9 +802,13 @@
         </div>
         <fieldset id="traffic-replay-controls" hidden>
           <legend>Shadow replay</legend>
-          <p>Use a separate trace of representative requests. Upload a JSON array of up to 8,000 arrival offsets in nanoseconds, starting at zero.</p>
+          <p>Use a separate trace of representative requests. Upload an arrival-offset array for application-only replay, or a captured JSON trace with client aliases to compare both limits.</p>
           <label>Arrival trace (JSON)<input id="traffic-replay-trace" type="file" accept=".json,application/json" /></label>
           <label><input id="traffic-replay-separate" type="checkbox" /> This trace comes from a separate run of representative workflows.</label>
+          <div class="field-grid">
+            <label>Candidate client requests/sec<input id="traffic-replay-client-rate" type="number" min="0" max="100000" /><small>Leave both client fields blank to use the active client limit in a trace with aliases.</small></label>
+            <label>Candidate client burst<input id="traffic-replay-client-burst" type="number" min="0" max="100000" /><small>Enter zero in both fields to test turning off the client limit.</small></label>
+          </div>
           <div class="dialog-actions">
             <button id="run-traffic-replay" type="button" class="secondary">Run shadow replay</button>
             <button id="export-traffic-replay" type="button" class="secondary" hidden>Download replay results</button>

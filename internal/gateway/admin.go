@@ -533,7 +533,11 @@ func (a *Admin) issueSession(w http.ResponseWriter, r *http.Request, p principal
 	return true
 }
 func decode(w http.ResponseWriter, r *http.Request, v any) error {
-	r.Body = http.MaxBytesReader(w, r.Body, 128<<10)
+	return decodeLimited(w, r, v, 128<<10)
+}
+
+func decodeLimited(w http.ResponseWriter, r *http.Request, v any, limit int64) error {
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	d := json.NewDecoder(r.Body)
 	d.DisallowUnknownFields()
 	if err := d.Decode(v); err != nil {

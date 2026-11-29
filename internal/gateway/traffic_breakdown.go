@@ -111,17 +111,21 @@ func (b *trafficBreakdown) route(method, path string) routeName {
 	if known, exists := b.knownPaths[routeName{method: method, path: path}]; exists {
 		return routeName{method: method, path: known}
 	}
+	return routeName{method: method, id: b.fingerprint(method, path)}
+}
+
+func (b *trafficBreakdown) fingerprint(domain, value string) [16]byte {
 	h := &b.hasher
-	data := append(h.input[:0], method...)
+	data := append(h.input[:0], domain...)
 	data = append(data, 0)
-	pathHash := sha256.Sum256([]byte(path))
-	data = append(data, pathHash[:]...)
+	valueHash := sha256.Sum256([]byte(value))
+	data = append(data, valueHash[:]...)
 	h.Reset()
 	h.Write(data)
 	digest := h.Sum(h.digest[:0])
 	var id [16]byte
 	copy(id[:], digest)
-	return routeName{method: method, id: id}
+	return id
 }
 
 func (b *trafficBreakdown) record(identity clientIdentity, route routeName) {
