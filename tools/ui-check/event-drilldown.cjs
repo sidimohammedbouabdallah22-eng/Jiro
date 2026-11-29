@@ -233,6 +233,11 @@ async function main(binary) {
     const observedTotals = page.getByRole("row", { name: /^Since observation began/ }).getByRole("cell");
     await page.locator('#traffic-observation-data[data-application="primary"]').waitFor();
     assert.deepEqual(await observedTotals.allTextContents(), ["103", "103", "0", "0", "0"]);
+    await page.getByText("Busiest clients and routes", { exact: true }).click();
+    assert.match(await page.locator("#traffic-client-warning").innerText(), /may represent shared NAT or one busy client/);
+    assert.deepEqual(await page.locator("#traffic-client-groups td").allTextContents(), ["127.0.0.1", "103", "100%"]);
+    assert.match(await page.locator("#traffic-route-groups").innerText(), /GET Route [a-f0-9]{32}/);
+    assert.doesNotMatch(await page.locator("#traffic-route-groups").innerText(), /blocked-fixture|private-fixture-value/);
     await appSelector.selectOption("rate-fixture");
     await page.locator('#traffic-observation-data[data-application="rate-fixture"]').waitFor();
     assert.deepEqual(await observedTotals.allTextContents(), ["2", "1", "1", "0", "0"]);

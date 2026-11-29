@@ -184,6 +184,51 @@ function renderTrafficSummary(summary) {
   $("#traffic-observation-coverage").textContent = context.join(" · ") + ". " +
     (warnings.join(" ") || "Sample meets the initial coverage check.");
 }
+function renderTrafficGroups(target, groups) {
+  const rows = groups.items.map(({ label, attempts }) => {
+    const row = document.createElement("tr");
+    const amount = (groups.approximate ? "≥" : "") + attempts.toLocaleString();
+    const share = Math.floor(attempts / groups.total * 1000) / 10;
+    for (const value of [label, amount, (groups.approximate ? "≥" : "") + share.toLocaleString() + "%"]) {
+      const cell = document.createElement("td");
+      cell.textContent = value;
+      row.append(cell);
+    }
+    return row;
+  });
+  if (rows.length === 0) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 3;
+    cell.textContent = "No retained groups.";
+    row.append(cell);
+    rows.push(row);
+  }
+  $(target).replaceChildren(...rows);
+}
+function renderTrafficBreakdown(breakdown, attempts) {
+  const { clients, routes, attribution } = breakdown;
+  renderTrafficGroups("#traffic-client-groups", clients);
+  renderTrafficGroups("#traffic-route-groups", routes);
+  $("#traffic-attribution").textContent = [
+    attribution.direct.toLocaleString() + " direct",
+    attribution.forwarded.toLocaleString() + " from trusted forwarding",
+    attribution.missing_forwarding.toLocaleString() + " missing forwarding",
+    attribution.invalid_forwarding.toLocaleString() + " invalid forwarding",
+    attribution.unknown_peer.toLocaleString() + " unknown peer",
+  ].join(" · ");
+  const clientNotes = [
+    clients.total < attempts && "Client rankings cover only attempts with an attributable address.",
+    breakdown.concentrated_client &&
+      "One IP accounts for at least half of attributed traffic. It may represent shared NAT or one busy client.",
+    clients.approximate && "Client counts are lower bounds because the group limit was reached.",
+  ].filter(Boolean);
+  $("#traffic-client-warning").textContent = clientNotes.join(" ");
+  $("#traffic-route-coverage").textContent = [
+    routes.total.toLocaleString() + " of " + attempts.toLocaleString() + " attempts grouped.",
+    routes.approximate && "Route counts are lower bounds because the group limit was reached.",
+  ].filter(Boolean).join(" ");
+}
 async function loadTrafficObservation() {
   if (!signedIn || !selectedApplicationID || $('[data-page="application"]').hidden) return;
   const id = selectedApplicationID;
@@ -227,6 +272,7 @@ async function loadTrafficObservation() {
       "Client body: " + rate(rates.client_body_kib, " KiB/s"),
     ].join(" · ");
     renderTrafficSummary(observation.summary);
+    renderTrafficBreakdown(observation.breakdown, observation.totals.attempted);
     const started = new Date(observation.started_at).toLocaleString();
     status.textContent = "Current revision " + observation.policy_revision + " · Observing since " + started +
       " · Up to 60 seconds, 60 minutes and 24 hours of intervals. The current interval may be partial.";

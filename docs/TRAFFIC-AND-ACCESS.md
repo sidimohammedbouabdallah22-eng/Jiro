@@ -57,6 +57,33 @@ can meet its coverage minimum while missing business peaks or sharing a client
 IP through NAT. Busy periods, client coverage and backend headroom still need
 qualification before proposing limits.
 
+Open **Busiest clients and routes** to see the ten largest retained groups per
+application. Jiro counts direct peers and addresses resolved through trusted
+forwarding. Missing or invalid forwarding from a trusted peer and unrecognized
+peer addresses have separate totals. Those attempts still count toward the
+application's demand and admission totals.
+
+With at least 20 attributable attempts, the panel flags an IP whose retained
+count accounts for at least half of them. This can identify traffic potentially
+shared by office NAT, a proxy or one busy client. Confirmation needs independent
+network or application information.
+
+Route groups use the method and decoded path. The root path and exact paths
+named in the policy's scoped exceptions or body reservation can display their
+names. Other paths use a keyed identifier that expires with the observation.
+Paths longer than 512 bytes stay in the application totals. The grouping
+captures no query values, headers or bodies. Dynamic paths can form separate
+groups until the operator defines a grouping policy.
+
+Each application retains at most 64 client groups and 64 route groups in
+memory. When a table fills, the group counts become lower bounds that favor
+frequently observed keys. Percentages use all attributable or groupable
+attempts, including keys omitted from the display. Like the request counters,
+the groups reset on policy activation or restart. A Windows amd64 hot-path
+microbenchmark measured approximately 0.39 microseconds per request to update
+the counters, client group and opaque route group together, with zero heap
+allocations after the groups were established.
+
 Authorized console sessions can read the same counters and series via
 `GET /api/v1/traffic-observation?application=<id>`, subject to application
 assignments. The readings show what reached this deployment and how its current

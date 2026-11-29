@@ -452,7 +452,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	weight := bodyReservation(r, rt.config)
 	admissionStart := time.Now()
-	rt.observation.record(admissionStart, trafficAttempted)
+	rt.observation.recordAttempt(admissionStart, identity, r)
 	clientContext := r.Context()
 	ctx, cancel := context.WithTimeout(clientContext, g.budget.limits.RequestTimeout)
 	defer cancel()

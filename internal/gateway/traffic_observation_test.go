@@ -11,7 +11,7 @@ import (
 
 func TestTrafficObservationWindowsKeepAttemptAndResultTogether(t *testing.T) {
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	observation := newTrafficObservation(start)
+	observation := newTrafficObservation(start, nil)
 	first := start.Add(900 * time.Millisecond)
 	oldPending := start.Add(200 * time.Millisecond)
 	second := start.Add(1100 * time.Millisecond)
@@ -110,7 +110,7 @@ func TestTrafficObservationRoutesCountsAndResetsOnActivationAndRestart(t *testin
 
 func BenchmarkTrafficObservationRecord(b *testing.B) {
 	started := time.Now()
-	observation := newTrafficObservation(started)
+	observation := newTrafficObservation(started, nil)
 	b.ReportAllocs()
 	for b.Loop() {
 		observation.record(started, trafficAttempted)

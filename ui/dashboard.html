@@ -328,6 +328,25 @@
                     </div>
                     <p id="traffic-observation-burst"></p>
                   </details>
+                  <details>
+                    <summary>Busiest clients and routes</summary>
+                    <p id="traffic-attribution"></p>
+                    <p id="traffic-client-warning" class="muted"></p>
+                    <div class="table-wrap">
+                      <table>
+                        <thead><tr><th scope="col">CLIENT IP</th><th scope="col">ATTEMPTS</th><th scope="col">SHARE OF ATTRIBUTED ATTEMPTS</th></tr></thead>
+                        <tbody id="traffic-client-groups"></tbody>
+                      </table>
+                    </div>
+                    <p class="muted">Jiro displays configured route names and the root path. Other paths get a label that stays stable for this observation.</p>
+                    <div class="table-wrap">
+                      <table>
+                        <thead><tr><th scope="col">ROUTE GROUP</th><th scope="col">ATTEMPTS</th><th scope="col">SHARE OF GROUPED ATTEMPTS</th></tr></thead>
+                        <tbody id="traffic-route-groups"></tbody>
+                      </table>
+                    </div>
+                    <p id="traffic-route-coverage" class="muted"></p>
+                  </details>
                 </div>
               </article>
             </section>

@@ -32,12 +32,14 @@ type ProxyStatus struct {
 }
 
 type clientIdentity struct {
-	IP        string
-	Port      int
-	PeerIP    string
-	Scheme    string
-	Forwarded bool
-	Invalid   bool
+	IP          string
+	Port        int
+	PeerIP      string
+	Scheme      string
+	KnownIP     bool
+	TrustedPeer bool
+	Forwarded   bool
+	Invalid     bool
 }
 
 func newProxyTrust(networks []string) (*proxyTrust, error) {
@@ -92,13 +94,14 @@ func (p *proxyTrust) resolve(r *http.Request) clientIdentity {
 		peer = peer.Unmap().WithZone("")
 		ip = peer.String()
 	}
-	identity := clientIdentity{IP: ip, PeerIP: ip, Port: clientPort, Scheme: "http"}
+	identity := clientIdentity{IP: ip, PeerIP: ip, Port: clientPort, Scheme: "http", KnownIP: err == nil}
 	if r.TLS != nil {
 		identity.Scheme = "https"
 	}
 	if err != nil || !p.contains(peer) {
 		return identity
 	}
+	identity.TrustedPeer = true
 	xff := r.Header.Values("X-Forwarded-For")
 	proto := r.Header.Values("X-Forwarded-Proto")
 	if len(xff) == 0 && len(proto) == 0 {

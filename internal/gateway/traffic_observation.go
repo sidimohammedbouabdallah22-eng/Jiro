@@ -51,10 +51,11 @@ type trafficWindow struct {
 }
 
 type trafficObservation struct {
-	mu      sync.Mutex
-	started time.Time
-	totals  trafficCounts
-	windows [3]trafficWindow
+	mu        sync.Mutex
+	started   time.Time
+	totals    trafficCounts
+	windows   [3]trafficWindow
+	breakdown *trafficBreakdown
 }
 
 type trafficSample struct {
@@ -74,21 +75,22 @@ type observedRates struct {
 }
 
 type trafficObservationSnapshot struct {
-	ApplicationID  string          `json:"application_id"`
-	PolicyRevision uint64          `json:"policy_revision"`
-	InspectionMode string          `json:"inspection_mode"`
-	Rates          observedRates   `json:"rates"`
-	StartedAt      time.Time       `json:"started_at"`
-	ObservedAt     time.Time       `json:"observed_at"`
-	Totals         trafficCounts   `json:"totals"`
-	Seconds        []trafficSample `json:"seconds"`
-	Minutes        []trafficSample `json:"minutes"`
-	Hours          []trafficSample `json:"hours"`
-	Summary        trafficSummary  `json:"summary"`
+	ApplicationID  string                   `json:"application_id"`
+	PolicyRevision uint64                   `json:"policy_revision"`
+	InspectionMode string                   `json:"inspection_mode"`
+	Rates          observedRates            `json:"rates"`
+	StartedAt      time.Time                `json:"started_at"`
+	ObservedAt     time.Time                `json:"observed_at"`
+	Totals         trafficCounts            `json:"totals"`
+	Seconds        []trafficSample          `json:"seconds"`
+	Minutes        []trafficSample          `json:"minutes"`
+	Hours          []trafficSample          `json:"hours"`
+	Summary        trafficSummary           `json:"summary"`
+	Breakdown      trafficBreakdownSnapshot `json:"breakdown"`
 }
 
-func newTrafficObservation(started time.Time) *trafficObservation {
-	return &trafficObservation{started: started, windows: [3]trafficWindow{
+func newTrafficObservation(started time.Time, app *runtime) *trafficObservation {
+	return &trafficObservation{started: started, breakdown: newTrafficBreakdown(app), windows: [3]trafficWindow{
 		{time.Second, make([]trafficInterval, 60)},
 		{time.Minute, make([]trafficInterval, 60)},
 		{time.Hour, make([]trafficInterval, 24)},
@@ -97,20 +99,31 @@ func newTrafficObservation(started time.Time) *trafficObservation {
 
 func (deployment *runtime) startTrafficObservations(at time.Time) {
 	if deployment.config.SchemaVersion == 1 {
-		deployment.observation = newTrafficObservation(at)
+		deployment.observation = newTrafficObservation(at, deployment)
 		return
 	}
 	for _, application := range deployment.applications {
-		application.observation = newTrafficObservation(at)
+		application.observation = newTrafficObservation(at, application)
 	}
 }
 
 // An outcome belongs to the interval of its attempt, even when an admission
 // wait straddles a boundary. An old outcome cannot overwrite a reused slot.
 func (o *trafficObservation) record(at time.Time, outcome trafficOutcome) {
-	elapsed := max(0, at.Sub(o.started))
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	o.count(at, outcome)
+}
+
+func (o *trafficObservation) recordAttempt(at time.Time, identity clientIdentity, r *http.Request) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.count(at, trafficAttempted)
+	o.breakdown.record(identity, o.breakdown.route(r.Method, r.URL.Path))
+}
+
+func (o *trafficObservation) count(at time.Time, outcome trafficOutcome) {
+	elapsed := max(0, at.Sub(o.started))
 	o.totals.count(outcome)
 	for _, window := range o.windows {
 		epoch := int64(elapsed / window.width)
@@ -147,6 +160,7 @@ func (o *trafficObservation) snapshot(clock func() time.Time) trafficObservation
 	return trafficObservationSnapshot{
 		StartedAt: o.started.UTC(), ObservedAt: now.UTC(), Totals: o.totals,
 		Seconds: series[0], Minutes: series[1], Hours: series[2],
+		Breakdown: o.breakdown.snapshot(),
 	}
 }
 
@@ -182,5 +196,6 @@ func (a *Admin) trafficObservation(w http.ResponseWriter, r *http.Request) {
 		ClientBodyKiB:       observedRate{c.ClientBodyKiBPerSecond, c.ClientBodyBurstKiB},
 	}
 	snapshot.Summary = summarizeTraffic(snapshot)
+	snapshot.Breakdown.rank()
 	reply(w, http.StatusOK, snapshot)
 }
