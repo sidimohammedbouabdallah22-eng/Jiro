@@ -36,7 +36,9 @@ func TestAutomationScopeBoundaryAndAPIRevocation(t *testing.T) {
 	}{
 		{"monitoring:read", "GET", "/api/v1/metrics", true},
 		{"monitoring:read", "GET", "/api/v1/config", false},
+		{"monitoring:read", "GET", "/api/v1/traffic-observation", false},
 		{"events:read", "HEAD", "/api/v1/events/search", true},
+		{"events:read", "GET", "/api/v1/traffic-observation", false},
 		{"events:read", "GET", "/api/v1/audit", false},
 		{"policy:read", "GET", "/api/v1/config/history/1", true},
 		{"policy:read", "POST", "/api/v1/config/validate", false},

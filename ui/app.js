@@ -14,6 +14,7 @@ let storedEvents = [],
   eventSearchTimer,
   eventQueryGeneration = 0;
 let advancedEventFilters = {};
+let trafficObservationRequest = 0;
 let auditEntries = [];
 let authenticationOptions = {oidc:false,passkeys:false};
 let currentUser = { role: "viewer", bootstrap: false },
@@ -140,6 +141,59 @@ function renderUpstreams(status) {
   const application = status.applications.find((application) => application.application_id === selectedApplicationID);
   $("#pool-observations").textContent = application?.backends.map((backend) => `${backend.id} · ${backend.state.replaceAll("_", " ")} · ${backend.consecutive_failures} failures`).join(" | ") || "No backend observations for this application.";
 }
+async function loadTrafficObservation() {
+  if (!signedIn || !selectedApplicationID || $('[data-page="application"]').hidden) return;
+  const id = selectedApplicationID;
+  const generation = ++trafficObservationRequest;
+  const status = $("#traffic-observation-status");
+  const data = $("#traffic-observation-data");
+  if (data.dataset.application !== id) {
+    data.hidden = true;
+    status.textContent = "Loading traffic observation…";
+  }
+  const stillSelected = () => signedIn && id === selectedApplicationID && generation === trafficObservationRequest;
+  try {
+    const observation = await api("traffic-observation?application=" + encodeURIComponent(id));
+    if (!stillSelected()) return;
+    const counts = ["attempted", "admitted", "rate_refused", "capacity_refused", "tracking_refused"];
+    const periods = [
+      ["Since observation began", [observation.totals]],
+      ["Recent seconds", observation.seconds],
+      ["Recent minutes", observation.minutes],
+      ["Recent hours", observation.hours],
+    ];
+    $("#traffic-observation-rows").replaceChildren(...periods.map(([label, samples]) => {
+      const row = document.createElement("tr");
+      const period = document.createElement("th");
+      period.scope = "row";
+      period.textContent = label;
+      row.append(period);
+      for (const count of counts) {
+        const cell = document.createElement("td");
+        cell.textContent = samples.reduce((total, sample) => total + sample[count], 0).toLocaleString();
+        row.append(cell);
+      }
+      return row;
+    }));
+    const rates = observation.rates;
+    const rate = ({ per_second: value, burst }, unit) => value ? value.toLocaleString() + unit + ", burst " + burst.toLocaleString() : "Off";
+    $("#traffic-observation-protection").textContent = [
+      "Inspection: " + observation.inspection_mode,
+      "Application requests: " + rate(rates.application_requests, "/s"),
+      "Client requests: " + rate(rates.client_requests, "/s"),
+      "Client body: " + rate(rates.client_body_kib, " KiB/s"),
+    ].join(" · ");
+    const started = new Date(observation.started_at).toLocaleString();
+    status.textContent = "Current revision " + observation.policy_revision + " · Observing since " + started +
+      " · Up to 60 seconds, 60 minutes and 24 hours of intervals. The current interval may be partial.";
+    data.dataset.application = id;
+    data.hidden = false;
+  } catch (error) {
+    if (!stillSelected()) return;
+    data.hidden = true;
+    status.textContent = "Traffic observation unavailable. " + error.message;
+  }
+}
 $("#pool-enabled").addEventListener("change", poolControls);
 $("#add-pool-backend").addEventListener("click", () => {
   addPoolRow({id:"backend-" + ($$(".pool-backend").length + 1)});
@@ -228,6 +282,7 @@ function navigate(route) {
   $("#save-bar").hidden = !["application", "policy", "rules"].includes(view);
   notice("");
   if (view === "history") loadHistory().catch((e) => notice(e.message, true));
+  if (view === "application") loadTrafficObservation();
   if (view === "system" && signedIn)
     loadAudit().catch((e) => notice(e.message, true));
   if (view === "access" && signedIn && currentUser.role === "administrator" && !currentUser.mfa_enrollment_required)
@@ -396,7 +451,8 @@ function readForm() {
     ),
   };
 }
-$("#config-form").addEventListener("input", () => {
+$("#config-form").addEventListener("input", (event) => {
+  if (event.target.id === "application-selector") return;
   dirty = true;
   draftStatus();
 });
@@ -411,6 +467,7 @@ $("#application-selector").addEventListener("change", () => {
   selectedApplicationID = $("#application-selector").value;
   fillForm();
   renderPolicy();
+  loadTrafficObservation();
 });
 $("#new-application").addEventListener("click", () => {
   if (busy) return;
@@ -1282,6 +1339,7 @@ async function telemetry() {
   if (!!identityNow.mfa_enrollment_required !== !!currentUser.mfa_enrollment_required) { await initialize(); return; }
   currentUser = identityNow;
   if (currentUser.mfa_enrollment_required) return;
+  loadTrafficObservation();
   if (currentUser.access) {
     $("#side-mode").textContent = "Assigned application access";
     events = await api("events?application=" + encodeURIComponent(selectedApplicationID));

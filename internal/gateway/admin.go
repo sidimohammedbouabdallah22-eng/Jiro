@@ -67,6 +67,7 @@ func newAdmin(g *Gateway, token string, authentication *authenticationRuntime) h
 	mux.HandleFunc("GET /auth/oidc/callback", a.finishOIDC)
 	mux.HandleFunc("POST /api/v1/accounts/oidc", a.bindOIDC)
 	mux.HandleFunc("GET /api/v1/upstreams", a.upstreamStatus)
+	mux.HandleFunc("GET /api/v1/traffic-observation", a.trafficObservation)
 	mux.HandleFunc("GET /api/v1/me", func(w http.ResponseWriter, r *http.Request) { p, _ := a.identity(r); reply(w, 200, p) })
 	mux.HandleFunc("GET /api/v1/accounts", func(w http.ResponseWriter, r *http.Request) { reply(w, 200, g.accounts.List()) })
 	mux.HandleFunc("POST /api/v1/accounts", a.saveAccount)

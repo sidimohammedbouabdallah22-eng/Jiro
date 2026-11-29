@@ -16,6 +16,38 @@ Each application retains at most 1,024 client entries when client rate or concur
 
 429 and Retry-After follow the HTTP rate-rejection semantics. [HTTP 429](https://www.rfc-editor.org/rfc/rfc6585.html#section-4)
 
+## Traffic observation
+
+Open **Application**, select an application and look under **Traffic
+observation**. Attempted requests reached Jiro and matched that application's
+route. Admitted requests passed admission and continued to inspection or
+forwarding. Inspection can still block an admitted request, and an upstream
+can still reject it. Unrouted requests and connections that fail before this
+stage are outside the application counts.
+
+The panel separates rate, capacity and client-tracking refusals and shows the
+active inspection mode and rate settings. While a request is waiting for
+admission, it appears only in attempts. Its eventual outcome goes into the
+interval in which it arrived. Capacity counts include admission cancellation
+and timeouts.
+
+The in-memory sample keeps up to 60 one-second intervals, 60 one-minute
+intervals and 24 one-hour intervals per application. The current interval can
+be partial. A restart or an activated policy revision begins a fresh sample.
+Validation alone does not reset it. The panel reports when the sample started.
+The collector stores counts only. It needs no request payloads, source-IP
+history or disk writes.
+
+The 144 counter slots occupy about 7 KiB per application. A single-threaded
+Windows amd64 microbenchmark measured 36–41 ns for the paired attempt and
+outcome counter updates, with zero heap allocations in the update path.
+
+Authorized console sessions can read the same counters and series via
+`GET /api/v1/traffic-observation?application=<id>`, subject to application
+assignments. The readings show what reached this deployment and how its current
+controls treated that traffic. Capacity testing and recommendations are separate
+steps.
+
 ## Admission shares
 
 A schema-2 deployment with N applications allocates each application up to floor(process concurrency / N) concurrent requests and floor(process buffer budget / N) bytes of connector buffer reservations. The process must have at least one concurrency slot per application. The **application concurrent requests** setting can lower that application's slot ceiling. **Client concurrent requests** limits simultaneous admitted requests from one validated client IP. Zero uses the application ceiling without an additional client limit.

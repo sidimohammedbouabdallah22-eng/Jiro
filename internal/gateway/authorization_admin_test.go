@@ -175,6 +175,19 @@ func TestAssignedApplicationsFilterReadsAndMergeWrites(t *testing.T) {
 			t.Fatal("invalid filter accepted", query, response.Code)
 		}
 	}
+	for _, test := range []struct {
+		query  string
+		status int
+	}{
+		{"?application=shop", http.StatusOK},
+		{"?application=portal", http.StatusForbidden},
+		{"?application=shop&application=portal", http.StatusBadRequest},
+		{"", http.StatusBadRequest},
+	} {
+		if response := securityCall(h, "GET", "/api/v1/traffic-observation"+test.query, nil, "", cookie); response.Code != test.status {
+			t.Fatalf("scoped observation %q: got %d, want %d", test.query, response.Code, test.status)
+		}
+	}
 	now := time.Now()
 	_, token, err := g.accounts.CreateToken(g.accounts.List().Revision, "scoped", "shop reader", []string{"policy:read", "events:read"}, now.Add(time.Hour), now, "test", "Scoped automation")
 	if err != nil {

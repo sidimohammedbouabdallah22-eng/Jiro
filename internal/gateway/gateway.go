@@ -33,6 +33,7 @@ import (
 type runtime struct {
 	pool         *upstreamRuntime
 	traffic      TrafficControls
+	observation  *trafficObservation
 	applications map[string]*runtime
 	hosts        map[string]*runtime
 	config       Config
@@ -220,6 +221,7 @@ func NewWithOptions(path string, options Options) (*Gateway, error) {
 	if err = g.initializeHistory(c, missing); err != nil {
 		return nil, err
 	}
+	deployment.startTrafficObservations(time.Now())
 	g.active.Store(deployment)
 	if missing {
 		if err = persist(path, c); err != nil {
@@ -379,6 +381,7 @@ func (g *Gateway) applyLocked(c Config, validateOnly bool, actor, reason string,
 			return err
 		}
 		g.lifecycle.Lock()
+		next.startTrafficObservations(time.Now())
 		g.active.Store(next)
 		g.budget.configureApplications(c)
 		closeRuntime(current)
@@ -449,6 +452,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	weight := bodyReservation(r, rt.config)
 	admissionStart := time.Now()
+	rt.observation.record(admissionStart, trafficAttempted)
 	clientContext := r.Context()
 	ctx, cancel := context.WithTimeout(clientContext, g.budget.limits.RequestTimeout)
 	defer cancel()
@@ -481,6 +485,16 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		admission.release = func() { g.budget.release(weight) }
 	} else {
 		admission = admissionResult{status: 503, reason: "Process inspection capacity exhausted", retry: 1}
+	}
+	switch {
+	case admission.status == 0:
+		rt.observation.record(admissionStart, trafficAdmitted)
+	case admission.rateRefusal == clientTrackingCapacity:
+		rt.observation.record(admissionStart, trafficTrackingRefused)
+	case admission.status == http.StatusTooManyRequests:
+		rt.observation.record(admissionStart, trafficRateRefused)
+	default:
+		rt.observation.record(admissionStart, trafficCapacityRefused)
 	}
 	if admission.status != 0 {
 		g.lifecycle.RUnlock()

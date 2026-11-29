@@ -304,6 +304,20 @@
                   >
                 </div>
               </article>
+              <article class="panel settings" id="traffic-observation">
+                <h2>Traffic observation</h2>
+                <p class="muted">Attempts are counted when Jiro routes them to this application. Admitted requests can still be blocked by inspection.</p>
+                <p id="traffic-observation-status" class="muted"></p>
+                <div id="traffic-observation-data" hidden>
+                  <p id="traffic-observation-protection"></p>
+                  <div class="table-wrap">
+                    <table>
+                      <thead><tr><th scope="col">PERIOD</th><th scope="col">ATTEMPTED</th><th scope="col">ADMITTED</th><th scope="col">RATE REFUSED</th><th scope="col">CAPACITY REFUSED</th><th scope="col">CLIENT TRACKING REFUSED</th></tr></thead>
+                      <tbody id="traffic-observation-rows"></tbody>
+                    </table>
+                  </div>
+                </div>
+              </article>
             </section>
             <section data-page="policy" hidden>
 		<article class="panel settings">

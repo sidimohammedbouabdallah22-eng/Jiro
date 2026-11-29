@@ -76,6 +76,10 @@ func TestFloodSummariesAccountForEveryRejectedRequest(t *testing.T) {
 	if total != count || status.CommittedOccurrences != count || status.QueueDropped != 0 || status.IngestTimeouts != 0 || !status.Healthy || g.Summary()["overload_requests"] != uint64(count) {
 		t.Fatalf("flood accounting mismatch: total=%d storage=%+v", total, status)
 	}
+	observation := g.active.Load().observation.snapshot(time.Now)
+	if observation.Totals != (trafficCounts{Attempted: count + 1, Admitted: 1, CapacityRefused: count}) {
+		t.Fatalf("parallel requests were miscounted: %+v", observation.Totals)
+	}
 }
 
 func TestRevisionChurnCannotGrowSummaryCardinality(t *testing.T) {

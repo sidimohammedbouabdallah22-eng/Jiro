@@ -227,8 +227,18 @@ async function main(binary) {
     assert.match(await detail.innerText(), /Rate-limit causes\s+Application request limit \+ Client request limit × 1/);
     assert.match(await detail.innerText(), /No rule match/);
     await detail.getByRole("button", { name: "Close" }).click();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.locator('[data-view="application"]').click();
+    const appSelector = page.getByRole("combobox", { name: "Selected application" });
+    const observedTotals = page.getByRole("row", { name: /^Since observation began/ }).getByRole("cell");
+    await page.locator('#traffic-observation-data[data-application="primary"]').waitFor();
+    assert.deepEqual(await observedTotals.allTextContents(), ["103", "103", "0", "0", "0"]);
+    await appSelector.selectOption("rate-fixture");
+    await page.locator('#traffic-observation-data[data-application="rate-fixture"]').waitFor();
+    assert.deepEqual(await observedTotals.allTextContents(), ["2", "1", "1", "0", "0"]);
+    assert.match(await page.locator("#traffic-observation-protection").innerText(), /Application requests: 1\/s, burst 1/);
     assert.deepEqual(errors, []);
-    console.log("PASS: drill-down, combined filters, event details, rate-limit attribution, reload, pagination, mobile layout and export");
+    console.log("PASS: drill-down, filters, rate-limit attribution, per-app traffic observation, reload, pagination, mobile layout and export");
   } finally {
     await browser?.close();
     if (processHandle?.pid && processHandle.exitCode === null && !processHandle.signalCode) {
