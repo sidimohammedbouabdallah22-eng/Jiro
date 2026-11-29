@@ -56,6 +56,7 @@ type trafficObservation struct {
 	totals    trafficCounts
 	windows   [3]trafficWindow
 	breakdown *trafficBreakdown
+	trace     []int64
 }
 
 type trafficSample struct {
@@ -97,13 +98,19 @@ func newTrafficObservation(started time.Time, app *runtime) *trafficObservation 
 	}}
 }
 
-func (deployment *runtime) startTrafficObservations(at time.Time) {
+func (deployment *runtime) startTrafficObservations(at time.Time, traceRows int) {
+	initialize := func(app *runtime) {
+		app.observation = newTrafficObservation(at, app)
+		if traceRows > 0 {
+			app.observation.trace = make([]int64, 0, traceRows)
+		}
+	}
 	if deployment.config.SchemaVersion == 1 {
-		deployment.observation = newTrafficObservation(at, deployment)
+		initialize(deployment)
 		return
 	}
 	for _, application := range deployment.applications {
-		application.observation = newTrafficObservation(at, application)
+		initialize(application)
 	}
 }
 
@@ -119,6 +126,9 @@ func (o *trafficObservation) recordAttempt(at time.Time, identity clientIdentity
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.count(at, trafficAttempted)
+	if len(o.trace) < cap(o.trace) {
+		o.trace = append(o.trace, max(0, at.Sub(o.started).Nanoseconds()))
+	}
 	o.breakdown.record(identity, o.breakdown.route(r.Method, r.URL.Path))
 }
 

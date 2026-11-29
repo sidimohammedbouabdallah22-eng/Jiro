@@ -92,6 +92,7 @@ type Gateway struct {
 	eventStore                               *eventstore.Store
 	budget                                   *resourceBudget
 	engineFactory                            func(Config) (coraza.WAF, error)
+	trafficTraceRows                         int
 	active                                   atomic.Pointer[runtime]
 	update                                   sync.Mutex
 	lifecycle                                sync.RWMutex
@@ -136,10 +137,14 @@ type Options struct {
 	Resources         ResourceLimits
 	EventStore        eventstore.Options
 	DisableEventStore bool
+	TrafficTraceRows  int
 }
 
 func New(path string) (*Gateway, error) { return NewWithOptions(path, Options{}) }
 func NewWithOptions(path string, options Options) (*Gateway, error) {
+	if options.TrafficTraceRows < 0 || options.TrafficTraceRows > maxReplayAttempts {
+		return nil, errors.New("traffic trace limit must be 0–8000")
+	}
 	proxyTrust, err := newProxyTrust(options.TrustedProxies)
 	if err != nil {
 		return nil, err
@@ -221,7 +226,8 @@ func NewWithOptions(path string, options Options) (*Gateway, error) {
 	if err = g.initializeHistory(c, missing); err != nil {
 		return nil, err
 	}
-	deployment.startTrafficObservations(time.Now())
+	g.trafficTraceRows = options.TrafficTraceRows
+	deployment.startTrafficObservations(time.Now(), g.trafficTraceRows)
 	g.active.Store(deployment)
 	if missing {
 		if err = persist(path, c); err != nil {
@@ -381,7 +387,7 @@ func (g *Gateway) applyLocked(c Config, validateOnly bool, actor, reason string,
 			return err
 		}
 		g.lifecycle.Lock()
-		next.startTrafficObservations(time.Now())
+		next.startTrafficObservations(time.Now(), g.trafficTraceRows)
 		g.active.Store(next)
 		g.budget.configureApplications(c)
 		closeRuntime(current)

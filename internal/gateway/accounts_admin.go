@@ -85,6 +85,9 @@ func roleAllows(role, method, path string) bool {
 		return false
 	}
 	if method == "GET" || method == "HEAD" {
+		if path == "/api/v1/traffic-trace" {
+			return role == "operator"
+		}
 		switch path {
 		case "/api/v1/me", "/api/v1/me/passkeys", "/api/v1/config", "/api/v1/config/history", "/api/v1/status", "/api/v1/events", "/api/v1/events/search", "/api/v1/audit", "/api/v1/certificates", "/api/v1/health", "/api/v1/metrics", "/api/v1/applications", "/api/v1/upstreams", "/api/v1/traffic-observation", "/api/v1/traffic-proposal":
 			return true

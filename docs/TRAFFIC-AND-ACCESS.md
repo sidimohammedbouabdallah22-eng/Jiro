@@ -148,6 +148,33 @@ Jiro records the administration action and result status in its audit trail.
 The trace stays in memory for the calculation. Replay sends no application
 requests and changes no policy or live buckets.
 
+### Capture arrival timestamps in a lab
+
+Set `OPENWAF_TRAFFIC_TRACE_ROWS` to a number from 1 to 8,000 when starting an
+isolated Jiro instance. The default of 0 disables capture. The first requests
+routed to each application are timestamped at the gateway's admission entry,
+before waiting, inspection and forwarding. Capture keeps offsets in memory
+and records no request paths, client addresses or payloads. A policy activation
+or restart starts a fresh trace.
+
+Operators and administrators can read
+`GET /api/v1/traffic-trace?application=<id>` within their application
+assignments. Capture the response's revision, start time and `captured` count
+after warm-up completes. Run the independent workflows, wait for outstanding
+requests to finish, and retrieve the same endpoint with `after=<captured>`.
+Check that revision and start time match, `dropped` is zero and the number of
+offsets equals the number of requests sent. Save the returned `offsets_ns`
+array as the shadow replay file. A full capture increments `dropped` and
+preserves the recorded prefix.
+
+On 29 November 2026, the isolated business replicas each recorded 48 arrivals
+over 12.75 seconds with zero dropped timestamps. Dolibarr served navigation
+and authenticated invoice-list reads. PrestaShop served navigation and
+storefront searches. At 1 request/sec with burst 1, replay refused 40 of 48
+attempts per app. At 4 requests/sec with burst 4, replay refused zero. These
+are functional checks of capture and replay. Capacity qualification requires
+longer runs and broader business workflows.
+
 ## Admission shares
 
 A schema-2 deployment with N applications allocates each application up to floor(process concurrency / N) concurrent requests and floor(process buffer budget / N) bytes of connector buffer reservations. The process must have at least one concurrency slot per application. The **application concurrent requests** setting can lower that application's slot ceiling. **Client concurrent requests** limits simultaneous admitted requests from one validated client IP. Zero uses the application ceiling without an additional client limit.
