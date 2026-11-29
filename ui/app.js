@@ -141,6 +141,49 @@ function renderUpstreams(status) {
   const application = status.applications.find((application) => application.application_id === selectedApplicationID);
   $("#pool-observations").textContent = application?.backends.map((backend) => `${backend.id} · ${backend.state.replaceAll("_", " ")} · ${backend.consecutive_failures} failures`).join(" | ") || "No backend observations for this application.";
 }
+function renderTrafficSummary(summary) {
+  const labels = { 1: "1 second", 60: "1 minute", 3600: "1 hour" };
+  const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+  $("#traffic-observation-summary").replaceChildren(...summary.intervals.map((interval) => {
+    const row = document.createElement("tr");
+    const label = document.createElement("th");
+    label.scope = "row";
+    label.textContent = labels[interval.interval_seconds];
+    const complete = document.createElement("td");
+    complete.textContent = interval.complete;
+    row.append(label, complete);
+    for (const metric of ["mean", "p95", "busy_p95", "peak"]) {
+      const cell = document.createElement("td");
+      cell.textContent = (metric === "busy_p95" ? interval.active : interval.complete)
+        ? number.format(interval.attempted[metric]) + " / " + number.format(interval.admitted[metric])
+        : "—";
+      if (metric === "peak" && interval.attempted.peak_from)
+        cell.title = "Attempted peak began at " + new Date(interval.attempted.peak_from).toLocaleString();
+      row.append(cell);
+    }
+    return row;
+  }));
+  const { burst, coverage } = summary;
+  const countLabel = (count, label) => number.format(count) + " " + label + (count === 1 ? "" : "s");
+  $("#traffic-observation-burst").textContent = burst
+    ? "Busiest " + burst.duration_seconds + " seconds began at " +
+      new Date(burst.from).toLocaleTimeString() + " · " + number.format(burst.attempted) +
+      " attempted / " + number.format(burst.admitted) + " admitted"
+    : "A burst summary needs at least five complete seconds and some attempted traffic.";
+  const context = [
+    countLabel(coverage.completed_minutes, "complete minute") + " in view",
+    coverage.active_minutes + " with traffic",
+    countLabel(coverage.attempted, "attempt"),
+  ];
+  const warnings = [
+    coverage.short && "Sample is too short for a rate recommendation.",
+    coverage.sparse && "Sample has too little traffic for a rate recommendation.",
+    coverage.admission_refusals > 0 &&
+      "Active admission controls refused " + countLabel(coverage.admission_refusals, "attempt") + " since observation began.",
+  ].filter(Boolean);
+  $("#traffic-observation-coverage").textContent = context.join(" · ") + ". " +
+    (warnings.join(" ") || "Sample meets the initial coverage check.");
+}
 async function loadTrafficObservation() {
   if (!signedIn || !selectedApplicationID || $('[data-page="application"]').hidden) return;
   const id = selectedApplicationID;
@@ -183,6 +226,7 @@ async function loadTrafficObservation() {
       "Client requests: " + rate(rates.client_requests, "/s"),
       "Client body: " + rate(rates.client_body_kib, " KiB/s"),
     ].join(" · ");
+    renderTrafficSummary(observation.summary);
     const started = new Date(observation.started_at).toLocaleString();
     status.textContent = "Current revision " + observation.policy_revision + " · Observing since " + started +
       " · Up to 60 seconds, 60 minutes and 24 hours of intervals. The current interval may be partial.";

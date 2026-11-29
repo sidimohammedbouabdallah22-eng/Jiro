@@ -237,6 +237,19 @@ async function main(binary) {
     await page.locator('#traffic-observation-data[data-application="rate-fixture"]').waitFor();
     assert.deepEqual(await observedTotals.allTextContents(), ["2", "1", "1", "0", "0"]);
     assert.match(await page.locator("#traffic-observation-protection").innerText(), /Application requests: 1\/s, burst 1/);
+    const coverage = await page.locator("#traffic-observation-coverage").innerText();
+    assert.match(coverage, /too short for a rate recommendation/);
+    assert.match(coverage, /too little traffic for a rate recommendation/);
+    assert.match(coverage, /Active admission controls refused 1 attempt since observation began/);
+    await page.getByText("Demand and bursts", { exact: true }).click();
+    await page.locator("#traffic-observation-summary").waitFor();
+    assert.deepEqual(
+      await page.locator("#traffic-observation-summary th").allTextContents(),
+      ["1 second", "1 minute", "1 hour"],
+    );
+    await page.waitForFunction(() =>
+      document.querySelector("#traffic-observation-burst").textContent.includes("2 attempted / 1 admitted"),
+    );
     assert.deepEqual(errors, []);
     console.log("PASS: drill-down, filters, rate-limit attribution, per-app traffic observation, reload, pagination, mobile layout and export");
   } finally {

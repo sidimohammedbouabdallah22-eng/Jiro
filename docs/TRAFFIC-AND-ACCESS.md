@@ -42,6 +42,21 @@ The 144 counter slots occupy about 7 KiB per application. A single-threaded
 Windows amd64 microbenchmark measured 36–41 ns for the paired attempt and
 outcome counter updates, with zero heap allocations in the update path.
 
+Open **Demand and bursts** to compare attempted and admitted request counts
+per second, minute and hour. Mean, P95 and peak use completed intervals,
+including quiet ones. Busy P95 uses completed intervals with attempted traffic,
+including intervals where admission refused every attempt. The burst shows the
+five consecutive complete seconds with the most attempts in the retained
+one-second series, with admissions for those same five seconds.
+
+The initial coverage check requires 30 completed minutes, traffic in at least
+10 of those minutes and 100 attempts in the retained completed-minute series.
+These thresholds flag early or sparse samples. Admission refusals since the
+observation began flag traffic already shaped by the active policy. A sample
+can meet its coverage minimum while missing business peaks or sharing a client
+IP through NAT. Busy periods, client coverage and backend headroom still need
+qualification before proposing limits.
+
 Authorized console sessions can read the same counters and series via
 `GET /api/v1/traffic-observation?application=<id>`, subject to application
 assignments. The readings show what reached this deployment and how its current

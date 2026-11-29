@@ -316,6 +316,18 @@
                       <tbody id="traffic-observation-rows"></tbody>
                     </table>
                   </div>
+                  <p id="traffic-observation-coverage"></p>
+                  <details>
+                    <summary>Demand and bursts</summary>
+                    <p class="muted">Values show attempted / admitted requests in complete intervals. At least 95% of intervals have a count at or below P95. Busy P95 uses intervals with attempts.</p>
+                    <div class="table-wrap">
+                      <table>
+                        <thead><tr><th scope="col">INTERVAL</th><th scope="col">COMPLETE INTERVALS</th><th scope="col">MEAN</th><th scope="col">P95</th><th scope="col">BUSY P95</th><th scope="col">PEAK</th></tr></thead>
+                        <tbody id="traffic-observation-summary"></tbody>
+                      </table>
+                    </div>
+                    <p id="traffic-observation-burst"></p>
+                  </details>
                 </div>
               </article>
             </section>

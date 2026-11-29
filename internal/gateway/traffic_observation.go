@@ -84,6 +84,7 @@ type trafficObservationSnapshot struct {
 	Seconds        []trafficSample `json:"seconds"`
 	Minutes        []trafficSample `json:"minutes"`
 	Hours          []trafficSample `json:"hours"`
+	Summary        trafficSummary  `json:"summary"`
 }
 
 func newTrafficObservation(started time.Time) *trafficObservation {
@@ -180,5 +181,6 @@ func (a *Admin) trafficObservation(w http.ResponseWriter, r *http.Request) {
 		ClientRequests:      observedRate{c.ClientRequestsPerSecond, c.ClientBurst},
 		ClientBodyKiB:       observedRate{c.ClientBodyKiBPerSecond, c.ClientBodyBurstKiB},
 	}
+	snapshot.Summary = summarizeTraffic(snapshot)
 	reply(w, http.StatusOK, snapshot)
 }
