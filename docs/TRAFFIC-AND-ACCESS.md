@@ -30,6 +30,21 @@ Traffic controls are an optional `traffic_controls` object on each schema-2 appl
 
 Rate rejections use action `rate_limited`, status 429, application ID, policy revision and validated client identity. Repeated rejections use counted summaries. Rejection storage has 61 regular application/revision/action buckets and three reserved overflow buckets for routing, capacity and rate rejection, for a maximum of 64 active summary buckets. Combined metadata uses `*` or revision/status 0 as appropriate. Occurrence counts remain explicit.
 
+Open a rate-limited event to see **Rate-limit causes** and the number of
+occurrences for each cause. The breakdown distinguishes application requests,
+client requests, client body bytes and client tracking capacity. For example,
+`application_requests+client_requests: 3` means three requests were refused
+when both request buckets lacked credit on the same attempt. Separate counts
+for `application_requests` and `client_requests` describe separate refusals.
+The client-body cause covers the overall body-byte bucket and either configured
+body lane. A client-tracking capacity refusal occurs before the buckets are
+evaluated. An older record may have a reason without the breakdown.
+
+The optional JSON field `rate_limit_breakdown` carries the same counts. Each
+refusal contributes to exactly one combination. This field is part of the
+existing bounded event summary. HTTP status, response text and Retry-After
+retain their existing behavior.
+
 `openwaf_rate_limited_requests_total`, `openwaf_fairness_rejections_total` and `openwaf_tracked_rate_clients` expose fixed-name metrics. The status summary adds `rate_limited_requests`. Resource status exposes rate/share rejections and the maximum client entries per application. These counters and bucket state reset on restart. Retained security events and outbox accounting are durable within their storage bounds.
 
 ## Local accounts and roles

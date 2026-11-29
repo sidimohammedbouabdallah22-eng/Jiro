@@ -49,11 +49,7 @@ async function main(binary) {
     const origin = `http://127.0.0.1:${admin}`;
     const config = path.join(dir, "policy.json");
     const token = randomBytes(32).toString("hex");
-    await fs.writeFile(config, JSON.stringify({
-      schema_version: 1,
-      revision: 1,
-      name: "Event drill-down fixture",
-      upstream: `http://127.0.0.1:${upstream}`,
+    const policy = {
       mode: "enforcing",
       paranoia: 1,
       inbound_threshold: 5,
@@ -66,7 +62,37 @@ async function main(binary) {
         'SecRule REQUEST_URI "@streq /blocked-fixture" "id:10001,phase:1,deny,status:403,log,msg:\'Blocked fixture\'"',
         'SecRule REQUEST_URI "@streq /detected-fixture" "id:10002,phase:1,pass,log,msg:\'Detected fixture\'"',
       ].join("\n"),
+    };
+    const upstreamURL = `http://127.0.0.1:${upstream}`;
+    await fs.writeFile(config, JSON.stringify({
+      schema_version: 2,
+      revision: 1,
+      applications: [
+        {
+          application_id: "primary",
+          name: "Event drill-down fixture",
+          hosts: ["127.0.0.1", "fixture.test"],
+          upstream: upstreamURL,
+          policy,
+        },
+        {
+          application_id: "rate-fixture",
+          name: "Rate refusal fixture",
+          hosts: ["rate.fixture.test"],
+          upstream: upstreamURL,
+          policy: { ...policy, mode: "disabled", custom_rules: "" },
+          traffic_controls: {
+            requests_per_second: 1, burst: 1,
+            client_requests_per_second: 1, client_burst: 1,
+          },
+        },
+      ],
     }));
+    const fixtureRequest = (route, host) => new Promise((resolve, reject) => {
+      get(`http://127.0.0.1:${proxy}${route}`, { headers: { Host: host } }, (response) => {
+        response.resume().on("end", () => resolve(response)).on("error", reject);
+      }).on("error", reject);
+    });
     const env = Object.fromEntries(
       Object.entries(process.env).filter(([key]) => !/^OPENWAF_/i.test(key)),
     );
@@ -178,22 +204,31 @@ async function main(binary) {
     await page.getByRole("button", { name: "Export loaded JSON" }).click();
     const exported = JSON.parse(await fs.readFile(await (await downloaded).path(), "utf8"));
     assert.deepEqual(exported.map(({ action }) => action), ["detected"]);
-    const failureStatus = await new Promise((resolve, reject) => {
-      get(`http://127.0.0.1:${proxy}/upstream-offline?note=private-fixture-value`, {
-        headers: { Host: "fixture.test" },
-      }, (response) => {
-        response.resume().on("end", () => resolve(response.statusCode)).on("error", reject);
-      }).on("error", reject);
-    });
-    assert.equal(failureStatus, 502);
+    const failure = await fixtureRequest("/upstream-offline?note=private-fixture-value", "fixture.test");
+    assert.equal(failure.statusCode, 502);
     await action.selectOption("error");
     await rows.filter({ hasText: "/upstream-offline" }).first().click();
     assert.match(await detail.innerText(), /502 · Jiro/);
     assert.match(await detail.innerText(), /No rule match/);
     assert.doesNotMatch(await detail.innerText(), /private-fixture-value/);
     await detail.getByRole("button", { name: "Close" }).click();
+    assert.equal((await fixtureRequest("/rate-fixture", "rate.fixture.test")).statusCode, 200);
+    const refusal = await fixtureRequest("/rate-fixture", "rate.fixture.test");
+    assert.equal(refusal.statusCode, 429);
+    assert.equal(refusal.headers["retry-after"], "1");
+    await waitFor(async () => {
+      const response = await fetch(origin + "/api/v1/events/search?action=rate_limited", {
+        headers: { Authorization: "Bearer " + token },
+      });
+      return response.ok && (await response.json()).items.length === 1;
+    }, "Rate refusal did not become durable");
+    await action.selectOption("rate_limited");
+    await rows.filter({ hasText: "/rate-fixture" }).first().click();
+    assert.match(await detail.innerText(), /Rate-limit causes\s+Application request limit \+ Client request limit × 1/);
+    assert.match(await detail.innerText(), /No rule match/);
+    await detail.getByRole("button", { name: "Close" }).click();
     assert.deepEqual(errors, []);
-    console.log("PASS: drill-down, combined filters, event details, reload, pagination, mobile layout and export");
+    console.log("PASS: drill-down, combined filters, event details, rate-limit attribution, reload, pagination, mobile layout and export");
   } finally {
     await browser?.close();
     if (processHandle?.pid && processHandle.exitCode === null && !processHandle.signalCode) {

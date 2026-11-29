@@ -81,7 +81,7 @@ func TestFloodSummariesAccountForEveryRejectedRequest(t *testing.T) {
 func TestRevisionChurnCannotGrowSummaryCardinality(t *testing.T) {
 	g := protocolGateway(t, Options{}, func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
 	for i := 1; i <= 100; i++ {
-		g.recordOverload(Event{ID: fmt.Sprintf("revision-%d", i), Time: time.Now(), PolicyRevision: uint64(i), ApplicationID: fmt.Sprintf("app%d", i%2), Action: "overloaded", Method: "GET", IP: "192.0.2.1", Path: "/busy", Status: 503})
+		g.recordOverload(Event{ID: fmt.Sprintf("revision-%d", i), Time: time.Now(), PolicyRevision: uint64(i), ApplicationID: fmt.Sprintf("app%d", i%2), Action: "overloaded", Method: "GET", IP: "192.0.2.1", Path: "/busy", Status: 503}, 0)
 	}
 	if err := g.FlushEvents(context.Background()); err != nil {
 		t.Fatal(err)

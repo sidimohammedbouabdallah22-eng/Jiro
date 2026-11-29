@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/sidimohammedbouabdallah22-eng/Jiro/internal/eventstore"
 )
 
 func TestBoundedClientRatesAndRefill(t *testing.T) {
@@ -18,7 +20,7 @@ func TestBoundedClientRatesAndRefill(t *testing.T) {
 		t.Fatal(first)
 	}
 	first.release()
-	if result := b.admit("shop", "192.0.2.1", 4, c, 2, now); result.status != 429 || result.retry != 1 {
+	if result := b.admit("shop", "192.0.2.1", 4, c, 2, now); result.status != 429 || result.retry != 1 || result.rateRefusal != clientRequests {
 		t.Fatal("client rate bypass", result)
 	}
 	second := b.admit("shop", "192.0.2.2", 4, c, 2, now)
@@ -26,8 +28,11 @@ func TestBoundedClientRatesAndRefill(t *testing.T) {
 		t.Fatal(second)
 	}
 	second.release()
-	if result := b.admit("shop", "192.0.2.3", 4, c, 2, now); result.status != 429 {
-		t.Fatal("application rate bypass")
+	if result := b.admit("shop", "192.0.2.3", 4, c, 2, now); result.status != 429 || result.rateRefusal != applicationRequests {
+		t.Fatal("application rate attribution", result)
+	}
+	if result := b.admit("shop", "192.0.2.1", 4, c, 2, now); result.status != 429 || result.rateRefusal != applicationRequests|clientRequests || result.retry != 1 {
+		t.Fatal("simultaneous application and client rate attribution", result)
 	}
 	other := b.admit("portal", "192.0.2.1", 4, c, 2, now)
 	if other.status != 0 {
@@ -135,7 +140,7 @@ func TestClientTableBoundExpiryAndActiveRetention(t *testing.T) {
 		}
 		r.release()
 	}
-	if r := b.admit("shop", "overflow", 4, c, 1, now); r.status != 429 || len(b.applications["shop"].clients) != maxClientBuckets {
+	if r := b.admit("shop", "overflow", 4, c, 1, now); r.status != 429 || r.retry != 600 || r.rateRefusal != clientTrackingCapacity || len(b.applications["shop"].clients) != maxClientBuckets {
 		t.Fatal("unbounded client table")
 	}
 	active := b.admit("shop", "0", 4, c, 1, now.Add(time.Second))
@@ -194,9 +199,39 @@ func TestRateRejectionsPersistAndSurvivePolicyUpdates(t *testing.T) {
 	if g.StorageStatus().CommittedOccurrences != 100 {
 		t.Fatal("rate rejection occurrences were lost")
 	}
+	page, err := g.QueryEvents(context.Background(), eventstore.Query{Action: "rate_limited"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var simultaneous uint64
+	for _, event := range page.Items {
+		simultaneous += event.RateLimitBreakdown["application_requests+client_requests"]
+	}
+	if simultaneous != 100 {
+		t.Fatalf("durable simultaneous-cause count=%d, want 100", simultaneous)
+	}
 	state, err := CheckState(g.path, false)
 	if err != nil || !state.TrafficControls {
 		t.Fatal("upgrade metadata lost rate requirements", err)
+	}
+}
+
+func TestRequestAndBodyBudgetRefusalsRetainRetryAndAllCauses(t *testing.T) {
+	b := &resourceBudget{limits: ResourceLimits{}.defaults()}
+	now := time.Now()
+	c := TrafficControls{
+		RequestsPerSecond: 1, Burst: 1, ClientRequestsPerSecond: 1, ClientBurst: 1,
+		ClientBodyKiBPerSecond: 1, ClientBodyBurstKiB: 4, bodyKiB: 4,
+	}
+	first := b.admit("shop", "192.0.2.1", 4, c, 1, now)
+	if first.status != 0 {
+		t.Fatal(first)
+	}
+	first.release()
+	second := b.admit("shop", "192.0.2.1", 4, c, 1, now)
+	if second.status != 429 || second.retry != 4 || second.reason != "Client request body rate exceeded" ||
+		second.rateRefusal != applicationRequests|clientRequests|clientBodyBytes {
+		t.Fatal("incorrect simultaneous refusal", second)
 	}
 }
 

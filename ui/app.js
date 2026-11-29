@@ -1047,6 +1047,19 @@ function eventRuleSummary(event) {
 function eventValue(value, fallback = "Unavailable") {
   return value === "*" ? "Multiple values" : value || fallback;
 }
+function rateLimitBreakdown(event) {
+  const labels = {
+    application_requests: "Application request limit",
+    client_requests: "Client request limit",
+    client_body_bytes: "Client body-byte limit",
+    client_tracking_capacity: "Client tracking capacity",
+  };
+  const groups = Object.entries(event.rate_limit_breakdown || {}).sort();
+  return groups.map(([key, count]) => {
+    const group = key.split("+").map((cause) => labels[cause] || "Unknown cause").join(" + ");
+    return group + " × " + count.toLocaleString();
+  }).join(" · ") || "Unavailable for this event";
+}
 function showEventDetails(event) {
   const timestamp = (value) => new Date(value).toLocaleString([], { timeZoneName: "short" });
   const statusSource = {
@@ -1071,6 +1084,8 @@ function showEventDetails(event) {
     ["Upstream attempt", event.upstream_attempted ? "Attempted" : "None recorded"],
     ["Selected backend", eventValue(event.upstream_backend)],
   ];
+  if (event.action === "rate_limited")
+    fields.push(["Rate-limit causes", rateLimitBreakdown(event)]);
   if (event.upstream_error_class) fields.push(["Upstream error", event.upstream_error_class]);
   if (event.delivery_incomplete) fields.push(["Delivery", "Incomplete"]);
   if (event.aggregated) {

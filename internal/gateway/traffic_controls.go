@@ -123,10 +123,36 @@ type applicationBudget struct {
 	recent   list.List
 }
 type admissionResult struct {
-	status  int
-	reason  string
-	retry   int
-	release func()
+	status      int
+	reason      string
+	retry       int
+	rateRefusal rateRefusal
+	release     func()
+}
+
+type rateRefusal uint8
+
+const (
+	applicationRequests rateRefusal = 1 << iota
+	clientRequests
+	clientBodyBytes
+	clientTrackingCapacity
+)
+
+// These keys form the persisted event contract. A combination is one refusal
+// for which each listed constraint was exhausted at the same admission attempt.
+func (r rateRefusal) eventKey() string {
+	keys := [...]string{
+		applicationRequests:                                    "application_requests",
+		clientRequests:                                         "client_requests",
+		clientBodyBytes:                                        "client_body_bytes",
+		clientTrackingCapacity:                                 "client_tracking_capacity",
+		applicationRequests | clientRequests:                   "application_requests+client_requests",
+		applicationRequests | clientBodyBytes:                  "application_requests+client_body_bytes",
+		clientRequests | clientBodyBytes:                       "client_requests+client_body_bytes",
+		applicationRequests | clientRequests | clientBodyBytes: "application_requests+client_requests+client_body_bytes",
+	}
+	return keys[r]
 }
 
 // The budget mutex makes rate consumption and admission one atomic operation.
@@ -282,7 +308,7 @@ func (b *resourceBudget) tryAdmitLocked(id, ip string, weight int64, c TrafficCo
 				element = next
 			}
 			if len(a.clients) >= maxClientBuckets {
-				return admissionResult{status: 429, reason: "Application client tracking capacity exhausted", retry: 600}
+				return admissionResult{status: 429, reason: "Application client tracking capacity exhausted", retry: 600, rateRefusal: clientTrackingCapacity}
 			}
 			client = &clientBudget{key: ip}
 			client.element = a.recent.PushBack(client)
@@ -302,18 +328,25 @@ func (b *resourceBudget) tryAdmitLocked(id, ip string, weight int64, c TrafficCo
 	}
 	a.bucket.refill(now, c.RequestsPerSecond, c.Burst)
 	retry := a.bucket.retry()
+	var refusal rateRefusal
+	if retry > 0 {
+		refusal = applicationRequests
+	}
 	if client != nil {
-		retry = max(retry, client.bucket.retry())
+		if clientRetry := client.bucket.retry(); clientRetry > 0 {
+			refusal |= clientRequests
+			retry = max(retry, clientRetry)
+		}
 		bodyRetry := client.bodyBucket.retryCost(float64(c.bodyKiB))
 		if lane := client.bodyLane(c); lane != nil {
 			bodyRetry = max(bodyRetry, lane.retryCost(float64(c.bodyKiB)))
 		}
 		if bodyRetry > 0 {
-			return admissionResult{status: 429, reason: "Client request body rate exceeded", retry: max(retry, bodyRetry)}
+			return admissionResult{status: 429, reason: "Client request body rate exceeded", retry: max(retry, bodyRetry), rateRefusal: refusal | clientBodyBytes}
 		}
 	}
 	if retry > 0 {
-		return admissionResult{status: 429, reason: "Application or client request rate exceeded", retry: retry}
+		return admissionResult{status: 429, reason: "Application or client request rate exceeded", retry: retry, rateRefusal: refusal}
 	}
 	if c.RequestsPerSecond > 0 {
 		a.bucket.tokens--

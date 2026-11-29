@@ -355,22 +355,31 @@ func TestApplicationRejectionRollupBoundsAndAccounting(t *testing.T) {
 	g := &Gateway{rollups: map[rejectionKey]Event{}}
 	for i := 0; i < 200; i++ {
 		for _, action := range []string{"unrouted", "overloaded"} {
-			g.recordOverload(Event{Action: action, PolicyRevision: uint64(i + 1), ApplicationID: fmt.Sprint(i), Host: fmt.Sprintf("%d.test", i), Time: time.Now()})
+			g.recordOverload(Event{Action: action, PolicyRevision: uint64(i + 1), ApplicationID: fmt.Sprint(i), Host: fmt.Sprintf("%d.test", i), Time: time.Now()}, 0)
 		}
+		cause := applicationRequests
+		if i%2 == 0 {
+			cause = clientRequests
+		}
+		g.recordOverload(Event{Action: "rate_limited", Status: 429, PolicyRevision: uint64(i + 1), ApplicationID: fmt.Sprint(i), Time: time.Now()}, cause)
 	}
-	if len(g.rollups) > 64 || g.unrouted != 200 || g.overloaded != 200 {
+	if len(g.rollups) > 64 || g.unrouted != 200 || g.overloaded != 200 || g.rateLimited != 200 {
 		t.Fatal("unbounded or miscounted rejections")
 	}
 	counts := map[string]uint64{}
 	for _, e := range g.rollups {
 		counts[e.Action] += e.Occurrences
 	}
-	if counts["unrouted"] != 200 || counts["overloaded"] != 200 {
+	if counts["unrouted"] != 200 || counts["overloaded"] != 200 || counts["rate_limited"] != 200 {
 		t.Fatalf("lost rollup occurrences: %v", counts)
+	}
+	overflow := g.rollups[rejectionKey{application: "*", action: "rate_limited"}]
+	if app, client := overflow.RateLimitBreakdown["application_requests"], overflow.RateLimitBreakdown["client_requests"]; app == 0 || client == 0 || app+client != overflow.Occurrences {
+		t.Fatalf("rate causes lost in overflow: %+v", overflow)
 	}
 	mixed := &Gateway{rollups: map[rejectionKey]Event{}}
 	for _, status := range []int{400, 421} {
-		mixed.recordOverload(Event{Action: "unrouted", PolicyRevision: 1, Status: status, Time: time.Now()})
+		mixed.recordOverload(Event{Action: "unrouted", PolicyRevision: 1, Status: status, Time: time.Now()}, 0)
 	}
 	for _, e := range mixed.rollups {
 		if e.Occurrences != 2 || e.Status != 0 {

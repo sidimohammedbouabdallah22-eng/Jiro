@@ -23,6 +23,9 @@ func TestBodyReservationIsolationAndRefill(t *testing.T) {
 		if r.status != want {
 			t.Fatalf("status %d, want %d, reason %s", r.status, want, r.reason)
 		}
+		if want == 429 && r.rateRefusal != clientBodyBytes {
+			t.Fatalf("body-byte refusal classified as %q", r.rateRefusal.eventKey())
+		}
 		if r.release != nil {
 			r.release()
 		}

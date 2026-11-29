@@ -41,7 +41,7 @@ type rejectionKey struct {
 	application, action string
 }
 
-func (g *Gateway) recordOverload(e Event) {
+func (g *Gateway) recordOverload(e Event, refusal rateRefusal) {
 	e = boundedEvent(e)
 	g.mu.Lock()
 	g.total++
@@ -80,17 +80,29 @@ func (g *Gateway) recordOverload(e Event) {
 		e.Aggregated = true
 		e.Occurrences = 1
 		e.LastSeen = e.Time
+		if refusal != 0 {
+			e.RateLimitBreakdown = map[string]uint64{refusal.eventKey(): 1}
+		}
 		g.rollups[key] = e
 		return
 	}
 	current.Occurrences++
 	current.LastSeen = e.Time
+	if refusal != 0 {
+		if current.RateLimitBreakdown == nil {
+			current.RateLimitBreakdown = make(map[string]uint64)
+		}
+		current.RateLimitBreakdown[refusal.eventKey()]++
+	}
 	if current.Status != e.Status {
 		current.Status = 0
 		current.StatusSource = ""
 		current.Reason = "Aggregated rejections with different status codes"
 	} else if current.Reason != e.Reason && current.Status != 0 {
 		current.Reason = "Aggregated capacity rejections with different reasons"
+		if e.Action == "rate_limited" {
+			current.Reason = "Aggregated rate refusals with different reasons"
+		}
 	}
 	if current.IP != e.IP {
 		current.IP = "*"

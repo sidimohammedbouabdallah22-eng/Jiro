@@ -97,7 +97,7 @@ func TestAdmissionWaitTimeoutCancellationAndRates(t *testing.T) {
 	go func() { done <- b.admitWaiting(context.Background(), "shop", "one", 4, c, 2) }()
 	awaitPending(t, b, 1)
 	first.release()
-	if r := <-done; r.status != 429 || b.rateRejected != 1 || b.fairRejected != 0 {
+	if r := <-done; r.status != 429 || r.rateRefusal != clientRequests || b.rateRejected != 1 || b.fairRejected != 0 {
 		t.Fatal("waiting bypassed/consumed rate budget", r)
 	}
 }

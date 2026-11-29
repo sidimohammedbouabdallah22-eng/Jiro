@@ -47,6 +47,8 @@ type Match struct {
 	Phase   int      `json:"phase"`
 }
 type Event struct {
+	RateLimitBreakdown map[string]uint64 `json:"rate_limit_breakdown,omitempty"`
+
 	UpstreamErrorClass string    `json:"upstream_error_class,omitempty"`
 	UpstreamBackend    string    `json:"upstream_backend,omitempty"`
 	Host               string    `json:"host,omitempty"`
@@ -437,7 +439,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if len(g.proxyTrust.networks) > 0 {
 			evt.ProxyConfigSHA256 = g.proxyTrust.configHash
 		}
-		g.recordOverload(evt)
+		g.recordOverload(evt, 0)
 		http.Error(w, reason, routeStatus)
 		return
 	}
@@ -497,7 +499,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if admission.status == 429 {
 			evt.Action = "rate_limited"
 		}
-		g.recordOverload(evt)
+		g.recordOverload(evt, admission.rateRefusal)
 		w.Header().Set("Retry-After", fmt.Sprint(admission.retry))
 		http.Error(w, evt.Reason, admission.status)
 		return
