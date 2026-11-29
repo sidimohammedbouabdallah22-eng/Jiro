@@ -267,6 +267,29 @@ replica runs stopped cleanly. The original failure and the recovery results
 are preserved separately. These results apply to the tested profile.
 Production capacity and broader business workflows remain open.
 
+### Live approval and rollback rehearsal
+
+On 30 November 2026 the isolated replicas replayed the independent business
+traces before approving the qualified limits. Dolibarr received revision 2.
+Jiro refused the original PrestaShop receipt after that change. A fresh replay
+allowed PrestaShop approval as revision 3. Policy history and the audit trail
+recorded both approvals and the stale-receipt refusal.
+
+In each two-minute baseline, enforcement and post-rollback window, Dolibarr
+served 242 requests and PrestaShop served 240. All six Dolibarr attachment
+round trips matched byte-for-byte, and each window captured every arrival.
+In a separate eight-request shared-IP probe, each app admitted five requests
+and returned three HTTP 429s under the reviewed limits. Durable events
+accounted for those refusals at the client bucket. After restoring revision 1
+as revision 4, each probe admitted all eight requests. The restored
+configuration matched the baseline apart from the revision number.
+
+The first attempt stopped after rollback because the harness expected an HTTP
+status on audit intent records. The corrected assertion checks the completed
+outcome record. The full repeat passed and verified removal of all six test
+attachments before shutting down the replica. The live deployment stayed
+outside this rehearsal.
+
 ## Admission shares
 
 A schema-2 deployment with N applications allocates each application up to floor(process concurrency / N) concurrent requests and floor(process buffer budget / N) bytes of connector buffer reservations. The process must have at least one concurrency slot per application. The **application concurrent requests** setting can lower that application's slot ceiling. **Client concurrent requests** limits simultaneous admitted requests from one validated client IP. Zero uses the application ceiling without an additional client limit.
