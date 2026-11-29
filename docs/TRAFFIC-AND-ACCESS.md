@@ -118,8 +118,30 @@ is a separate step before activation.
 The same calculation is available to authorized console sessions via
 `GET /api/v1/traffic-proposal` with `application`, `policy_revision`,
 `started_at`, `sustained_rps`, `burst` and `representative=true`. Use the
-revision and start time from the observation API. The calculation does not
-propose a client limit.
+revision and start time from the observation API.
+
+### Advisory client limits
+
+Select **Estimate a client limit** to use this application's lab capture as
+calibration. The calculator needs an application candidate, at least 100
+attributed arrivals across five active minutes, and a trace spanning five
+minutes to 24 hours. Enable trace capture on the isolated instance before
+collecting evidence. A dropped timestamp, even one unattributed arrival, or
+an incomplete capture can withhold the client proposal while preserving the
+application candidate.
+
+The client rate uses the busiest rolling minute for any effective IP. The
+burst estimate uses the exact arrival spacing at that rate. Jiro adds 20%
+headroom to each figure. When one IP accounts for at least half the captured
+traffic, review attribution and confirm the trace includes peak shared-IP
+workloads. A single effective IP can cover many legitimate users. Jiro
+withholds advice if the required client pair would exceed the application
+pair, provides the same ceiling, or refuses requests in combined calibration.
+
+A candidate fills the client fields in **Shadow replay**. Use a separate trace
+to check false refusals before considering a policy change. For the API, add
+`client=true` to request advice and `shared_ip_reviewed=true` after confirming
+the shared-IP coverage. The proposals remain advisory.
 
 ## Shadow replay of request limits
 

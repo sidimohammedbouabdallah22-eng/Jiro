@@ -259,20 +259,33 @@ async function main(binary) {
     const proposal = page.getByRole("dialog", { name: "Advisory application limit" });
     await proposal.getByLabel("Measured sustained ceiling (requests/sec)").fill("20");
     await proposal.getByLabel("Measured burst ceiling (request credits)").fill("40");
-    await proposal.getByRole("checkbox").check();
+    await proposal.getByLabel(/This observation includes representative business traffic/).check();
+    await proposal.getByLabel("Estimate a client limit from this application's attributed lab trace.").check();
     await proposal.getByRole("button", { name: "Calculate proposal" }).click();
     await proposal.getByText("Proposal withheld.", { exact: true }).waitFor();
     assert.match(await proposal.innerText(), /Existing admission limits refused traffic/);
     assert.match(await proposal.innerText(), /Current: 1 req\/s · burst 1/);
+    assert.match(await proposal.innerText(), /An application candidate is required before estimating a client limit/);
     assert.equal(await proposal.getByRole("button", { name: "Run shadow replay" }).isHidden(), true);
     // The short fixture cannot qualify a proposal. Supply a candidate for the
     // browser flow while keeping the replay on the real gateway endpoint.
     await page.route("**/api/v1/traffic-proposal?*", async (route) => {
       const response = await route.fetch();
       const observed = await response.json();
-      await route.fulfill({ response, json: { ...observed, candidate: { per_second: 2, burst: 2 }, blockers: [] } });
+      await route.fulfill({ response, json: {
+        ...observed, candidate: { per_second: 2, burst: 2 }, blockers: [],
+        client: {
+          current: { per_second: 1, burst: 1 }, candidate: { per_second: 1, burst: 1 },
+          trace_attempts: 120, distinct_clients: 3, blockers: [],
+        },
+      } });
     }, { times: 1 });
     await proposal.getByRole("button", { name: "Calculate proposal" }).click();
+    await proposal.getByText(/Client candidate: 1 req\/s · burst 1/).waitFor();
+    assert.equal(await proposal.getByLabel("Candidate client requests/sec").inputValue(), "1");
+    assert.equal(await proposal.getByLabel("Candidate client burst").inputValue(), "1");
+    await proposal.getByLabel("Candidate client requests/sec").fill("");
+    await proposal.getByLabel("Candidate client burst").fill("");
     await proposal.getByLabel("Arrival trace (JSON)").setInputFiles({
       name: "arrival-trace.json", mimeType: "application/json", buffer: Buffer.from("[0,0,0,500000000]"),
     });

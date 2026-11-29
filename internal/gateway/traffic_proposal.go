@@ -13,17 +13,18 @@ const (
 )
 
 type trafficProposal struct {
-	PolicyRevision uint64        `json:"policy_revision"`
-	StartedAt      time.Time     `json:"started_at"`
-	ObservedAt     time.Time     `json:"observed_at"`
-	Current        observedRate  `json:"current"`
-	Capacity       observedRate  `json:"capacity"`
-	PeakMinute     uint64        `json:"peak_minute_attempts"`
-	BurstDemand    uint64        `json:"observed_burst_demand"`
-	DemandRate     uint64        `json:"demand_rate"`
-	DemandBurst    uint64        `json:"demand_burst"`
-	Candidate      *observedRate `json:"candidate,omitempty"`
-	Blockers       []string      `json:"blockers"`
+	PolicyRevision uint64                 `json:"policy_revision"`
+	StartedAt      time.Time              `json:"started_at"`
+	ObservedAt     time.Time              `json:"observed_at"`
+	Current        observedRate           `json:"current"`
+	Capacity       observedRate           `json:"capacity"`
+	PeakMinute     uint64                 `json:"peak_minute_attempts"`
+	BurstDemand    uint64                 `json:"observed_burst_demand"`
+	DemandRate     uint64                 `json:"demand_rate"`
+	DemandBurst    uint64                 `json:"demand_burst"`
+	Candidate      *observedRate          `json:"candidate,omitempty"`
+	Blockers       []string               `json:"blockers"`
+	Client         *trafficClientProposal `json:"client,omitempty"`
 }
 
 func withDemandHeadroom(demand uint64) uint64 {
@@ -118,5 +119,11 @@ func (a *Admin) trafficProposal(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusConflict, "Traffic observation changed. Reopen the calculator with evidence for the current revision")
 		return
 	}
-	reply(w, http.StatusOK, proposeTrafficLimits(snapshot, observedRate{rate, burst}, deployment.config.SchemaVersion == 2, confirmed))
+	proposal := proposeTrafficLimits(snapshot, observedRate{rate, burst}, deployment.config.SchemaVersion == 2, confirmed)
+	if query.Get("client") == "true" {
+		trace, _ := app.observation.traceSnapshot(0, app.config.Revision)
+		client := proposeClientLimits(trace, snapshot.Rates.ClientRequests, proposal.Candidate, query.Get("shared_ip_reviewed") == "true")
+		proposal.Client = &client
+	}
+	reply(w, http.StatusOK, proposal)
 }

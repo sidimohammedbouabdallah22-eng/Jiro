@@ -794,11 +794,15 @@
           <label>Measured burst ceiling (request credits)<input id="traffic-capacity-burst" type="number" min="1" max="100000" required /><small>Use a burst tested while serving the sustained workload.</small></label>
         </div>
         <label><input id="traffic-capacity-confirmed" type="checkbox" required /> This observation includes representative business traffic and bursts, and the ceilings come from testing this deployment and policy.</label>
+        <label><input id="traffic-propose-client" type="checkbox" /> Estimate a client limit from this application's attributed lab trace.</label>
+        <label id="traffic-shared-client-review" hidden><input id="traffic-shared-client-reviewed" type="checkbox" /> I reviewed client attribution and confirmed the trace includes peak traffic from shared IPs relevant to this deployment.</label>
         <div class="dialog-actions"><button id="calculate-traffic-proposal" type="submit" class="primary">Calculate proposal</button></div>
         <div id="traffic-proposal-result" role="status" hidden>
           <p id="traffic-proposal-status"></p>
           <p id="traffic-proposal-values"></p>
           <ul id="traffic-proposal-blockers"></ul>
+          <p id="traffic-client-proposal"></p>
+          <ul id="traffic-client-proposal-blockers"></ul>
         </div>
         <fieldset id="traffic-replay-controls" hidden>
           <legend>Shadow replay</legend>

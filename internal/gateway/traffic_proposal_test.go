@@ -3,6 +3,7 @@ package gateway
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strconv"
@@ -20,6 +21,51 @@ func TestTrafficProposalBlocksSparseAndConstrainedSamples(t *testing.T) {
 	}
 	if got.Candidate != nil || !slices.Equal(got.Blockers, want) {
 		t.Fatalf("bad evidence yielded a proposal: %+v", got)
+	}
+}
+
+func TestTrafficProposalBuildsClientCandidateFromCapturedArrivals(t *testing.T) {
+	g, _ := applicationFixture(t)
+	app := g.active.Load().applications["shop"]
+	started := time.Now().Add(-40 * time.Minute)
+	app.startTrafficObservations(started, maxReplayAttempts)
+	request := httptest.NewRequest(http.MethodGet, "/", nil)
+	clients := []clientIdentity{
+		{IP: "192.0.2.10", KnownIP: true},
+		{IP: "192.0.2.20", KnownIP: true},
+		{IP: "192.0.2.30", KnownIP: true},
+	}
+	for second := range 2400 {
+		at := started.Add(time.Duration(second) * time.Second)
+		for _, client := range []clientIdentity{clients[0], clients[1+second%2]} {
+			app.observation.recordAttempt(at, client, request)
+			app.observation.record(at, trafficAdmitted)
+		}
+	}
+	token := strings.Repeat("b", 64)
+	handler := NewAdmin(g, token)
+	values := url.Values{
+		"application": {"shop"}, "started_at": {started.UTC().Format(time.RFC3339Nano)},
+		"policy_revision": {strconv.FormatUint(app.config.Revision, 10)}, "sustained_rps": {"10"},
+		"burst": {"20"}, "representative": {"true"}, "client": {"true"},
+	}
+	run := func() trafficProposal {
+		t.Helper()
+		res := securityCall(handler, "GET", "/api/v1/traffic-proposal?"+values.Encode(), nil, token, nil)
+		var proposal trafficProposal
+		if res.Code != http.StatusOK || json.Unmarshal(res.Body.Bytes(), &proposal) != nil ||
+			proposal.Candidate == nil || proposal.Client == nil {
+			t.Fatalf("proposal API failed: %d %s", res.Code, res.Body)
+		}
+		return proposal
+	}
+	if got := run().Client; got.Candidate != nil || !slices.Equal(got.Blockers, []string{"shared_ip_review_required"}) {
+		t.Fatalf("shared IP review bypassed: %+v", got)
+	}
+	values.Set("shared_ip_reviewed", "true")
+	if got := run().Client; got.Candidate == nil || *got.Candidate != (observedRate{2, 2}) ||
+		got.TraceAttempts != 4800 || got.DistinctClients != 3 || len(got.Blockers) != 0 {
+		t.Fatalf("captured arrivals lost in proposal: %+v", got)
 	}
 }
 
@@ -65,7 +111,7 @@ func TestTrafficProposalUsesMeasuredCeilingsAndRejectsStaleEvidence(t *testing.T
 	values := url.Values{
 		"application": {"shop"}, "started_at": {started.UTC().Format(time.RFC3339Nano)},
 		"policy_revision": {revision}, "sustained_rps": {"20"}, "burst": {"40"},
-		"representative": {"true"},
+		"representative": {"true"}, "client": {"true"},
 	}
 	request := func(status int) trafficProposal {
 		t.Helper()
@@ -83,6 +129,10 @@ func TestTrafficProposalUsesMeasuredCeilingsAndRejectsStaleEvidence(t *testing.T
 	if accepted.Candidate == nil || *accepted.Candidate != (observedRate{12, 27}) ||
 		accepted.DemandRate != 12 || accepted.BurstDemand != 22 || len(accepted.Blockers) != 0 {
 		t.Fatalf("unexpected candidate: %+v", accepted)
+	}
+	if accepted.Client == nil || accepted.Client.Candidate != nil ||
+		!slices.Equal(accepted.Client.Blockers, []string{"insufficient_client_trace"}) {
+		t.Fatalf("client proposal used uncollected evidence: %+v", accepted.Client)
 	}
 	if g.Config().Revision != cfg.Revision || g.Config().Applications[0].TrafficControls != nil {
 		t.Fatal("advice changed the active policy")

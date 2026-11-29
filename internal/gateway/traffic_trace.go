@@ -13,6 +13,10 @@ type trafficTraceArrival struct {
 	alias  uint16
 }
 
+func compareTraceOffset(a, b trafficTraceArrival) int {
+	return cmp.Compare(a.offset, b.offset)
+}
+
 type trafficTraceSnapshot struct {
 	PolicyRevision uint64    `json:"policy_revision"`
 	StartedAt      time.Time `json:"started_at"`
@@ -72,7 +76,7 @@ func (a *Admin) trafficTrace(w http.ResponseWriter, r *http.Request) {
 		problem(w, status, "Trace capture disabled or cursor outside captured rows")
 		return
 	}
-	slices.SortStableFunc(trace.arrivals, func(a, b trafficTraceArrival) int { return cmp.Compare(a.offset, b.offset) })
+	slices.SortStableFunc(trace.arrivals, compareTraceOffset)
 	trace.Offsets = make([]int64, 0, len(trace.arrivals))
 	trace.ClientAliases = make([]uint16, 0, len(trace.arrivals))
 	for _, arrival := range trace.arrivals {

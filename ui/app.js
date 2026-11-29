@@ -242,7 +242,17 @@ const trafficProposalBlockers = {
   sustained_capacity_below_demand: "The measured sustained ceiling is below the observed demand plus headroom.",
   burst_capacity_below_demand: "The measured burst ceiling is below the observed burst demand plus headroom.",
   burst_outside_policy_bounds: "The required burst exceeds Jiro’s ten-minute credit bound at the proposed rate.",
+  application_candidate_required: "An application candidate is required before estimating a client limit.",
+  client_trace_truncated: "The capture dropped arrivals. Collect a complete trace before estimating a client limit.",
+  insufficient_client_trace: "Collect at least 100 arrivals across five active minutes, with a trace spanning five minutes to 24 hours.",
+  incomplete_client_attribution: "Some trace arrivals have incomplete client attribution. Review the trusted proxy setup before proposing a client limit.",
+  shared_ip_review_required: "One effective IP accounts for at least half of this trace. Review proxy attribution and peak shared-IP traffic before continuing.",
+  no_distinct_client_limit: "The busiest IP needs a rate or burst that leaves no distinct client limit under this application candidate.",
+  candidate_refused_calibration: "The combined candidate refused traffic in the calibration trace. Review the settings and collect new evidence.",
 };
+$("#traffic-propose-client").addEventListener("change", (event) => {
+  $("#traffic-shared-client-review").hidden = !event.target.checked;
+});
 function resetTrafficReplay() {
   trafficReplayCandidate = null;
   trafficReplayReport = null;
@@ -259,6 +269,7 @@ $("#open-traffic-proposal").addEventListener("click", () => {
   if (activeTrafficObservation?.application_id !== selectedApplicationID) return;
   proposalObservation = { ...activeTrafficObservation };
   $("#traffic-proposal-form").reset();
+  $("#traffic-shared-client-review").hidden = true;
   resetTrafficReplay();
   $("#calculate-traffic-proposal").disabled = false;
   $("#traffic-proposal-result").hidden = true;
@@ -280,11 +291,15 @@ $("#traffic-proposal-form").addEventListener("submit", async (event) => {
   const status = $("#traffic-proposal-status");
   const values = $("#traffic-proposal-values");
   const blockers = $("#traffic-proposal-blockers");
+  const clientStatus = $("#traffic-client-proposal");
+  const clientBlockers = $("#traffic-client-proposal-blockers");
   resetTrafficReplay();
   button.disabled = true;
   status.textContent = "Calculating proposal…";
   values.textContent = "";
   blockers.replaceChildren();
+  clientStatus.textContent = "";
+  clientBlockers.replaceChildren();
   result.hidden = false;
   try {
     const query = new URLSearchParams({
@@ -294,12 +309,18 @@ $("#traffic-proposal-form").addEventListener("submit", async (event) => {
       sustained_rps: $("#traffic-capacity-rate").value,
       burst: $("#traffic-capacity-burst").value,
       representative: $("#traffic-capacity-confirmed").checked,
+      client: $("#traffic-propose-client").checked,
+      shared_ip_reviewed: $("#traffic-shared-client-reviewed").checked,
     });
     const proposal = await api("traffic-proposal?" + query);
     if (sample !== proposalObservation) return;
     if (proposal.candidate && ["administrator", "operator"].includes(currentUser.role)) {
       trafficReplayCandidate = proposal.candidate;
       $("#traffic-replay-controls").hidden = false;
+      if (proposal.client?.candidate) {
+        $("#traffic-replay-client-rate").value = proposal.client.candidate.per_second;
+        $("#traffic-replay-client-burst").value = proposal.client.candidate.burst;
+      }
     }
     const format = ({ per_second, burst }) => per_second
       ? per_second.toLocaleString() + " req/s · burst " + burst.toLocaleString()
@@ -323,6 +344,23 @@ $("#traffic-proposal-form").addEventListener("submit", async (event) => {
       item.textContent = trafficProposalBlockers[reason] || "The available evidence did not support a proposal.";
       return item;
     }));
+    if (proposal.client) {
+      const client = proposal.client;
+      clientStatus.textContent = (client.candidate
+        ? "Client candidate: " + format(client.candidate) + " · " + client.trace_attempts.toLocaleString() +
+          " arrivals across " + client.distinct_clients.toLocaleString() + " effective IPs"
+        : "Client proposal withheld") + " · Current client: " + format(client.current);
+      if (client.candidate && client.peak_minute_attempts) {
+        clientStatus.textContent += " · Busiest IP minute: " + client.peak_minute_attempts.toLocaleString() +
+          " attempts · Observed burst demand: " + client.observed_burst_demand.toLocaleString() +
+          " credits before headroom";
+      }
+      clientBlockers.replaceChildren(...client.blockers.map((reason) => {
+        const item = document.createElement("li");
+        item.textContent = trafficProposalBlockers[reason] || "The trace did not support a client proposal.";
+        return item;
+      }));
+    }
   } catch (error) {
     if (sample === proposalObservation) status.textContent = error.message;
   } finally {
@@ -440,6 +478,8 @@ async function loadTrafficObservation() {
       $("#traffic-proposal-status").textContent = "Observation changed. Close and reopen the calculator with current evidence.";
       $("#traffic-proposal-values").textContent = "";
       $("#traffic-proposal-blockers").replaceChildren();
+      $("#traffic-client-proposal").textContent = "";
+      $("#traffic-client-proposal-blockers").replaceChildren();
     }
     activeTrafficObservation = observation;
     const counts = ["attempted", "admitted", "rate_refused", "capacity_refused", "tracking_refused"];
