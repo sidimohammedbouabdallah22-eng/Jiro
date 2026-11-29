@@ -217,6 +217,35 @@ at 4 requests/sec and burst 4, the client pair 2/2 refused 24 requests per app.
 Every refusal came from the client bucket. The client pair 4/4 refused zero
 on these traces.
 
+### Independent business replay qualification
+
+The 29 November 2026 run used isolated Dolibarr and PrestaShop recovery copies
+with enforcing inspection. One of three effective client IPs represented
+roughly two-thirds of calibration and validation traffic. The workload
+included ERP navigation, authenticated invoice reads, exact attachment
+upload/download checks, storefront navigation and search.
+
+| Phase | Duration | Dolibarr arrivals | PrestaShop arrivals | Attachment round trips |
+| --- | ---: | ---: | ---: | ---: |
+| Capacity screen | 5 min | 1,502 | 1,500 | 2 |
+| Calibration | 30 min 30 s | 3,667 | 3,660 | 7 |
+| Independent validation | 5 min | 602 | 600 | 2 |
+
+Capture recorded zero dropped timestamps. The capacity screen averaged about
+5 requests/sec per app with 11 and 10 arrivals in the respective peak
+one-second windows. The advisory inputs reserved headroom at 4 requests/sec
+and burst 8. Both apps produced an application limit of 3 requests/sec with
+burst 8 and a client limit of 2 requests/sec with burst 5. Combined replay
+refused zero of 1,202 validation attempts. The trial settings stayed advisory.
+
+The original harness failed attachment cleanup because CRS method policy
+blocked its DELETE requests. On 30 November the recovery used the private
+loopback ERP listener for the owned copy. It verified the contents of all
+11 run-owned files before deletion and confirmed HTTP 404 afterward. Both
+replica runs stopped cleanly. The original failure and the recovery results
+are preserved separately. These results apply to the tested profile.
+Production capacity and broader business workflows remain open.
+
 ## Admission shares
 
 A schema-2 deployment with N applications allocates each application up to floor(process concurrency / N) concurrent requests and floor(process buffer budget / N) bytes of connector buffer reservations. The process must have at least one concurrency slot per application. The **application concurrent requests** setting can lower that application's slot ceiling. **Client concurrent requests** limits simultaneous admitted requests from one validated client IP. Zero uses the application ceiling without an additional client limit.
