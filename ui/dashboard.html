@@ -111,18 +111,20 @@
                 <strong id="metric-requests">0</strong
                 ><small>Since this process started</small>
               </article>
-              <article class="stat">
-                <div>Blocked requests <span class="stat-icon red">⊘</span></div>
-                <strong id="metric-blocked">0</strong
-                ><small id="block-rate">0% of incoming traffic</small>
-              </article>
-              <article class="stat">
+              <a class="stat stat-link" href="#events?action=blocked">
+                <div>Blocked requests <span class="stat-icon red" aria-hidden="true">⊘</span></div>
+                <strong id="metric-blocked">0</strong>
+                <small id="block-rate">0% of incoming traffic</small>
+                <span class="stat-link-label" aria-hidden="true">View events →</span>
+              </a>
+              <a class="stat stat-link" href="#events?action=detected">
                 <div>
-                  Detected requests <span class="stat-icon amber">◇</span>
+                  Detected requests <span class="stat-icon amber" aria-hidden="true">◇</span>
                 </div>
-                <strong id="metric-detected">0</strong
-                ><small>Rule matches allowed upstream</small>
-              </article>
+                <strong id="metric-detected">0</strong>
+                <small>Rule matches allowed upstream</small>
+                <span class="stat-link-label" aria-hidden="true">View events →</span>
+              </a>
               <article class="stat">
                 <div>Gateway errors <span class="stat-icon">⌁</span></div>
                 <strong id="metric-errors">0</strong
@@ -504,11 +506,11 @@
                 <div>
                   <h2>Security event explorer</h2>
                   <p>
-                    Durable security events · search retained history and load
-                    older records
+                    Search retained security events. Overview counts start when
+                    the process starts.
                   </p>
                 </div>
-                <button id="export-events" class="secondary">
+                <button id="export-events" class="secondary" disabled>
                   Export loaded JSON
                 </button>
               </div>
@@ -528,7 +530,11 @@
 		<option value="rate_limited">Rate limited</option>
                   <option value="unrouted">Hostname rejected</option>
                   <option value="cancelled">Client cancelled</option></select
-                ><input id="event-application" list="application-filter-options" maxlength="64" placeholder="Application ID (optional)" aria-label="Filter application ID" /><datalist id="application-filter-options"></datalist><span id="filtered-count" class="muted"></span>
+                ><input id="event-application" list="application-filter-options" maxlength="64" placeholder="Application ID (optional)" aria-label="Filter application ID" /><datalist id="application-filter-options"></datalist>
+                <button id="clear-event-action" type="button" class="secondary" hidden>
+                  Clear action
+                </button>
+                <span id="filtered-count" class="muted" role="status"></span>
               </div>
               <div class="table-wrap">
                 <table>

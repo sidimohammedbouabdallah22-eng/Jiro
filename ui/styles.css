@@ -360,6 +360,19 @@ p {
 .stat {
   padding: 18px 20px;
 }
+.stat-link:hover,
+.stat-link:focus-visible {
+  border-color: var(--green);
+}
+.stat-link:focus-visible {
+  outline: 2px solid var(--green);
+}
+.stat-link-label {
+  display: block;
+  margin-top: 8px;
+  color: var(--green);
+  font-size: 11px;
+}
 .stat > div {
   display: flex;
   align-items: center;
@@ -726,6 +739,7 @@ textarea {
 }
 .filters {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   padding: 15px 20px;
@@ -740,6 +754,9 @@ textarea {
 }
 .filters > span {
   margin-left: auto;
+  white-space: nowrap;
+}
+#clear-event-action {
   white-space: nowrap;
 }
 .system-details {
@@ -973,9 +990,6 @@ dialog pre {
   }
   .save-bar > div {
     width: 100%;
-  }
-  .filters {
-    flex-wrap: wrap;
   }
   .filters input {
     max-width: none;

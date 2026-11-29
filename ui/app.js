@@ -208,8 +208,9 @@ async function api(path, method = "GET", data) {
   }
   return value;
 }
-function navigate(view) {
-  if (!titles[view]) view = "overview";
+function navigate(route) {
+  let [view, query] = route.split("?", 2);
+  if (!Object.hasOwn(titles, view)) view = "overview";
   const allowed = currentUser.mfa_enrollment_required ? ["access"] : currentUser.access ? ["application", "policy", "rules", "events", "access"] : Object.keys(titles);
   if (!allowed.includes(view)) view = allowed[0];
   $$("[data-view]").forEach((button) => { button.hidden = !allowed.includes(button.dataset.view); });
@@ -231,8 +232,18 @@ function navigate(view) {
   if (view === "access" && signedIn && currentUser.role === "administrator" && !currentUser.mfa_enrollment_required)
     loadAccounts().catch((e) => notice(e.message, true));
   if (view === "access" && signedIn && !currentUser.bootstrap && authenticationOptions.passkeys) loadPasskeys().catch((e) => notice(e.message,true));
-  if (view === "events" && signedIn)
+  if (view === "events" && signedIn) {
+    const action = new URLSearchParams(query).get("action");
+    const select = $("#event-action");
+    select.value = action || "";
+    if (!select.value) select.value = "";
+    if (select.value) {
+      $("#event-search").value = "";
+      $("#event-application").value = "";
+      select.focus();
+    }
     loadStoredEvents().catch((e) => notice(e.message, true));
+  }
 }
 $$("[data-view]").forEach((el) =>
   el.addEventListener("click", () => (location.hash = el.dataset.view)),
@@ -1086,27 +1097,45 @@ function eventRows(target, items) {
   }
   $(target).replaceChildren(...rows);
 }
-function renderEvents() {
+function renderRecentEvents() {
   eventRows("#recent-events", events.slice(0, 5));
-  eventRows("#all-events", storedEvents);
   $("#event-count").textContent = events.length;
-  $("#filtered-count").textContent = storedEvents.length + " loaded events";
 }
 async function loadStoredEvents(append = false) {
+  clearTimeout(eventSearchTimer);
   const generation = ++eventQueryGeneration;
+  const action = $("#event-action").value;
   const query = new URLSearchParams({
     limit: "100",
     q: $("#event-search").value,
-    action: $("#event-action").value,
+    action,
     application: $("#event-application").value.trim() || (currentUser.access ? selectedApplicationID : ""),
   });
   if (append && nextBefore) query.set("before", nextBefore);
-  const page = await api("events/search?" + query);
+  if (!append) {
+    storedEvents = [];
+    nextBefore = 0;
+    $("#all-events").replaceChildren();
+    $("#filtered-count").textContent = "Loading events…";
+    $("#export-events").disabled = true;
+    $("#more-events").hidden = true;
+  }
+  $("#clear-event-action").hidden = !action;
+  let page;
+  try {
+    page = await api("events/search?" + query);
+  } catch (error) {
+    if (generation !== eventQueryGeneration) return;
+    if (!append) $("#filtered-count").textContent = "Events could not be loaded";
+    throw error;
+  }
   if (generation !== eventQueryGeneration) return;
   storedEvents = append ? storedEvents.concat(page.items) : page.items;
   nextBefore = page.next_before || 0;
   $("#more-events").hidden = !page.has_more;
-  renderEvents();
+  $("#export-events").disabled = false;
+  eventRows("#all-events", storedEvents);
+  $("#filtered-count").textContent = storedEvents.length + " loaded events";
 }
 $("#event-search").addEventListener("input", () => {
   ++eventQueryGeneration;
@@ -1116,9 +1145,18 @@ $("#event-search").addEventListener("input", () => {
     250,
   );
 });
-$("#event-action").addEventListener("change", () =>
-  loadStoredEvents().catch((e) => notice(e.message, true)),
-);
+function changeEventAction() {
+  const action = $("#event-action").value;
+  const fragment = action ? "#events?" + new URLSearchParams({ action }) : "#events";
+  history.replaceState(history.state, "", fragment);
+  loadStoredEvents().catch((e) => notice(e.message, true));
+}
+$("#event-action").addEventListener("change", changeEventAction);
+$("#clear-event-action").addEventListener("click", () => {
+  $("#event-action").value = "";
+  $("#event-action").focus();
+  changeEventAction();
+});
 $("#event-application").addEventListener("change", () =>
   loadStoredEvents().catch((e) => notice(e.message, true)),
 );
@@ -1142,7 +1180,7 @@ async function telemetry() {
     $("#side-mode").textContent = "Assigned application access";
     events = await api("events?application=" + encodeURIComponent(selectedApplicationID));
     renderUpstreams(await api("upstreams"));
-    renderEvents();
+    renderRecentEvents();
     $("#connection").textContent = "● Connected";
     $("#last-updated").textContent = "Updated " + new Date().toLocaleTimeString();
     return;
@@ -1222,7 +1260,7 @@ async function telemetry() {
     Math.floor((s.uptime_seconds % 3600) / 60) +
     "m";
   chart(s.series);
-  renderEvents();
+  renderRecentEvents();
   $("#connection").textContent = "● Connected";
   $("#connection").classList.remove("offline");
   $("#last-updated").textContent = "Updated " + new Date().toLocaleTimeString();
