@@ -106,6 +106,7 @@ func scopedDirectives(exceptions []ScopedException) string {
 }
 
 func (c Config) clone() Config {
+	c.PathAccessRules = append([]PathAccessRule(nil), c.PathAccessRules...)
 	c.Exclusions = append([]int{}, c.Exclusions...)
 	c.ScopedExceptions = append([]ScopedException{}, c.ScopedExceptions...)
 	for i := range c.ScopedExceptions {

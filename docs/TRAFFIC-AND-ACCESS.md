@@ -16,6 +16,46 @@ Each application retains at most 1,024 client entries when client rate or concur
 
 429 and Retry-After follow the HTTP rate-rejection semantics. [HTTP 429](https://www.rfc-editor.org/rfc/rfc6585.html#section-4)
 
+## Path access rules
+
+Open **Application** and select the application you want to configure. Then
+open **Rules & exceptions → Path access rules**. Choose **Add path rule** and
+enter a unique rule ID, the external path, its match type, the HTTP method
+and the action. Use `*` for all methods. The optional source CIDR restricts
+the rule to clients in an IPv4 or IPv6 network. Leave it blank for any source.
+Use **Move up** and **Move down** to set priority, then **Validate policy** and
+**Save & apply** with a change reason.
+
+Jiro checks rules in order after admission and before inspecting or forwarding
+the request. The first matching rule decides this layer. Unmatched requests
+continue through the active inspection policy. **Deny and log** returns HTTP
+403 without contacting the upstream, including in detection mode and when
+Coraza inspection is disabled. **Allow and log** continues through the active
+inspection policy. A normal result appears under **Path allowed**. An
+inspection block, detection, or gateway error keeps its outcome and displays
+the path rule in event details.
+
+An exact match is case-sensitive and distinguishes a trailing slash. A prefix
+matches the path itself and its slash-delimited descendants. For example, a
+prefix of `/admin` covers `/admin/` and `/admin/reports`. Use `/` as the root
+prefix. Rule paths use ASCII letters, numbers, slash, underscore, period,
+tilde and hyphen. With any path rule present, Jiro returns HTTP 400 for paths
+it considers ambiguous, including alternate encodings preserved as
+`RawPath`, repeated slashes and dot segments. This applies to the selected
+application. Check real URLs and backend rewrites before rollout. Configure
+equivalent public aliases where the backend recognizes them, and keep
+authorization enabled in the application.
+
+To restrict `/admin` to a VPN network, put an **Allow and log** prefix rule
+with your VPN source CIDR first. Follow it with a **Deny and log** prefix rule
+for the same path and any source. Source rules use the verified effective
+client IP from the existing proxy-trust configuration. Requests without a
+verified IP do not match CIDR rules. Behind a proxy, confirm the IP shown in
+**Security events** before relying on a source-based allow. An exact rule can
+guard one endpoint if its descendants need a different policy. Each application
+supports up to 32 rules. Policy history can restore the earlier ordered list
+as a new revision.
+
 ## Traffic observation
 
 Open **Application**, select an application and look under **Traffic

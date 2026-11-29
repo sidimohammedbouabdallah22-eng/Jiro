@@ -463,6 +463,21 @@
               <article class="panel settings">
                 <div class="panel-heading">
                   <div>
+                    <h2>Path access rules</h2>
+                    <p>Control access to selected paths on this application.</p>
+                  </div>
+                  <button id="add-path-rule" class="secondary" type="button">+ Add path rule</button>
+                </div>
+                <p class="muted">
+                  Rules run in priority order. The first match wins. Allow and log
+                  continues through the active inspection policy. Deny and log returns
+                  HTTP 403. A prefix covers the path and its slash-delimited descendants.
+                </p>
+                <div id="path-access-rules"></div>
+              </article>
+              <article class="panel settings">
+                <div class="panel-heading">
+                  <div>
                     <h2>Scoped exceptions</h2>
                     <p>
                       Permit a specific field on one exact path and HTTP method.
@@ -574,6 +589,7 @@
                   <option value="error">Gateway error</option>
                   <option value="overloaded">Capacity exceeded</option>
 		<option value="rate_limited">Rate limited</option>
+                <option value="access_allowed">Path allowed</option>
                   <option value="unrouted">Hostname rejected</option>
                   <option value="cancelled">Client cancelled</option></select
                 ><input id="event-application" list="application-filter-options" maxlength="64" placeholder="Application ID (optional)" aria-label="Filter application ID" /><datalist id="application-filter-options"></datalist>

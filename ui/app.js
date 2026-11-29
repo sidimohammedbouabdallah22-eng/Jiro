@@ -6,6 +6,7 @@ let config = null,
   dirty = false,
   busy = false,
   signedIn = false;
+let draftPathRules = [];
 let draftExceptions = [],
   editingException = -1,
   comparedRevision = null;
@@ -48,6 +49,7 @@ const applicationPolicyKeys = [
   "exclusions",
   "custom_rules",
   "scoped_exceptions",
+  "path_access_rules",
 ];
 function editedConfig(deployment = config) {
   if (deployment.schema_version === 1) return deployment;
@@ -770,6 +772,8 @@ function fillForm() {
   draftExceptions = structuredClone(application.scoped_exceptions || []);
   $("#change-reason").value = "";
   renderExceptions();
+  draftPathRules = structuredClone(application.path_access_rules || []);
+  renderPathRules();
   draftStatus();
   $("#exclusion-chips").replaceChildren(
     ...(application.exclusions || []).map((id) => {
@@ -797,6 +801,8 @@ function readForm() {
     c[key] = Number(form.elements.namedItem(key).value);
   c.inspect_response = form.elements.inspect_response.checked;
   c.scoped_exceptions = structuredClone(draftExceptions);
+  if (draftPathRules.length) c.path_access_rules = structuredClone(draftPathRules);
+  else delete c.path_access_rules;
   const ids = form.elements.exclusions.value.trim();
   if (ids && !/^[\d,\s]+$/.test(ids))
     throw new Error(
@@ -1498,7 +1504,7 @@ function chart(series) {
     "Peak: " + Math.max(0, ...series.map((b) => b.requests)) + " / min";
 }
 function eventRuleSummary(event) {
-  return event.matches?.[0]?.id || (event.truncated ? "Unavailable" : "No rule match");
+  return event.matches?.[0]?.id || event.access_rule_id || (event.truncated ? "Unavailable" : "No rule match");
 }
 function eventValue(value, fallback = "Unavailable") {
   return value === "*" ? "Multiple values" : value || fallback;
@@ -1544,6 +1550,11 @@ function showEventDetails(event) {
   ];
   if (event.action === "rate_limited")
     fields.push(["Rate-limit causes", rateLimitBreakdown(event)]);
+  if (event.access_rule_id) {
+    fields.push(["Path access rule", event.access_rule_id], [
+      "Path access decision", event.access_rule_action === "deny_log" ? "Deny and log" : "Allow and log",
+    ]);
+  }
   if (event.upstream_error_class) fields.push(["Upstream error", event.upstream_error_class]);
   if (event.delivery_incomplete) fields.push(["Delivery", "Incomplete"]);
   if (event.aggregated) {
@@ -1957,6 +1968,81 @@ $("#reload-certificate").addEventListener("click", async () => {
   } finally {
     await telemetry().catch((e) => notice(e.message, true));
   }
+});
+
+const pathRuleFields = [
+  { key: "id", label: "Rule ID", maxLength: 64, placeholder: "restrict-admin" },
+  { key: "path", label: "Path", maxLength: 512, placeholder: "/admin" },
+  { key: "match", label: "Path match", options: { exact: "Exact", prefix: "Path prefix" } },
+  { key: "method", label: "HTTP method", maxLength: 32, placeholder: "* for all methods" },
+  { key: "source_cidr", label: "Source CIDR (optional)", maxLength: 80, placeholder: "192.0.2.0/24" },
+  { key: "action", label: "Action", options: { deny_log: "Deny and log", allow_log: "Allow and log" } },
+];
+
+function renderPathRules() {
+  const updateOrder = () => {
+    dirty = true;
+    draftStatus();
+    renderPathRules();
+    permissions();
+  };
+  const rows = draftPathRules.map((rule, index) => {
+    const row = document.createElement("fieldset");
+    row.className = "exception-card";
+    const legend = document.createElement("legend");
+    legend.textContent = "Priority " + (index + 1);
+    const fields = document.createElement("div");
+    fields.className = "field-grid";
+    for (const field of pathRuleFields) {
+      const label = document.createElement("label");
+      label.textContent = field.label;
+      const input = document.createElement(field.options ? "select" : "input");
+      if (field.options) {
+        for (const [value, name] of Object.entries(field.options)) {
+          input.add(new Option(name, value));
+        }
+      } else {
+        input.maxLength = field.maxLength;
+        input.placeholder = field.placeholder;
+      }
+      input.value = rule[field.key] ?? "";
+      input.addEventListener("input", () => { rule[field.key] = input.value.trim(); });
+      label.append(input);
+      fields.append(label);
+    }
+    const actions = document.createElement("div");
+    actions.className = "exception-actions";
+    for (const [label, offset] of [["Move up", -1], ["Move down", 1], ["Remove", 0]]) {
+      const destination = index + offset;
+      if (destination < 0 || destination >= draftPathRules.length) continue;
+      const button = document.createElement("button");
+      button.className = "secondary";
+      button.type = "button";
+      button.textContent = label;
+      button.addEventListener("click", () => {
+        draftPathRules.splice(index, 1);
+        if (offset) draftPathRules.splice(destination, 0, rule);
+        updateOrder();
+        const target = Math.min(destination, draftPathRules.length - 1);
+        const nextRow = $("#path-access-rules").children[target];
+        (nextRow?.querySelector("button") || $("#add-path-rule")).focus();
+      });
+      actions.append(button);
+    }
+    row.append(legend, fields, actions);
+    return row;
+  });
+  $("#path-access-rules").replaceChildren(...rows);
+  $("#add-path-rule").hidden = rows.length >= 32;
+}
+
+$("#add-path-rule").addEventListener("click", () => {
+  draftPathRules.push({ id: "", match: "exact", path: "", method: "*", action: "deny_log" });
+  dirty = true;
+  draftStatus();
+  renderPathRules();
+  permissions();
+  $("#path-access-rules").lastElementChild.querySelector("input").focus();
 });
 
 function renderExceptions() {

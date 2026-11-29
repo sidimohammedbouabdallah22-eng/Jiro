@@ -42,6 +42,8 @@ func boundedEvent(e Event) Event {
 	e.Method = clip(e.Method, 32)
 	e.Path = clip(e.Path, 2048)
 	e.ApplicationID = clip(e.ApplicationID, 64)
+	e.AccessRuleID = clip(e.AccessRuleID, 64)
+	e.AccessRuleAction = clip(e.AccessRuleAction, 16)
 	e.Reason = clip(e.Reason, 512)
 	if len(e.Matches) > 24 {
 		e.Matches = e.Matches[:24]

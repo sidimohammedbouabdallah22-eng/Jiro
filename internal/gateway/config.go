@@ -33,6 +33,7 @@ type Config struct {
 	Exclusions        []int             `json:"exclusions"`
 	CustomRules       string            `json:"custom_rules"`
 	ScopedExceptions  []ScopedException `json:"scoped_exceptions"`
+	PathAccessRules   []PathAccessRule  `json:"path_access_rules,omitempty"`
 	Applications      []Application     `json:"applications,omitempty"`
 }
 
@@ -86,6 +87,9 @@ func (c Config) Validate() error {
 		seen[id] = true
 	}
 	if err := validateScoped(c.ScopedExceptions); err != nil {
+		return err
+	}
+	if err := validatePathAccessRules(c.PathAccessRules); err != nil {
 		return err
 	}
 	// Custom rules are SecRule/SecAction only. Do not expose filesystem, audit-log,

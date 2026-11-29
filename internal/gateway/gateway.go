@@ -31,6 +31,7 @@ import (
 )
 
 type runtime struct {
+	pathAccess   []compiledPathAccessRule
 	pool         *upstreamRuntime
 	traffic      TrafficControls
 	observation  *trafficObservation
@@ -48,6 +49,8 @@ type Match struct {
 	Phase   int      `json:"phase"`
 }
 type Event struct {
+	AccessRuleID       string            `json:"access_rule_id,omitempty"`
+	AccessRuleAction   string            `json:"access_rule_action,omitempty"`
 	RateLimitBreakdown map[string]uint64 `json:"rate_limit_breakdown,omitempty"`
 
 	UpstreamErrorClass string    `json:"upstream_error_class,omitempty"`
@@ -525,13 +528,6 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer admission.release()
-	bodyDeadline := time.Now().Add(g.budget.limits.BodyReadTimeout)
-	if deadline, ok := ctx.Deadline(); ok && deadline.Before(bodyDeadline) {
-		bodyDeadline = deadline
-	}
-	_ = http.NewResponseController(w).SetReadDeadline(bodyDeadline)
-	tx := rt.waf.NewTransaction()
-	g.lifecycle.RUnlock()
 	start := admissionStart
 	evt := Event{PolicyRevision: rt.config.Revision, ApplicationID: rt.config.ApplicationID, Time: start, IP: identity.IP, Method: r.Method, Path: r.URL.EscapedPath(), Action: "pass", Status: 200, Matches: []Match{}}
 	if identity.Forwarded {
@@ -540,6 +536,26 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if len(g.proxyTrust.networks) > 0 {
 		evt.ProxyConfigSHA256 = g.proxyTrust.configHash
 	}
+	pathRule, pathStatus, pathReason := matchPathAccess(rt.pathAccess, r, identity)
+	evt.AccessRuleID, evt.AccessRuleAction = pathRule.ID, pathRule.Action
+	if pathStatus != 0 {
+		g.lifecycle.RUnlock()
+		evt.ID = fmt.Sprintf("path-%d-%d", start.UnixNano(), g.overloadID.Add(1))
+		evt.Action, evt.Status, evt.StatusSource, evt.Reason = "blocked", pathStatus, "gateway", pathReason
+		recordRequestLocation(&evt, r, authority, legacyRouting)
+		evt.Duration = float64(time.Since(start).Microseconds()) / 1000
+		g.record(evt)
+		w.Header().Set("X-OpenWAF-Request-ID", evt.ID)
+		http.Error(w, evt.Reason, evt.Status)
+		return
+	}
+	bodyDeadline := time.Now().Add(g.budget.limits.BodyReadTimeout)
+	if deadline, ok := ctx.Deadline(); ok && deadline.Before(bodyDeadline) {
+		bodyDeadline = deadline
+	}
+	_ = http.NewResponseController(w).SetReadDeadline(bodyDeadline)
+	tx := rt.waf.NewTransaction()
+	g.lifecycle.RUnlock()
 	evt.ID = tx.ID()
 	defer func() {
 		panicValue := recover()
@@ -585,6 +601,10 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if evt.Action == "pass" && len(evt.Matches) > 0 {
 			evt.Action = "detected"
 			evt.Reason = "Rules matched in detection mode or below the blocking threshold"
+		}
+		if evt.Action == "pass" && evt.AccessRuleAction == pathAllowLog {
+			evt.Action = "access_allowed"
+			evt.Reason = "Request allowed by path access rule"
 		}
 		if evt.Action != "pass" {
 			recordRequestLocation(&evt, r, authority, legacyRouting)

@@ -96,7 +96,7 @@ func buildRuntime(c Config, factory func(Config) (coraza.WAF, error)) (*runtime,
 			return nil, err
 		}
 		target, _ := url.Parse(c.Upstream)
-		return &runtime{config: c, waf: waf, target: target}, nil
+		return &runtime{config: c, waf: waf, target: target, pathAccess: compilePathAccessRules(c.PathAccessRules)}, nil
 	}
 	deployment := &runtime{config: c, applications: map[string]*runtime{}, hosts: map[string]*runtime{}}
 	for _, app := range c.Applications {

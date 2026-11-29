@@ -329,8 +329,51 @@ async function main(binary) {
     await page.getByRole("status").filter({ hasText: "Previous settings restored as revision 3" }).waitFor();
     active = await readPolicy();
     assert.equal(active.applications.find((app) => app.application_id === "rate-fixture").traffic_controls.requests_per_second, 1);
+    await page.locator('[data-view="application"]').click();
+    await page.locator("#application-selector").selectOption("primary");
+    await page.locator('[data-view="rules"]').click();
+    const addRule = page.getByRole("button", { name: "Add path rule" });
+    await addRule.click();
+    const first = page.getByRole("group", { name: "Priority 1" });
+    const second = page.getByRole("group", { name: "Priority 2" });
+    await first.getByLabel("Rule ID").fill("deny-review");
+    await first.getByLabel("Path", { exact: true }).fill("/review");
+    await first.getByLabel("Path match").selectOption("prefix");
+    await addRule.click();
+    await second.getByLabel("Rule ID").fill("allow-local-review");
+    await second.getByLabel("Path", { exact: true }).fill("/review/allowed");
+    await second.getByLabel("HTTP method").fill("GET");
+    await second.getByLabel("Source CIDR (optional)").fill("127.0.0.1/32");
+    await second.getByLabel("Action").selectOption("allow_log");
+    await second.getByRole("button", { name: "Move up" }).click();
+    assert.equal(await first.getByLabel("Rule ID").inputValue(), "allow-local-review");
+    await page.getByRole("button", { name: "Validate policy" }).click();
+    await page.getByRole("status").filter({ hasText: "Policy compiled successfully." }).waitFor();
+    assert.equal((await readPolicy()).revision, 3);
+    await page.locator("#change-reason").fill("Verify ordered application path rules");
+    await page.getByRole("button", { name: "Save & apply" }).click();
+    await page.getByRole("status").filter({ hasText: "New requests use revision 4." }).waitFor();
+    active = await readPolicy();
+    assert.deepEqual(active.applications[0].policy.path_access_rules.map((rule) => rule.id), ["allow-local-review", "deny-review"]);
+    assert.equal(active.applications[1].policy.path_access_rules, undefined);
+    assert.equal((await fixtureRequest("/review", "fixture.test")).statusCode, 403);
+    assert.equal((await fixtureRequest("/review/allowed", "fixture.test")).statusCode, 200);
+    await page.locator('[data-view="events"]').click();
+    await page.getByLabel("Filter action").selectOption("access_allowed");
+    const pathEvent = page.getByRole("row").filter({ hasText: "allow-local-review" });
+    await pathEvent.click();
+    assert.match(await page.locator("#event-detail").innerText(), /Path access decision\s+Allow and log/);
+    await page.keyboard.press("Escape");
+    await page.locator('[data-view="history"]').click();
+    await page.locator("#policy-history tr").filter({
+      has: page.getByRole("cell", { name: "r3", exact: true }),
+    }).getByRole("button", { name: "Compare" }).click();
+    await page.locator("#rollback-reason").fill("Restore fixture policy after path access test");
+    await page.getByRole("button", { name: "Restore as new revision", exact: true }).click();
+    await page.getByRole("status").filter({ hasText: "Previous settings restored as revision 5" }).waitFor();
+    assert.equal((await fixtureRequest("/review", "fixture.test")).statusCode, 200);
     assert.deepEqual(errors, []);
-    console.log("PASS: event drill-down, traffic learning, shadow replay, audited approval and policy rollback");
+    console.log("PASS: event drill-down, traffic learning, shadow replay, reviewed rates, ordered path access and policy rollback");
   } finally {
     await browser?.close();
     if (processHandle?.pid && processHandle.exitCode === null && !processHandle.signalCode) {

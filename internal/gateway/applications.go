@@ -23,6 +23,7 @@ type SecurityPolicy struct {
 	Exclusions        []int             `json:"exclusions"`
 	CustomRules       string            `json:"custom_rules"`
 	ScopedExceptions  []ScopedException `json:"scoped_exceptions"`
+	PathAccessRules   []PathAccessRule  `json:"path_access_rules,omitempty"`
 }
 
 type Application struct {
@@ -74,7 +75,7 @@ func ApplicationFromConfig(c Config, hosts []string) Application {
 	c = c.clone()
 	return Application{ApplicationID: c.ApplicationID, Name: c.Name, Hosts: append([]string{}, hosts...), Upstream: c.Upstream, Policy: SecurityPolicy{
 		Mode: c.Mode, Paranoia: c.Paranoia, InboundThreshold: c.InboundThreshold, OutboundThreshold: c.OutboundThreshold,
-		RequestLimit: c.RequestLimit, ResponseLimit: c.ResponseLimit, InspectResponse: c.InspectResponse, Exclusions: c.Exclusions, CustomRules: c.CustomRules, ScopedExceptions: c.ScopedExceptions,
+		RequestLimit: c.RequestLimit, ResponseLimit: c.ResponseLimit, InspectResponse: c.InspectResponse, Exclusions: c.Exclusions, CustomRules: c.CustomRules, ScopedExceptions: c.ScopedExceptions, PathAccessRules: c.PathAccessRules,
 	}}
 }
 
@@ -82,7 +83,7 @@ func (a Application) config(revision uint64) Config {
 	p := a.Policy
 	return Config{SchemaVersion: 1, Revision: revision, ApplicationID: a.ApplicationID, Name: a.Name, Upstream: a.Upstream,
 		Mode: p.Mode, Paranoia: p.Paranoia, InboundThreshold: p.InboundThreshold, OutboundThreshold: p.OutboundThreshold,
-		RequestLimit: p.RequestLimit, ResponseLimit: p.ResponseLimit, InspectResponse: p.InspectResponse, Exclusions: p.Exclusions, CustomRules: p.CustomRules, ScopedExceptions: p.ScopedExceptions}
+		RequestLimit: p.RequestLimit, ResponseLimit: p.ResponseLimit, InspectResponse: p.InspectResponse, Exclusions: p.Exclusions, CustomRules: p.CustomRules, ScopedExceptions: p.ScopedExceptions, PathAccessRules: p.PathAccessRules}
 }
 
 func (c Config) ApplicationList() []Application {
