@@ -17,6 +17,8 @@ let advancedEventFilters = {};
 let trafficObservationRequest = 0;
 let activeTrafficObservation = null;
 let proposalObservation = null;
+let trafficReplayCandidate = null;
+let trafficReplayReport = null;
 let auditEntries = [];
 let authenticationOptions = {oidc:false,passkeys:false};
 let currentUser = { role: "viewer", bootstrap: false },
@@ -241,10 +243,21 @@ const trafficProposalBlockers = {
   burst_capacity_below_demand: "The measured burst ceiling is below the observed burst demand plus headroom.",
   burst_outside_policy_bounds: "The required burst exceeds Jiro’s ten-minute credit bound at the proposed rate.",
 };
+function resetTrafficReplay() {
+  trafficReplayCandidate = null;
+  trafficReplayReport = null;
+  $("#traffic-replay-controls").hidden = true;
+  $("#traffic-replay-trace").value = "";
+  $("#traffic-replay-separate").checked = false;
+  $("#traffic-replay-status").textContent = "";
+  $("#export-traffic-replay").hidden = true;
+  $("#run-traffic-replay").disabled = false;
+}
 $("#open-traffic-proposal").addEventListener("click", () => {
   if (activeTrafficObservation?.application_id !== selectedApplicationID) return;
   proposalObservation = { ...activeTrafficObservation };
   $("#traffic-proposal-form").reset();
+  resetTrafficReplay();
   $("#calculate-traffic-proposal").disabled = false;
   $("#traffic-proposal-result").hidden = true;
   $("#traffic-proposal-scope").textContent = proposalObservation.application_id +
@@ -252,7 +265,10 @@ $("#open-traffic-proposal").addEventListener("click", () => {
   $("#traffic-proposal-dialog").showModal();
 });
 $("#close-traffic-proposal").addEventListener("click", () => $("#traffic-proposal-dialog").close());
-$("#traffic-proposal-dialog").addEventListener("close", () => { proposalObservation = null; });
+$("#traffic-proposal-dialog").addEventListener("close", () => {
+  proposalObservation = null;
+  resetTrafficReplay();
+});
 $("#traffic-proposal-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const sample = proposalObservation;
@@ -262,6 +278,7 @@ $("#traffic-proposal-form").addEventListener("submit", async (event) => {
   const status = $("#traffic-proposal-status");
   const values = $("#traffic-proposal-values");
   const blockers = $("#traffic-proposal-blockers");
+  resetTrafficReplay();
   button.disabled = true;
   status.textContent = "Calculating proposal…";
   values.textContent = "";
@@ -278,6 +295,10 @@ $("#traffic-proposal-form").addEventListener("submit", async (event) => {
     });
     const proposal = await api("traffic-proposal?" + query);
     if (sample !== proposalObservation) return;
+    if (proposal.candidate && ["administrator", "operator"].includes(currentUser.role)) {
+      trafficReplayCandidate = proposal.candidate;
+      $("#traffic-replay-controls").hidden = false;
+    }
     const format = ({ per_second, burst }) => per_second
       ? per_second.toLocaleString() + " req/s · burst " + burst.toLocaleString()
       : "Off";
@@ -306,6 +327,68 @@ $("#traffic-proposal-form").addEventListener("submit", async (event) => {
     if (sample === proposalObservation) button.disabled = false;
   }
 });
+$("#run-traffic-replay").addEventListener("click", async () => {
+  const sample = proposalObservation;
+  const candidate = trafficReplayCandidate;
+  if (!sample || !candidate) return;
+  const output = $("#traffic-replay-status");
+  const button = $("#run-traffic-replay");
+  const file = $("#traffic-replay-trace").files[0];
+  const separate = $("#traffic-replay-separate").checked;
+  const sameCandidate = () => sample === proposalObservation && candidate === trafficReplayCandidate;
+  const stillCurrent = () => sameCandidate() && $("#traffic-replay-trace").files[0] === file &&
+    $("#traffic-replay-separate").checked === separate;
+  trafficReplayReport = null;
+  $("#export-traffic-replay").hidden = true;
+  if (!file || file.size > 128 * 1024 || !separate) {
+    output.textContent = "Choose a trace no larger than 128 KiB and confirm that it is a separate sample.";
+    return;
+  }
+  button.disabled = true;
+  output.textContent = "Running shadow replay…";
+  try {
+    const offsets = JSON.parse(await file.text());
+    if (!stillCurrent()) return;
+    if (!Array.isArray(offsets) || offsets.length === 0 || offsets.length > 8000 ||
+        offsets.some((value, i) => !Number.isSafeInteger(value) || value < 0 || (i && offsets[i-1] > value)) ||
+        offsets[0] !== 0 || offsets.at(-1) > 86400000000000) {
+      throw new Error("Use an ordered JSON array of 1–8,000 integer nanosecond offsets starting at zero and spanning up to 24 hours.");
+    }
+    const report = await api("traffic-replay?" + new URLSearchParams({ application: sample.application_id }), "POST", {
+      policy_revision: sample.policy_revision,
+      started_at: sample.started_at,
+      candidate,
+      separate_sample: separate,
+      offsets_ns: offsets,
+    });
+    if (!stillCurrent()) return;
+    const outcome = (rows) => rows.length.toLocaleString() + " (" +
+      (rows.length / report.attempts).toLocaleString(undefined, { style: "percent", maximumFractionDigits: 2 }) + ")";
+    const first = report.candidate_refused_rows.slice(0, 10);
+    output.textContent = report.attempts.toLocaleString() + " attempts · Current application bucket refused " +
+      outcome(report.current_refused_rows) + " · Candidate refused " +
+      outcome(report.candidate_refused_rows) + " · Newly refused " +
+      report.newly_refused.toLocaleString() + " · No longer refused " +
+      report.no_longer_refused.toLocaleString() +
+      (first.length ? " · First candidate refusal rows: " + first.join(", ") : "");
+    trafficReplayReport = report;
+    $("#export-traffic-replay").hidden = false;
+  } catch (error) {
+    if (stillCurrent()) output.textContent = error instanceof SyntaxError ? "The trace must be a JSON array." : error.message;
+  } finally {
+    if (sameCandidate()) button.disabled = false;
+  }
+});
+for (const id of ["#traffic-replay-trace", "#traffic-replay-separate"]) {
+  $(id).addEventListener("change", () => {
+    trafficReplayReport = null;
+    $("#traffic-replay-status").textContent = "";
+    $("#export-traffic-replay").hidden = true;
+  });
+}
+$("#export-traffic-replay").addEventListener("click", () => {
+  if (trafficReplayReport) download("jiro-shadow-replay.json", trafficReplayReport);
+});
 async function loadTrafficObservation() {
   if (!signedIn || !selectedApplicationID || $('[data-page="application"]').hidden) return;
   const id = selectedApplicationID;
@@ -324,6 +407,7 @@ async function loadTrafficObservation() {
     if (proposalObservation && (observation.started_at !== proposalObservation.started_at ||
         observation.policy_revision !== proposalObservation.policy_revision)) {
       proposalObservation = null;
+      resetTrafficReplay();
       $("#calculate-traffic-proposal").disabled = true;
       $("#traffic-proposal-result").hidden = false;
       $("#traffic-proposal-status").textContent = "Observation changed. Close and reopen the calculator with current evidence.";

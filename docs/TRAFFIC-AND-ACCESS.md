@@ -121,6 +121,33 @@ The same calculation is available to authorized console sessions via
 revision and start time from the observation API. The calculation does not
 propose a client limit.
 
+## Shadow replay of application limits
+
+After calculating a candidate, use **Shadow replay** in the same dialog. Upload
+a JSON array of arrival offsets from a separate run of representative
+workflows. Use integer nanoseconds from the first arrival, in arrival order.
+Equal timestamps are allowed. For example, `[0, 0, 500000000]` represents two
+arrivals together and one half a second later. The trace can contain up to
+8,000 timestamps, span up to 24 hours and fit within 128 KiB. Keep workflow
+labels separately if you want to match results to individual business actions.
+
+The replay compares two independent, full-at-start application token buckets
+using the same refill and debit logic as live admission. The console shows
+refusals under the current limit and the candidate, and how many decisions
+changed. The download includes every refused row number, starting at 1. The
+result covers the submitted trace and the application request bucket. Client
+limits, body budgets, concurrency, inspection and backend behavior require
+separate evaluation. A zero-refusal replay only describes that trace.
+
+Operators and administrators can call `POST /api/v1/traffic-replay?application=<id>`
+within their application permissions. Send `policy_revision`, `started_at`,
+`candidate` with `per_second` and `burst`, `separate_sample: true`, and
+`offsets_ns`. Use the observation revision and start time from the proposal.
+Reopening the calculator after an observation reset requires current evidence.
+Jiro records the administration action and result status in its audit trail.
+The trace stays in memory for the calculation. Replay sends no application
+requests and changes no policy or live buckets.
+
 ## Admission shares
 
 A schema-2 deployment with N applications allocates each application up to floor(process concurrency / N) concurrent requests and floor(process buffer budget / N) bytes of connector buffer reservations. The process must have at least one concurrency slot per application. The **application concurrent requests** setting can lower that application's slot ceiling. **Client concurrent requests** limits simultaneous admitted requests from one validated client IP. Zero uses the application ceiling without an additional client limit.

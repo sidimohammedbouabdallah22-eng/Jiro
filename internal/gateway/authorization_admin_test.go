@@ -191,6 +191,9 @@ func TestAssignedApplicationsFilterReadsAndMergeWrites(t *testing.T) {
 	if response := securityCall(h, "GET", "/api/v1/traffic-proposal?application=portal", nil, "", cookie); response.Code != http.StatusForbidden {
 		t.Fatalf("scoped proposal exposed another application: %d", response.Code)
 	}
+	if response := securityCall(h, "POST", "/api/v1/traffic-replay?application=portal", nil, "", cookie); response.Code != http.StatusForbidden {
+		t.Fatalf("scoped replay reached another application: %d", response.Code)
+	}
 	now := time.Now()
 	_, token, err := g.accounts.CreateToken(g.accounts.List().Revision, "scoped", "shop reader", []string{"policy:read", "events:read"}, now.Add(time.Hour), now, "test", "Scoped automation")
 	if err != nil {

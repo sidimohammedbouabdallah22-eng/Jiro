@@ -108,7 +108,7 @@ func roleAllows(role, method, path string) bool {
 		return false
 	}
 	switch path {
-	case "/api/v1/config/apply", "/api/v1/config/validate", "/api/v1/config/rollback", "/api/v1/applications":
+	case "/api/v1/config/apply", "/api/v1/config/validate", "/api/v1/config/rollback", "/api/v1/applications", "/api/v1/traffic-replay":
 		return true
 	}
 	parts := strings.Split(strings.TrimPrefix(path, "/api/v1/applications/"), "/")

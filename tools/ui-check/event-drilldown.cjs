@@ -264,6 +264,28 @@ async function main(binary) {
     await proposal.getByText("Proposal withheld.", { exact: true }).waitFor();
     assert.match(await proposal.innerText(), /Existing admission limits refused traffic/);
     assert.match(await proposal.innerText(), /Current: 1 req\/s · burst 1/);
+    assert.equal(await proposal.getByRole("button", { name: "Run shadow replay" }).isHidden(), true);
+    // The short fixture cannot qualify a proposal. Supply a candidate for the
+    // browser flow while keeping the replay on the real gateway endpoint.
+    await page.route("**/api/v1/traffic-proposal?*", async (route) => {
+      const response = await route.fetch();
+      const observed = await response.json();
+      await route.fulfill({ response, json: { ...observed, candidate: { per_second: 2, burst: 2 }, blockers: [] } });
+    }, { times: 1 });
+    await proposal.getByRole("button", { name: "Calculate proposal" }).click();
+    await proposal.getByLabel("Arrival trace (JSON)").setInputFiles({
+      name: "arrival-trace.json", mimeType: "application/json", buffer: Buffer.from("[0,0,0,500000000]"),
+    });
+    await proposal.getByText("This trace comes from a separate run of representative workflows.").click();
+    await proposal.getByRole("button", { name: "Run shadow replay" }).click();
+    await proposal.getByText(/Current application bucket refused 3 .*Candidate refused 1/).waitFor();
+    const shadowDownload = page.waitForEvent("download");
+    await proposal.getByRole("button", { name: "Download replay results" }).click();
+    const replay = JSON.parse(await fs.readFile(await (await shadowDownload).path(), "utf8"));
+    assert.deepEqual(replay.candidate_refused_rows, [3]);
+    assert.deepEqual(replay.current_refused_rows, [2, 3, 4]);
+    assert.equal(replay.newly_refused, 0);
+    assert.equal(replay.no_longer_refused, 2);
     await proposal.getByRole("button", { name: "Close" }).click();
     assert.deepEqual(errors, []);
     console.log("PASS: drill-down, filters, rate-limit attribution, per-app traffic observation, reload, pagination, mobile layout and export");

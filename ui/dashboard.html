@@ -800,6 +800,17 @@
           <p id="traffic-proposal-values"></p>
           <ul id="traffic-proposal-blockers"></ul>
         </div>
+        <fieldset id="traffic-replay-controls" hidden>
+          <legend>Shadow replay</legend>
+          <p>Use a separate trace of representative requests. Upload a JSON array of up to 8,000 arrival offsets in nanoseconds, starting at zero.</p>
+          <label>Arrival trace (JSON)<input id="traffic-replay-trace" type="file" accept=".json,application/json" /></label>
+          <label><input id="traffic-replay-separate" type="checkbox" /> This trace comes from a separate run of representative workflows.</label>
+          <div class="dialog-actions">
+            <button id="run-traffic-replay" type="button" class="secondary">Run shadow replay</button>
+            <button id="export-traffic-replay" type="button" class="secondary" hidden>Download replay results</button>
+          </div>
+          <p id="traffic-replay-status" role="status"></p>
+        </fieldset>
       </form>
     </dialog>
     <dialog id="event-dialog" aria-labelledby="event-dialog-title">

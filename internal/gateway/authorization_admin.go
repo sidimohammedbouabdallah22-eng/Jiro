@@ -29,7 +29,7 @@ func applicationRouteAllowed(method, path string) bool {
 	if method == "GET" || method == "HEAD" {
 		return slices.Contains([]string{"/api/v1/me", "/api/v1/me/passkeys", "/api/v1/config", "/api/v1/applications", "/api/v1/events", "/api/v1/events/search", "/api/v1/upstreams", "/api/v1/traffic-observation", "/api/v1/traffic-proposal"}, path)
 	}
-	return method == "POST" && slices.Contains([]string{"/api/v1/config/apply", "/api/v1/config/validate", "/api/v1/logout", "/api/v1/me/password", "/api/v1/me/mfa/setup", "/api/v1/me/mfa/enable", "/api/v1/me/mfa/disable", "/api/v1/me/passkeys/begin", "/api/v1/me/passkeys/finish", "/api/v1/me/passkeys/revoke"}, path)
+	return method == "POST" && slices.Contains([]string{"/api/v1/config/apply", "/api/v1/config/validate", "/api/v1/logout", "/api/v1/me/password", "/api/v1/me/mfa/setup", "/api/v1/me/mfa/enable", "/api/v1/me/mfa/disable", "/api/v1/me/passkeys/begin", "/api/v1/me/passkeys/finish", "/api/v1/me/passkeys/revoke", "/api/v1/traffic-replay"}, path)
 }
 
 func (a *Admin) visibleConfig(r *http.Request, c Config) Config {

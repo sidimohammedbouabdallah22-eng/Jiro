@@ -96,6 +96,11 @@ func (b *tokenBucket) refill(now time.Time, rate, burst int) {
 func (b *tokenBucket) retry() int {
 	return b.retryCost(1)
 }
+func (b *tokenBucket) debitRequest() {
+	if b.rate > 0 {
+		b.tokens--
+	}
+}
 func (b *tokenBucket) retryCost(cost float64) int {
 	if b.rate == 0 || b.tokens >= cost {
 		return 0
@@ -348,9 +353,7 @@ func (b *resourceBudget) tryAdmitLocked(id, ip string, weight int64, c TrafficCo
 	if retry > 0 {
 		return admissionResult{status: 429, reason: "Application or client request rate exceeded", retry: retry, rateRefusal: refusal}
 	}
-	if c.RequestsPerSecond > 0 {
-		a.bucket.tokens--
-	}
+	a.bucket.debitRequest()
 	if client != nil {
 		if c.ClientRequestsPerSecond > 0 {
 			client.bucket.tokens--
