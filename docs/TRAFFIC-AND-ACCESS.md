@@ -56,6 +56,30 @@ guard one endpoint if its descendants need a different policy. Each application
 supports up to 32 rules. Policy history can restore the earlier ordered list
 as a new revision.
 
+### Dolibarr and PrestaShop rehearsal
+
+On 30 November 2026, candidate `c5156f6` passed 18 read-only scenarios through
+Jiro on the isolated Dolibarr and PrestaShop recovery copies. Dolibarr used
+prefix rules on its invoice API. An approved client with an API key could
+read the invoice list and an individual invoice. The same client without a
+key reached Dolibarr, which returned HTTP 401. Jiro returned HTTP 403 to the
+unapproved client before forwarding either invoice request.
+
+PrestaShop used exact rules on storefront search. The approved client could
+search with GET. Jiro denied HEAD from that client and GET from the unapproved
+client, including a request with an untrusted forwarded address. The storefront
+home page and the same search path on the Dolibarr hostname kept their
+baseline results. The two client addresses were distinct loopback aliases.
+
+Nine durable events matched the observed responses and request IDs. They
+recorded the rule, client, method, application, revision and whether Jiro
+contacted the upstream. Validation left revision 1 active. Applying both rulesets
+created revision 2. Rollback restored the original configuration as revision 3,
+and the invoice detail and storefront search passed again from the previously
+denied client. The audit trail recorded application and rollback of the policy.
+Both recovery copies stopped cleanly. This rehearsal covered representative
+read-only routes on the local copies.
+
 ## Traffic observation
 
 Open **Application**, select an application and look under **Traffic
