@@ -13,7 +13,11 @@ reviewed source snapshot available. Distinguish runtime changes from later
 operator-tooling and documentation changes: a current checkout is not proof of
 which source produced an earlier executable.
 
-The current M4 qualification target is the retention-index package with SHA-256
+The reference lab's activated administrator candidate is identified in the
+[current candidate review packet](M4-ADMIN-CANDIDATE-REVIEW.md). The
+retention-index qualification below is a historical evidence set.
+
+An earlier M4 qualification target is the retention-index package with SHA-256
 `29a27ddcbe2767d672cd47adf18376ac8f19dc7e9416a3e531dee1b786c9e2f9`;
 its server has SHA-256
 `20641e4d1f917aed34d0bd69eadbf07c1c82c6c883c0821284855c5b0c0320fb`.
