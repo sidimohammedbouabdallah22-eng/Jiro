@@ -397,6 +397,44 @@ outcome record. The full repeat passed and verified removal of all six test
 attachments before shutting down the replica. The live deployment stayed
 outside this rehearsal.
 
+## Linux amd64 candidate upgrade and rollback
+
+On 30 November 2026, the archive built from `195891d` passed an isolated
+Ubuntu WSL2 systemd rehearsal on the retained Dolibarr and PrestaShop recovery
+copies. The archive SHA-256 was
+`22e1d8430e86f7fcf757b686ce5ddeb2150085a7611c7b4408b2e038b1c5c390`.
+The running candidate server SHA-256 was
+`6931abf12bce2ccc4aeaecc68a869ccaafabdb603a3de44b423dde6be307b226`.
+The prior binary came from the retained M4 retention-index package
+(`29a27ddcbe2767d672cd47adf18376ac8f19dc7e9416a3e531dee1b786c9e2f9`).
+
+Both staged installers preserved their executable hashes and refused a second
+install into the same destination. The offline upgrade check preserved the
+policy, history, one named administrator, one durable event and the eight
+existing audit records. The exact candidate then started under the staged
+systemd unit with that state. Dolibarr invoice listing and PrestaShop catalog
+search returned HTTP 200 before upgrade, after upgrade and after restore of
+the prior executable and its checkpoint. Each workflow verified response
+content over TLS with the expected hostname.
+
+The candidate enforced a PrestaShop path rule and a temporary client block.
+The durable events confirmed both denials took place before forwarding.
+Dolibarr remained reachable from the same IP, and manual release restored
+storefront access. The previous executable refused a checkpoint containing the
+new path-rule field. Restoring the pre-upgrade checkpoint into a separate
+directory allowed the previous executable to resume. The restored state
+preserved the original event digest and journal prefix. Certificate activation
+and service lifecycle added four expected audit records.
+
+The rehearsal used loopback listeners, a disposable certificate and verified
+business recovery copies. It restored the storefront fixture's original SSL
+settings and stopped the service and both backends. Earlier failed attempts
+identified fixture certificate settings, the storefront's HTTP canonical
+configuration, the initial named-administrator requirement, restored-directory
+traversal permissions and the expected append-only audit behavior. The archive
+was identical across the attempts. This evidence applies to the Linux amd64
+archive and staged WSL2 topology.
+
 ## Admission shares
 
 A schema-2 deployment with N applications allocates each application up to floor(process concurrency / N) concurrent requests and floor(process buffer budget / N) bytes of connector buffer reservations. The process must have at least one concurrency slot per application. The **application concurrent requests** setting can lower that application's slot ceiling. **Client concurrent requests** limits simultaneous admitted requests from one validated client IP. Zero uses the application ceiling without an additional client limit.
