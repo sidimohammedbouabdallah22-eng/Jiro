@@ -31,6 +31,7 @@ import (
 )
 
 type runtime struct {
+	blocks       temporaryBlockTable
 	pathAccess   []compiledPathAccessRule
 	pool         *upstreamRuntime
 	traffic      TrafficControls
@@ -49,9 +50,12 @@ type Match struct {
 	Phase   int      `json:"phase"`
 }
 type Event struct {
-	AccessRuleID       string            `json:"access_rule_id,omitempty"`
-	AccessRuleAction   string            `json:"access_rule_action,omitempty"`
-	RateLimitBreakdown map[string]uint64 `json:"rate_limit_breakdown,omitempty"`
+	ClientIPVerified      bool              `json:"client_ip_verified,omitempty"`
+	TemporaryBlockID      string            `json:"temporary_block_id,omitempty"`
+	TemporaryBlockTrigger string            `json:"temporary_block_trigger,omitempty"`
+	AccessRuleID          string            `json:"access_rule_id,omitempty"`
+	AccessRuleAction      string            `json:"access_rule_action,omitempty"`
+	RateLimitBreakdown    map[string]uint64 `json:"rate_limit_breakdown,omitempty"`
 
 	UpstreamErrorClass string    `json:"upstream_error_class,omitempty"`
 	UpstreamBackend    string    `json:"upstream_backend,omitempty"`
@@ -536,8 +540,19 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if len(g.proxyTrust.networks) > 0 {
 		evt.ProxyConfigSHA256 = g.proxyTrust.configHash
 	}
-	pathRule, pathStatus, pathReason := matchPathAccess(rt.pathAccess, r, identity)
-	evt.AccessRuleID, evt.AccessRuleAction = pathRule.ID, pathRule.Action
+	clientIP := identity.verifiedAddress()
+	evt.ClientIPVerified = clientIP.IsValid()
+	block := rt.blocks.match(clientIP, time.Now())
+	var pathStatus int
+	var pathReason string
+	if block.ID != "" {
+		pathStatus, pathReason = http.StatusForbidden, "Client address temporarily blocked for this application"
+		evt.TemporaryBlockID, evt.TemporaryBlockTrigger = block.ID, block.TriggerID
+	} else {
+		var pathRule PathAccessRule
+		pathRule, pathStatus, pathReason = matchPathAccess(rt.pathAccess, r, identity)
+		evt.AccessRuleID, evt.AccessRuleAction = pathRule.ID, pathRule.Action
+	}
 	if pathStatus != 0 {
 		g.lifecycle.RUnlock()
 		evt.ID = fmt.Sprintf("path-%d-%d", start.UnixNano(), g.overloadID.Add(1))

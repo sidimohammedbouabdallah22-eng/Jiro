@@ -689,6 +689,7 @@ function navigate(route) {
     loadAccounts().catch((e) => notice(e.message, true));
   if (view === "access" && signedIn && !currentUser.bootstrap && authenticationOptions.passkeys) loadPasskeys().catch((e) => notice(e.message,true));
   if (view === "events" && signedIn) {
+    if ($("#temporary-blocks-panel").open) refreshTemporaryBlocks();
     const action = new URLSearchParams(query).get("action");
     const select = $("#event-action");
     select.value = action || "";
@@ -975,6 +976,7 @@ function permissions() {
   $("#identity-label").textContent =
     `${currentUser.username || "Bootstrap"} · ${currentUser.role}`;
   $("#accounts-panel").hidden = currentUser.role !== "administrator" || currentUser.mfa_enrollment_required;
+  $("#temporary-blocks-panel").hidden = !canManageTemporaryBlocks();
   $("#password-panel").hidden = currentUser.bootstrap || currentUser.mfa_enrollment_required;
   $("#tokens-panel").hidden = currentUser.role !== "administrator" || currentUser.mfa_enrollment_required;
   $("#mfa-panel").hidden = currentUser.bootstrap;
@@ -1524,6 +1526,100 @@ function rateLimitBreakdown(event) {
     return rateCauseLabel(key) + " × " + count.toLocaleString();
   }).join(" · ") || "Unavailable for this event";
 }
+function canManageTemporaryBlocks() {
+  return currentUser.role === "administrator" && !currentUser.mfa_enrollment_required && !currentUser.access;
+}
+
+let temporaryBlockEvent;
+function prepareTemporaryBlock(event) {
+  const form = $("#temporary-block-form");
+  temporaryBlockEvent = event;
+  form.reset();
+  form.querySelector("fieldset").disabled = false;
+  $("#temporary-block-result").textContent = "";
+  form.hidden = !canManageTemporaryBlocks() || !event.client_ip_verified ||
+    !Number.isSafeInteger(event.sequence) || event.sequence < 1 || event.aggregated ||
+    event.policy_revision !== config?.revision || event.temporary_block_id ||
+    !["blocked", "detected"].includes(event.action) ||
+    !(event.matches?.length || event.access_rule_action === "deny_log") ||
+    Date.now() - Date.parse(event.time) >= 3600000;
+  $("#temporary-block-scope").textContent = event.application_id + " · " + event.ip;
+}
+
+async function refreshTemporaryBlocks() {
+  if (!canManageTemporaryBlocks() || !$("#temporary-blocks-panel").open) return;
+  const status = $("#temporary-blocks-status");
+  const list = $("#temporary-block-list");
+  try {
+    const blocks = await api("temporary-blocks");
+    list.replaceChildren(...blocks.map((block) => {
+      const form = document.createElement("form");
+      form.className = "exception-card";
+      const scope = document.createElement("strong");
+      scope.textContent = block.application_id + " · " + block.ip;
+      const details = document.createElement("p");
+      details.textContent = "Expires " + new Date(block.expires_at).toLocaleString() +
+        " · Trigger " + block.trigger_id + " · " + block.reason;
+      const label = document.createElement("label");
+      label.textContent = "Release reason";
+      const reason = document.createElement("input");
+      reason.required = true;
+      reason.maxLength = 60;
+      label.append(reason);
+      const release = document.createElement("button");
+      release.className = "secondary";
+      release.type = "submit";
+      release.textContent = "Release block";
+      form.append(scope, details, label, release);
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        release.disabled = true;
+        try {
+          await api("temporary-blocks/release", "POST", {
+            id: block.id, application_id: block.application_id, reason: reason.value.trim(),
+          });
+          await refreshTemporaryBlocks();
+          status.textContent = "Temporary block released.";
+        } catch (error) {
+          status.textContent = error.message;
+          release.disabled = false;
+        }
+      });
+      return form;
+    }));
+    status.textContent = blocks.length ? "" : "No active temporary blocks.";
+  } catch (error) {
+    status.textContent = error.message;
+  }
+}
+
+$("#temporary-blocks-panel").addEventListener("toggle", refreshTemporaryBlocks);
+$("#refresh-temporary-blocks").addEventListener("click", refreshTemporaryBlocks);
+$("#temporary-block-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const fieldset = event.currentTarget.querySelector("fieldset");
+  const trigger = temporaryBlockEvent;
+  const status = $("#temporary-block-result");
+  const request = {
+    application_id: trigger.application_id, trigger_sequence: trigger.sequence,
+    minutes: Number($("#temporary-block-minutes").value),
+    reason: $("#temporary-block-reason").value.trim(),
+    confirm_shared_ip: $("#temporary-block-shared").checked,
+  };
+  fieldset.disabled = true;
+  try {
+    const block = await api("temporary-blocks/create", "POST", request);
+    if (temporaryBlockEvent === trigger)
+      status.textContent = "Client blocked until " + new Date(block.expires_at).toLocaleString() + ".";
+    await refreshTemporaryBlocks();
+  } catch (error) {
+    if (temporaryBlockEvent === trigger) {
+      status.textContent = error.message;
+      fieldset.disabled = false;
+    }
+  }
+});
+
 function showEventDetails(event) {
   const timestamp = (value) => new Date(value).toLocaleString([], { timeZoneName: "short" });
   const statusSource = {
@@ -1555,6 +1651,9 @@ function showEventDetails(event) {
       "Path access decision", event.access_rule_action === "deny_log" ? "Deny and log" : "Allow and log",
     ]);
   }
+  if (event.temporary_block_id) fields.push(
+    ["Temporary block", event.temporary_block_id], ["Trigger event", event.temporary_block_trigger],
+  );
   if (event.upstream_error_class) fields.push(["Upstream error", event.upstream_error_class]);
   if (event.delivery_incomplete) fields.push(["Delivery", "Incomplete"]);
   if (event.aggregated) {
@@ -1580,6 +1679,7 @@ function showEventDetails(event) {
   $("#event-no-rule").hidden = matches.length > 0;
   $("#event-no-rule").textContent = event.truncated ? "Rule details unavailable" : "No rule match";
   $("#event-matches").replaceChildren(...matches);
+  prepareTemporaryBlock(event);
   $("#event-dialog").showModal();
 }
 function eventRows(target, items) {

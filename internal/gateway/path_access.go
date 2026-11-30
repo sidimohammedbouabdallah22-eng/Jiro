@@ -98,10 +98,7 @@ func matchPathAccess(rules []compiledPathAccessRule, r *http.Request, identity c
 	if r.URL.RawPath != "" || !canonicalAccessPath(r.URL.Path) {
 		return PathAccessRule{}, http.StatusBadRequest, "Noncanonical request path"
 	}
-	var source netip.Addr
-	if identity.KnownIP && (!identity.TrustedPeer || identity.Forwarded) {
-		source, _ = netip.ParseAddr(identity.IP)
-	}
+	source := identity.verifiedAddress()
 	for _, rule := range rules {
 		if rule.Method != "*" && rule.Method != r.Method {
 			continue

@@ -364,6 +364,24 @@ async function main(binary) {
     await pathEvent.click();
     assert.match(await page.locator("#event-detail").innerText(), /Path access decision\s+Allow and log/);
     await page.keyboard.press("Escape");
+    await page.getByLabel("Filter action").selectOption("blocked");
+    await page.getByRole("row").filter({ hasText: /\/review\s*403/ }).filter({ hasText: "deny-review" }).click();
+    const eventDialog = page.getByRole("dialog", { name: "Event details" });
+    await eventDialog.getByLabel("Block reason").fill("Verify shared source scope");
+    await eventDialog.getByLabel(/I understand that this blocks everyone/).check();
+    await eventDialog.getByRole("button", { name: "Apply temporary block" }).click();
+    await eventDialog.getByRole("status").filter({ hasText: "Client blocked until" }).waitFor();
+    assert.equal((await fixtureRequest("/", "fixture.test")).statusCode, 403);
+    assert.equal((await fixtureRequest("/", "rate.fixture.test")).statusCode, 200);
+    await page.keyboard.press("Escape");
+    await page.getByText("Temporary client blocks", { exact: true }).click();
+    const blocks = page.locator("#temporary-block-list");
+    await blocks.getByText("primary · 127.0.0.1").waitFor();
+    assert.match(await blocks.innerText(), /Expires .*Trigger path-.*Verify shared source scope/);
+    await blocks.getByLabel("Release reason").fill("Review completed");
+    await blocks.getByRole("button", { name: "Release block" }).click();
+    await page.getByRole("status").filter({ hasText: "Temporary block released." }).waitFor();
+    assert.equal((await fixtureRequest("/", "fixture.test")).statusCode, 200);
     await page.locator('[data-view="history"]').click();
     await page.locator("#policy-history tr").filter({
       has: page.getByRole("cell", { name: "r3", exact: true }),
@@ -373,7 +391,7 @@ async function main(binary) {
     await page.getByRole("status").filter({ hasText: "Previous settings restored as revision 5" }).waitFor();
     assert.equal((await fixtureRequest("/review", "fixture.test")).statusCode, 200);
     assert.deepEqual(errors, []);
-    console.log("PASS: event drill-down, traffic learning, shadow replay, reviewed rates, ordered path access and policy rollback");
+    console.log("PASS: event drill-down, traffic learning, shadow replay, reviewed rates, path access, temporary blocks and policy rollback");
   } finally {
     await browser?.close();
     if (processHandle?.pid && processHandle.exitCode === null && !processHandle.signalCode) {

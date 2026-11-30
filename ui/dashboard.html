@@ -562,6 +562,13 @@
             </div>
           </form>
           <section data-page="events" hidden>
+            <details id="temporary-blocks-panel" class="panel event-advanced" hidden>
+              <summary>Temporary client blocks</summary>
+              <p>Each block applies to one application and one client IP. Blocks clear when the policy changes or Jiro restarts.</p>
+              <button id="refresh-temporary-blocks" type="button" class="secondary">Refresh blocks</button>
+              <p id="temporary-blocks-status" role="status"></p>
+              <div id="temporary-block-list"></div>
+            </details>
             <article class="panel">
               <div class="panel-heading">
                 <div>
@@ -861,6 +868,19 @@
         <h3>Rule matches</h3>
         <p id="event-no-rule"></p>
         <ul id="event-matches"></ul>
+        <form id="temporary-block-form" hidden>
+          <fieldset>
+            <legend>Temporarily block this client IP</legend>
+            <p id="temporary-block-scope"></p>
+            <div class="field-grid">
+              <label>Duration in minutes<input id="temporary-block-minutes" type="number" min="1" max="30" value="5" required /></label>
+              <label>Block reason<input id="temporary-block-reason" maxlength="60" required /></label>
+            </div>
+            <label><input id="temporary-block-shared" type="checkbox" required /> I understand that this blocks everyone sharing this IP on this application.</label>
+            <div class="dialog-actions"><button type="submit" class="primary">Apply temporary block</button></div>
+            <p id="temporary-block-result" role="status"></p>
+          </fieldset>
+        </form>
       </div>
     </dialog>
     <dialog id="exception-dialog">

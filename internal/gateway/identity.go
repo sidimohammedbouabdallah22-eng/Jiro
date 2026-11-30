@@ -42,6 +42,14 @@ type clientIdentity struct {
 	Invalid     bool
 }
 
+func (i clientIdentity) verifiedAddress() netip.Addr {
+	if i.KnownIP && !i.Invalid && (!i.TrustedPeer || i.Forwarded) {
+		ip, _ := netip.ParseAddr(i.IP)
+		return ip
+	}
+	return netip.Addr{}
+}
+
 func newProxyTrust(networks []string) (*proxyTrust, error) {
 	if len(networks) > 32 {
 		return nil, errors.New("trusted proxies are limited to 32 CIDRs")

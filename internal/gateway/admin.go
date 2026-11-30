@@ -325,6 +325,9 @@ func newAdmin(g *Gateway, token string, authentication *authenticationRuntime) h
 		}
 		reply(w, 200, page)
 	})
+	mux.HandleFunc("GET /api/v1/temporary-blocks", a.listTemporaryBlocks)
+	mux.HandleFunc("POST /api/v1/temporary-blocks/create", a.createTemporaryBlock)
+	mux.HandleFunc("POST /api/v1/temporary-blocks/release", a.releaseTemporaryBlock)
 	mux.Handle("/", ui.Handler())
 	admission := make(chan struct{}, 16)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

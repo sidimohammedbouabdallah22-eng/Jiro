@@ -80,6 +80,30 @@ denied client. The audit trail recorded application and rollback of the policy.
 Both recovery copies stopped cleanly. This rehearsal covered representative
 read-only routes on the local copies.
 
+## Temporary client blocks
+
+In **Security events**, open a retained rule match or path denial that has a
+verified client IP. A deployment administrator can enter a reason, choose
+1–30 minutes, and confirm the shared-IP impact. Jiro accepts events from the
+active policy revision that are less than one hour old. Each application can
+hold up to 32 active blocks. An existing block must expire or be released
+before creating another for the same client and application.
+
+A block matches one effective client address on one application. Everyone
+sharing that address, such as users behind the same office NAT, can receive
+HTTP 403 on that application. Clients on other addresses and other applications
+keep their own access decisions. Existing admission limits may refuse requests
+first. Requests that reach an active block stop before inspection and forwarding.
+Use application authentication and path rules when the goal is to distinguish
+users, methods, or paths.
+
+Open **Temporary client blocks** on the Security events page to review the
+application, IP, expiry and triggering event ID, or release an entry with a
+reason. A blocked event links its block ID and triggering event ID in the
+details. The administration audit records creation and release. Blocks clear at
+expiry, on any successful policy activation (including rollback), or on restart.
+The resulting security events and audit records follow their normal retention.
+
 ## Traffic observation
 
 Open **Application**, select an application and look under **Traffic
