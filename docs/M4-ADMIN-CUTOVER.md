@@ -1,19 +1,46 @@
 # M4 administrator candidate cutover
 
-The owned Linux amd64 reference VM is prepared for a gateway-only cutover.
-Preparation on 30 November 2026 took a coordinated checkpoint, restarted the
-current gateway and collector, and rehearsed both executables offline. The
-candidate is staged for an approved maintenance window. The reference is still
-running the history-verification build at policy revision 2.
+The owned Linux amd64 reference VM is running candidate `195891d` at
+policy revision 2. Preparation on 30 November 2026 took a coordinated
+checkpoint, restarted the prior gateway and collector, and rehearsed both
+executables offline. The activation run took a second checkpoint and replaced
+the gateway executable under systemd.
 
-## Exact inputs and checkpoint
+## Activation result
+
+The gateway reached healthy management 1.685 seconds after the stop command.
+The running digest and arguments matched the qualified candidate and the prior
+service resource profile. The collector kept the same process and executable.
+The policy and accounts matched the pre-switch hashes. The observation boundary
+for this build is 30 November 2026 at 21:39:45 Africa/Algiers.
+
+All 16 acceptance checks passed. Management HTTPS used the expected origin
+and rejected an incorrect hostname and untrusted CA. Enforced administrator MFA
+policy, the existing scoped SSO fixture, revoked-token rejection, OIDC discovery
+and both real application canaries passed. The policy history and durable event
+queries returned successfully. The candidate reported no preexisting temporary
+blocks. A fresh post-switch sample confirmed healthy storage, drained event
+delivery, alerts and watchdog supervision. The Windows runner sent a fresh
+external heartbeat afterward. The gateway remained stable through these checks.
+
+The activation checkpoint, distinct from the preparation checkpoint below,
+has manifest SHA-256
+`c7227133b8488dc6fffbc6dcaa5ed23a8a071304f20f8be43ce95166f27de6f5`.
+It lives in `m4-admin-preflight-195891d-cbf230e0/checkpoint` under the reference
+deployment directory. The original service unit and descriptor are retained in
+`m4-admin-activation-195891d`. Activation uses the separate executable directory
+`m4-admin-server-195891d`. Completion required no rollback or checkpoint
+restore. Named administrator phone-factor sign-in and a sustained business pilot
+remain separate evidence.
+
+## Preparation inputs and checkpoint
 
 | Input | Recorded value |
 | --- | --- |
 | Candidate source | `195891d` |
 | Candidate archive SHA-256 | `22e1d8430e86f7fcf757b686ce5ddeb2150085a7611c7b4408b2e038b1c5c390` |
 | Candidate server SHA-256 | `6931abf12bce2ccc4aeaecc68a869ccaafabdb603a3de44b423dde6be307b226` |
-| Currently running server SHA-256 | `8bf337d31fe5006707b0eb3c3dbf56912e25c1c324fc3276ae21493f451829df` |
+| Prior reference server SHA-256 | `8bf337d31fe5006707b0eb3c3dbf56912e25c1c324fc3276ae21493f451829df` |
 | Guest staging directory | `/var/lib/owaf-joint-066eb686/m4-admin-preflight-195891d-4f90747d` |
 | Coordinated checkpoint manifest SHA-256 | `3675ab730977c372c73cb42c2eadcbf0ab8cbfd4895703718fb66484f0a0b998` |
 | Running process profile | 64 concurrent requests, 128 connections, 64 MiB buffer, 15 s body deadline, 30 s request deadline |
