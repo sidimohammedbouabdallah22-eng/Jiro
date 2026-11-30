@@ -104,6 +104,25 @@ details. The administration audit records creation and release. Blocks clear at
 expiry, on any successful policy activation (including rollback), or on restart.
 The resulting security events and audit records follow their normal retention.
 
+### Shared-IP expiry and release rehearsal
+
+On 30 November 2026, candidate `df28df6` passed on the isolated Dolibarr and
+PrestaShop recovery copies. A path denial on each application supplied the
+durable trigger. Two simulated clients with distinct cookies shared one
+loopback IP. When that IP was blocked, the Dolibarr invoice list or the
+PrestaShop storefront returned HTTP 403 before forwarding. A different IP
+still reached the blocked application, and a block on one hostname did not
+affect requests to the other.
+
+One-minute blocks expired without a policy change. The first successful
+response after expiry completed within 0.22 seconds on Dolibarr and 0.64
+seconds on PrestaShop. Both applications also served the two simulated clients
+immediately after manual release of separate five-minute blocks. Eight
+durable rejection events matched their block and trigger IDs. The audit
+journal recorded four creations and two releases. The original policy was
+restored as revision 3, both business routes passed again, and both copies
+shut down cleanly.
+
 ## Traffic observation
 
 Open **Application**, select an application and look under **Traffic
