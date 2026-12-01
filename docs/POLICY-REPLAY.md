@@ -96,6 +96,35 @@ administration audit.
 
 Deployment-wide operators and administrators can attach replay reports.
 
+## Approve and activate
+
+1. Sign in with a named administrator account. Attach the matching replay
+   report and review the policy diff, decision changes and coverage.
+2. Enter the approval reason, confirm the review and select **Approve and
+   stage**. Jiro saves the approved deployment policy and records its
+   approval, the base revision and the report hash. Live traffic continues
+   under the active revision.
+3. Select **View staged policy**, or open **System → Staged policy** later.
+   Check the approver, report hash and exact changes. Enter an activation
+   reason and confirm activation. Jiro rechecks the approval, the current
+   policy revision, the approver's account and the engine before applying
+   the exact staged draft as a new revision.
+4. Verify the live workflow. If you need to revert, select **Review previous
+   revision** immediately after activation, or open the preceding revision
+   in **Policy history**. Review the diff, enter a rollback reason and select
+   **Restore as new revision**.
+
+The deployment has one staged policy. Approving a replacement identifies
+the currently staged item before replacing it. An intervening policy change,
+engine change or modification to the approving account invalidates a stage.
+The same named administrator may approve and activate, or a second named
+administrator may activate. The existing direct policy save remains available.
+
+Staged approvals survive a normal server restart. Recovery packages cover
+committed policy and audit history. If recovering onto another host,
+reload the recovered active policy and approve any pending draft again.
+Keep the exported draft, fixture file and replay report as review records.
+
 Review the candidate's labeled false refusals and false permits, then
 inspect cases marked inconclusive. An upstream 404 can mean Jiro allowed
 the request. An unrouted request or an inspection error is inconclusive.
@@ -107,5 +136,4 @@ response inspection enabled by each policy. It uses a fixed test client
 address and skips live TLS, trusted-proxy behavior, temporary blocks, rate
 limits, concurrency and upstream health. Policies that require external
 inspection operators are refused. Use staging to verify browser workflows
-and real backend behavior. Obtain an explicit approval before applying a
-reviewed draft. [Policy publication and rollback](POLICY-PUBLICATION.md)
+and real backend behavior. [Policy publication and rollback](POLICY-PUBLICATION.md)

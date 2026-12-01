@@ -738,6 +738,7 @@
               <button id="export-config" class="secondary">
                 Export active configuration
               </button>
+              <button id="open-staged-policy" type="button" class="secondary" hidden>Staged policy</button>
             </article>
             <article class="panel settings">
               <h2>Certificates</h2>
@@ -918,6 +919,37 @@
         <label>Replay report JSON<input id="draft-replay-file" type="file" accept=".json,application/json" /></label>
         <p id="draft-review-status" role="status"></p>
         <pre id="draft-replay-results" hidden></pre>
+        <form id="stage-approval-form" hidden>
+          <fieldset>
+            <legend>Approve for staging</legend>
+            <p id="stage-approval-note" class="muted"></p>
+            <label>Approval reason<input id="stage-approval-reason" required maxlength="150" /></label>
+            <label><input id="stage-approval-confirm" type="checkbox" required /> I reviewed the policy changes and replay evidence.</label>
+            <div class="dialog-actions"><button type="submit" class="primary">Approve and stage</button></div>
+          </fieldset>
+        </form>
+        <button id="review-open-stage" type="button" class="secondary" hidden>View staged policy</button>
+        <p id="stage-approval-status" role="status"></p>
+      </div>
+    </dialog>
+    <dialog id="staged-policy-dialog" aria-labelledby="staged-policy-title">
+      <div class="panel-heading">
+        <h2 id="staged-policy-title">Staged policy</h2>
+        <button id="close-staged-policy" type="button" class="secondary">Close</button>
+      </div>
+      <div class="dialog-form">
+        <p id="staged-policy-status" role="status"></p>
+        <pre id="staged-policy-summary" hidden></pre>
+        <pre id="staged-policy-diff" hidden></pre>
+        <form id="activate-stage-form" hidden>
+          <fieldset>
+            <legend>Activate on this deployment</legend>
+            <label>Activation reason<input id="stage-activation-reason" required maxlength="150" /></label>
+            <label><input id="stage-activation-confirm" type="checkbox" required /> Apply this approved policy to live traffic.</label>
+            <div class="dialog-actions"><button type="submit" class="primary">Activate staged policy</button></div>
+          </fieldset>
+        </form>
+        <button id="stage-previous-revision" type="button" class="secondary" hidden>Review previous revision</button>
       </div>
     </dialog>
     <dialog id="exception-dialog">

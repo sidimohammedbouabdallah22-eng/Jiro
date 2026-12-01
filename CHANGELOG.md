@@ -13,6 +13,8 @@
   policy drafts.
 - Added event-linked scoped exception drafts and a review dialog that shows the
   policy diff and checks replay fingerprints before displaying results.
+- Added durable, audit-backed approval of a reviewed draft, a separate staged
+  activation step and a shortcut to review the previous revision for rollback.
 
 ## 2.0.0-preview.2
 

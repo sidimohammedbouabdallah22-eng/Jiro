@@ -203,10 +203,14 @@ func persist(path string, c Config) error {
 }
 
 func persistWithPublish(path string, c Config, publish func(string, string) error) error {
+	return persistDocument(path, c, publish)
+}
+
+func persistDocument(path string, value any, publish func(string, string) error) error {
 	if err := ensurePolicyDirectory(filepath.Dir(path), syncPolicyDirectory); err != nil {
 		return err
 	}
-	b, err := json.MarshalIndent(c, "", "  ")
+	b, err := json.MarshalIndent(value, "", "  ")
 	if err != nil {
 		return err
 	}

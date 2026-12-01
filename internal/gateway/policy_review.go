@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"encoding/hex"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -27,38 +28,46 @@ func (a *Admin) reviewPolicy(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusBadRequest, "Invalid policy review request")
 		return
 	}
-	binding := request.Binding
-	corpus, err := hex.DecodeString(binding.Corpus)
-	if err != nil || len(corpus) != 32 || strings.ToLower(binding.Corpus) != binding.Corpus {
-		problem(w, http.StatusBadRequest, "Expected a replay report corpus SHA-256")
-		return
-	}
 	active := a.gateway.Config()
-	if active.Revision != request.Config.Revision ||
-		binding.Baseline != (replayPolicy{active.Revision, policyDigest(active)}) {
-		problem(w, http.StatusConflict, "Replay baseline differs from the active policy. Reload it and rerun replay.")
-		return
-	}
-	if err := request.Config.Validate(); err != nil {
-		problem(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	if binding.Candidate != (replayPolicy{request.Config.Revision, policyDigest(request.Config)}) {
-		problem(w, http.StatusConflict, "Replay candidate differs from this draft. Export the draft and rerun replay.")
-		return
-	}
-	digest, err := replayCRSDigest()
-	if err != nil {
-		problem(w, http.StatusServiceUnavailable, "Current CRS digest is unavailable")
-		return
-	}
-	if binding.Engine != engineinfo.Version() || binding.Version != crs.Version || binding.CRS != digest {
-		problem(w, http.StatusConflict, "Replay used a different engine or CRS. Rerun it with this build.")
+	if status, err := checkPolicyReplayBinding(active, request.Config, request.Binding); err != nil {
+		problem(w, status, err.Error())
 		return
 	}
 	if a.gateway.Config().Revision != active.Revision {
 		problem(w, http.StatusConflict, "Active policy changed during review. Reload it and rerun replay.")
 		return
 	}
-	reply(w, http.StatusOK, binding)
+	reply(w, http.StatusOK, request.Binding)
+}
+
+func checkPolicyReplayBinding(active, candidate Config, binding policyReplayBinding) (int, error) {
+	if !policySHA256(binding.Corpus) {
+		return http.StatusBadRequest, errors.New("expected a replay report corpus SHA-256")
+	}
+	if active.Revision != candidate.Revision ||
+		binding.Baseline != (replayPolicy{active.Revision, policyDigest(active)}) {
+		return http.StatusConflict, errors.New("Replay baseline differs from the active policy. Reload it and rerun replay.")
+	}
+	if err := candidate.Validate(); err != nil {
+		return http.StatusBadRequest, err
+	}
+	if binding.Candidate != (replayPolicy{candidate.Revision, policyDigest(candidate)}) {
+		return http.StatusConflict, errors.New("Replay candidate differs from this draft. Export the draft and rerun replay.")
+	}
+	digest, err := replayCRSDigest()
+	if err != nil {
+		return http.StatusServiceUnavailable, errors.New("current CRS digest is unavailable")
+	}
+	if binding.Engine != engineinfo.Version() || binding.Version != crs.Version || binding.CRS != digest {
+		return http.StatusConflict, errors.New("Replay used a different engine or CRS. Rerun it with this build.")
+	}
+	return http.StatusOK, nil
+}
+
+func policySHA256(value string) bool {
+	if len(value) != 64 || strings.ToLower(value) != value {
+		return false
+	}
+	_, err := hex.DecodeString(value)
+	return err == nil
 }

@@ -132,7 +132,9 @@ command now evaluates sanitized request and response fixtures using the
 same inspection path as the gateway. The console can export an unsaved draft.
 Eligible security events can seed an exact exception draft. The review dialog
 shows the setting diff and checks attached replay report fingerprints against
-the current policy, draft and engine. Approval and staged activation remain
+the current policy, draft and engine. Named administrators can record an
+approval, activate that exact staged draft separately and restore the previous
+revision through policy history. Independent staging qualification remains
 open. Consider
 bounded shadow evaluation after further offline replay and resource checks.
 [Offline policy replay guide](POLICY-REPLAY.md)

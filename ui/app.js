@@ -12,6 +12,7 @@ let draftExceptions = [],
   comparedRevision = null;
 let eventExceptionSource = null;
 let activeDraftReview = null;
+let stagedPolicyView = null;
 let storedEvents = [],
   nextBefore = 0,
   eventSearchTimer,
@@ -1004,6 +1005,7 @@ function permissions() {
   $("#identity-label").textContent =
     `${currentUser.username || "Bootstrap"} · ${currentUser.role}`;
   $("#accounts-panel").hidden = currentUser.role !== "administrator" || currentUser.mfa_enrollment_required;
+  $("#open-staged-policy").hidden = !canStagePolicy();
   $("#temporary-blocks-panel").hidden = !canManageTemporaryBlocks();
   $("#password-panel").hidden = currentUser.bootstrap || currentUser.mfa_enrollment_required;
   $("#tokens-panel").hidden = currentUser.role !== "administrator" || currentUser.mfa_enrollment_required;
@@ -1505,7 +1507,11 @@ function draftPolicyDiff(active, draft, name = "") {
       );
     }
   }
-  if (JSON.stringify(active) === JSON.stringify(draft)) return [];
+  const canonical = value => JSON.stringify(value, (_, item) =>
+    item && typeof item === "object" && !Array.isArray(item) ?
+      Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]])) : item,
+  );
+  if (canonical(active) === canonical(draft)) return [];
   const format = value => value === undefined ? "Absent" : JSON.stringify(value, null, 2);
   return [`${name}\nActive: ${format(active)}\nDraft: ${format(draft)}`];
 }
@@ -1519,6 +1525,7 @@ $("#review-draft").addEventListener("click", () => {
     $("#draft-replay-file").value = "";
     $("#draft-review-status").textContent = "";
     $("#draft-replay-results").hidden = true;
+    resetStageApproval();
     $("#draft-review-dialog").showModal();
   } catch (error) {
     notice(error.message, true);
@@ -1536,10 +1543,13 @@ $("#draft-replay-file").addEventListener("change", async (event) => {
   const results = $("#draft-replay-results");
   status.textContent = "";
   results.hidden = true;
+  review.approval = null;
+  resetStageApproval();
   if (!file) return;
   try {
     if (file.size > 1048576) throw new Error("Choose a replay report of 1 MiB or less.");
-    const document = JSON.parse(await file.text());
+    const bytes = await file.arrayBuffer();
+    const document = JSON.parse(new TextDecoder().decode(bytes));
     const report = document?.result;
     if (document?.operation !== "policy-replay" || document.ok !== true ||
         !Array.isArray(report?.results) || report.results.length < 1 || report.results.length > 64 ||
@@ -1584,8 +1594,141 @@ $("#draft-replay-file").addEventListener("change", async (event) => {
     ].join("\n");
     results.hidden = false;
     status.textContent = "Policy and engine fingerprints match this draft. Replay results are from the attached local report.";
+    if (canStagePolicy()) {
+      try {
+        const [hash, view] = await Promise.all([
+          crypto.subtle.digest("SHA-256", bytes),
+          api("config/stage"),
+        ]);
+        if (!current()) return;
+        review.approval = {
+          binding,
+          report_sha256: [...new Uint8Array(hash)].map(value => value.toString(16).padStart(2, "0")).join(""),
+          expected_stage_id: view.stage?.id || "",
+        };
+        $("#stage-approval-note").textContent = view.stage ?
+          "Approving replaces the currently staged policy." : "Approval saves the draft for later activation.";
+        $("#stage-approval-form").hidden = false;
+      } catch (error) {
+        if (current()) $("#stage-approval-status").textContent = error.message;
+      }
+    }
   } catch (error) {
     if (current()) status.textContent = error.message;
+  }
+});
+function canStagePolicy() {
+  return currentUser.role === "administrator" && !currentUser.bootstrap &&
+    !currentUser.access && !currentUser.mfa_enrollment_required;
+}
+function resetStageApproval() {
+  const form = $("#stage-approval-form");
+  form.reset();
+  form.hidden = true;
+  $("#stage-approval-status").textContent = "";
+  $("#review-open-stage").hidden = true;
+}
+$("#stage-approval-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const review = activeDraftReview;
+  if (!canStagePolicy() || !review?.approval) return;
+  const fieldset = event.currentTarget.querySelector("fieldset");
+  const status = $("#stage-approval-status");
+  fieldset.disabled = true;
+  try {
+    await api("config/stage", "POST", {
+      ...review.approval,
+      config: review.candidate,
+      approved: $("#stage-approval-confirm").checked,
+      approval_reason: $("#stage-approval-reason").value.trim(),
+    });
+    if (activeDraftReview !== review) return;
+    review.approval = null;
+    $("#stage-approval-form").hidden = true;
+    $("#review-open-stage").hidden = false;
+    status.textContent = "Approved and staged. The active policy is unchanged.";
+  } catch (error) {
+    if (activeDraftReview === review) status.textContent = error.message;
+  } finally {
+    fieldset.disabled = false;
+  }
+});
+async function showStagedPolicy() {
+  if (!canStagePolicy() || busy || $("#staged-policy-dialog").open) return;
+  stagedPolicyView = null;
+  const status = $("#staged-policy-status");
+  const summary = $("#staged-policy-summary");
+  const diff = $("#staged-policy-diff");
+  const form = $("#activate-stage-form");
+  form.reset();
+  form.hidden = summary.hidden = diff.hidden = $("#stage-previous-revision").hidden = true;
+  status.textContent = "Loading staged policy…";
+  const dialog = $("#staged-policy-dialog");
+  dialog.showModal();
+  try {
+    const [view, baseline] = await Promise.all([api("config/stage"), api("config")]);
+    if (!dialog.open) return;
+    const stage = view.stage;
+    if (!stage) {
+      status.textContent = "No policy is staged.";
+      return;
+    }
+    stagedPolicyView = view;
+    const ready = view.ready && baseline.revision === stage.binding.baseline_policy.revision;
+    status.textContent = ready ? "Approved and ready for activation." : view.message || "The active revision changed.";
+    summary.textContent = [
+      `Approved by ${stage.approver} · ${new Date(stage.approved_at).toLocaleString()}`,
+      stage.approval_reason,
+      `Base revision ${stage.binding.baseline_policy.revision}`,
+      `Replay report SHA-256 ${stage.report_sha256}`,
+    ].join("\n");
+    summary.hidden = false;
+    if (ready) {
+      diff.textContent = draftPolicyDiff(baseline, stage.config).join("\n\n");
+      diff.hidden = form.hidden = false;
+    }
+  } catch (error) {
+    status.textContent = error.message;
+  }
+}
+$("#open-staged-policy").addEventListener("click", showStagedPolicy);
+$("#review-open-stage").addEventListener("click", () => {
+  $("#draft-review-dialog").close();
+  showStagedPolicy();
+});
+$("#close-staged-policy").addEventListener("click", () => $("#staged-policy-dialog").close());
+$("#activate-stage-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const stage = stagedPolicyView?.stage;
+  if (!stage || !canStagePolicy() || busy) return;
+  const form = event.currentTarget;
+  const fieldset = form.querySelector("fieldset");
+  const status = $("#staged-policy-status");
+  try {
+    if (dirty && draftPolicyDiff(readForm(), stage.config).length &&
+        !confirm("Activate this staged policy and discard your other unsaved changes?")) return;
+    lock(true);
+    fieldset.disabled = true;
+    config = await api("config/stage/activate", "POST", {
+      stage_id: stage.id,
+      activate: $("#stage-activation-confirm").checked,
+      reason: $("#stage-activation-reason").value.trim(),
+    });
+    fillForm();
+    renderPolicy();
+    form.hidden = true;
+    status.textContent = `Revision ${config.revision} is active.`;
+    const previous = $("#stage-previous-revision");
+    previous.hidden = false;
+    previous.onclick = () => {
+      $("#staged-policy-dialog").close();
+      compareRevision(stage.binding.baseline_policy.revision).catch(error => notice(error.message, true));
+    };
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    fieldset.disabled = false;
+    lock(false);
   }
 });
 $("#discard").addEventListener("click", async () => {
