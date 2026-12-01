@@ -43,6 +43,9 @@ admin_get() {
 
 curl --disable --noproxy '*' -fsS --max-time 8 http://127.0.0.1:18080/ |
     grep -Fq 'This response came from the sample backend.'
+"${compose[@]}" exec -T jiro waf-admin check-route -url http://127.0.0.1:18080/ \
+    -body-contains 'This response came from the sample backend.' |
+    python3 -c 'import json, sys; r=json.load(sys.stdin); assert r["ok"] and r["result"]["status"]==200'
 test "$(curl --disable --noproxy '*' -sS --max-time 8 -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/blocked.html)" = 403
 before=$(admin_get 'events/search?action=blocked')
 python3 -c 'import json, sys; e=json.load(sys.stdin)["items"]; assert len(e)==1 and e[0]["path"]=="/blocked.html" and e[0]["matches"][0]["id"]==10001' <<<"$before"

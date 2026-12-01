@@ -101,7 +101,17 @@ docker compose exec -T jiro waf-server -check-health \
 ```
 
 Verify an actual request to the protected site as well. That check covers
-the upstream path.
+the upstream path. On a build with `waf-admin check-route`, verify the demo
+using its expected page text:
+
+```sh
+docker compose exec -T jiro waf-admin check-route \
+  -url http://127.0.0.1:18080/ \
+  -body-contains 'This response came from the sample backend.'
+```
+
+For an application with its own hostname and certificates, see
+[live route verification](APPLICATIONS.md#verify-the-route-before-changing-dns).
 
 ## Verify a backup
 
