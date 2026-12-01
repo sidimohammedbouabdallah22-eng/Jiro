@@ -5,6 +5,8 @@
 - Added a preflight to **Add application**. It checks the draft against the
   current deployment, including TLS certificate coverage when configured.
   Creating the route remains a separate action.
+- Added `waf-admin check-route` for checking a live hostname, frontend TLS,
+  expected response and redirect behavior before changing DNS.
 - Added a GitHub Actions workflow for Linux amd64 preview archives, SHA-256
   checksums, a gateway image software inventory and build provenance.
 

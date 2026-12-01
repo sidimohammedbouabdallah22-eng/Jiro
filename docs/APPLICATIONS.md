@@ -18,6 +18,32 @@ The application selector chooses the application edited by the existing policy a
 
 There is no inferred hostname migration. A schema-1 application accepts arbitrary hostnames until the explicit schema-2 save. Ordinary saves cannot return schema 2 to legacy routing. A deliberate history rollback can restore a legacy revision, and the console requests confirmation because it replaces every current hostname binding with catch-all routing.
 
+## Verify the route before changing DNS
+
+From a machine that can reach Jiro, run `waf-admin check-route` against a
+read-only path. Use the real application hostname in the URL. While staging,
+pass the gateway address with `-frontend-ip`. This keeps the hostname in
+HTTP and TLS while connecting directly to the staging IP.
+
+```sh
+waf-admin check-route \
+  -url https://shop.example.com/ \
+  -frontend-ip 192.0.2.10 \
+  -body-contains 'Storefront'
+```
+
+For a private CA, add `-ca-file /path/to/frontend-ca.pem`. The output reports
+the peer address, HTTP status and TLS verification. After changing DNS,
+repeat without `-frontend-ip` to exercise normal name resolution.
+
+The default expected status is 200. For a deliberate same-hostname redirect,
+set `-expect-status` to its status code and check the destination path
+separately. The command stops at the first redirect and reports HTTP
+downgrades and redirects to other hostnames as errors. Review an intentional
+identity-provider redirect in the browser as part of the signed-in workflow.
+Use a short, distinctive public body marker to distinguish the intended
+backend from a generic success page.
+
 ## Routing contract
 
 Each application requires 1–16 canonical lowercase ASCII DNS names or IP literals. Names are unique across the deployment. Use ASCII IDNA names for internationalized domains. Configuration names omit ports and trailing dots. Request hostnames are case-insensitive, and one trailing dot and valid decimal port are normalized. IPv6 request authorities use brackets.

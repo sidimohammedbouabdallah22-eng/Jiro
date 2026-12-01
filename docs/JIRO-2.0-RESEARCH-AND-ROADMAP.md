@@ -68,7 +68,10 @@ attestation and the independent installation gate below remain open.
 The application dialog can now check a draft against the current deployment
 before creation. A browser drill confirmed duplicate hostname rejection, a
 successful check with no policy write, and routing after explicit activation.
-The live DNS, TLS and backend workflow checks remain open.
+`waf-admin check-route` checks the live path from an operator's machine.
+The local qualification covered correct backend content, private CA and
+hostname verification, and redirect handling. Automatic certificate issuance
+and a full known-good browser workflow still need qualification.
 
 ### 1. Deliver a complete install
 
