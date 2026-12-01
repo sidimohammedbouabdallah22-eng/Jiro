@@ -1,13 +1,45 @@
 # Try Jiro with Docker Compose
 
 This preview runs Jiro and a sample website on a Linux amd64 host. Use Docker
-Engine with the Compose v2 and Buildx plugins, plus curl for the checks below.
-The preview builds from this checkout. The three demo listeners are loopback
-only, and the gateway runs under UID 10001.
+Engine with the Compose v2 plugin, plus curl for the checks below. Building
+from a checkout also requires Docker Buildx. The three demo listeners are
+loopback only, and the gateway runs under UID 10001.
+
+## Verify and install a packaged preview
+
+For a preview built by the **Package Compose preview** GitHub Actions
+workflow, download and extract the workflow artifact. Run these commands in
+the extracted artifact directory. Set `version` to the version you downloaded
+and use an authenticated GitHub CLI for the provenance checks.
+
+```sh
+version=2.0.0-preview.2
+bundle="jiro-$version-linux-amd64"
+sha256sum -c SHA256SUMS
+gh attestation verify "$bundle.tar.gz" \
+  --repo sidimohammedbouabdallah22-eng/Jiro \
+  --signer-workflow sidimohammedbouabdallah22-eng/Jiro/.github/workflows/compose-preview-release.yml \
+  --source-ref refs/heads/main
+gh attestation verify "$bundle.spdx.json" \
+  --repo sidimohammedbouabdallah22-eng/Jiro \
+  --signer-workflow sidimohammedbouabdallah22-eng/Jiro/.github/workflows/compose-preview-release.yml \
+  --source-ref refs/heads/main
+tar -xzf "$bundle.tar.gz"
+cd "$bundle"
+sha256sum -c SHA256SUMS
+docker load -i jiro-image.tar.gz
+docker compose -p jiro-preview up --wait
+```
+
+The SPDX file inventories the gateway image. The sample backend uses a
+separate image, pinned in the Compose file. Local development bundles use
+checksums and are identified separately from workflow-attested builds.
+Run the remaining Compose examples with `-p jiro-preview` throughout
+when using the packaged preview.
 
 ## Start the demo
 
-From the Jiro checkout on the Linux host:
+If building the demo from a Jiro checkout on the Linux host:
 
 ```sh
 docker compose up --build --wait

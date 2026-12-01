@@ -1,0 +1,82 @@
+name: Package Compose preview
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Preview version, for example 2.0.0-preview.2
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+  attestations: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Build the bundle
+        id: bundle
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ ! $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+-preview\.[0-9]+$ ]]; then
+            echo 'Enter a preview version such as 2.0.0-preview.2.' >&2
+            exit 2
+          fi
+          JIRO_IMAGE="jiro:$VERSION" docker compose build jiro
+          bundle=$(bash scripts/package-compose-preview.sh "$VERSION" "$RUNNER_TEMP/jiro-build")
+          name=${bundle##*/}
+          release="$RUNNER_TEMP/jiro-release"
+          mkdir -- "$release"
+          tar -C "$(dirname -- "$bundle")" -czf "$release/$name.tar.gz" "$name"
+          {
+            printf 'name=%s\n' "$name"
+            printf 'directory=%s\n' "$release"
+            printf 'image=jiro:%s\n' "$VERSION"
+          } >>"$GITHUB_OUTPUT"
+      - name: Verify the exact downloadable archive
+        env:
+          BUNDLE_NAME: ${{ steps.bundle.outputs.name }}
+          RELEASE: ${{ steps.bundle.outputs.directory }}
+          JIRO_IMAGE: ${{ steps.bundle.outputs.image }}
+        run: |
+          set -euo pipefail
+          unpacked=$(mktemp -d)
+          tar -xzf "$RELEASE/$BUNDLE_NAME.tar.gz" -C "$unpacked"
+          docker image rm "$JIRO_IMAGE"
+          bash scripts/qualify-compose.sh "$unpacked/$BUNDLE_NAME"
+      - name: Generate the gateway image SBOM
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0.24.0
+        with:
+          image: docker:${{ steps.bundle.outputs.image }}
+          format: spdx-json
+          syft-version: v1.38.0
+          output-file: ${{ steps.bundle.outputs.directory }}/${{ steps.bundle.outputs.name }}.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+      - name: Write release checksums
+        working-directory: ${{ steps.bundle.outputs.directory }}
+        env:
+          BUNDLE_NAME: ${{ steps.bundle.outputs.name }}
+        run: sha256sum "${BUNDLE_NAME}.tar.gz" "${BUNDLE_NAME}.spdx.json" > SHA256SUMS
+      - name: Attest build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: |
+            ${{ steps.bundle.outputs.directory }}/${{ steps.bundle.outputs.name }}.tar.gz
+            ${{ steps.bundle.outputs.directory }}/${{ steps.bundle.outputs.name }}.spdx.json
+      - name: Upload the verified preview package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ${{ steps.bundle.outputs.name }}
+          path: ${{ steps.bundle.outputs.directory }}/
+          if-no-files-found: error
+          compression-level: 0

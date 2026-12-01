@@ -1,0 +1,19 @@
+# Changelog
+
+## Unreleased
+
+- Added a preflight to **Add application**. It checks the draft against the
+  current deployment, including TLS certificate coverage when configured.
+  Creating the route remains a separate action.
+- Added a GitHub Actions workflow for Linux amd64 preview archives, SHA-256
+  checksums, a gateway image software inventory and build provenance.
+
+## 2.0.0-preview.1
+
+- Added a Linux amd64 Compose demo and an image bundle that installs without
+  compiling Jiro. The demo uses persistent state and a loopback-only console.
+- Added an authenticated container health check and documented the backup,
+  version-change and rollback procedures.
+- Qualified startup, sample routing, persistence, backup and restore in Docker
+  on Ubuntu WSL2. A two-image rollback drill preserved events recorded before
+  and after cutover.
