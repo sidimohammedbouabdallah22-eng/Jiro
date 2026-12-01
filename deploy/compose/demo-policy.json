@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "application_id": "demo",
+  "revision": 1,
+  "name": "Sample application",
+  "upstream": "http://127.0.0.1:18082",
+  "mode": "enforcing",
+  "paranoia": 1,
+  "inbound_threshold": 5,
+  "outbound_threshold": 4,
+  "request_limit": 10485760,
+  "response_limit": 1048576,
+  "inspect_response": false,
+  "exclusions": [],
+  "custom_rules": "SecRule REQUEST_URI \"@streq /blocked.html\" \"id:10001,phase:1,deny,status:403,log,msg:'Demo path blocked by policy'\"",
+  "scoped_exceptions": []
+}

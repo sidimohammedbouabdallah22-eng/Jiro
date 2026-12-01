@@ -1,0 +1,55 @@
+services:
+  jiro:
+    image: jiro:2.0-dev
+    build: .
+    platform: linux/amd64
+    network_mode: host
+    environment:
+      JIRO_DEMO: "1"
+    command:
+      - -config=/var/lib/jiro/policy.json
+      - -admin-token-file=/var/lib/jiro/admin-token
+      - -admin=127.0.0.1:18081
+      - -listen=127.0.0.1:18080
+    volumes:
+      - jiro-state:/var/lib/jiro
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+    depends_on:
+      sample:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:18081/"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+      start_period: 3s
+
+  sample:
+    image: busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+    platform: linux/amd64
+    user: "10001:10001"
+    command: ["busybox", "httpd", "-f", "-p", "8082", "-h", "/demo"]
+    ports:
+      - "127.0.0.1:18082:8082"
+    volumes:
+      - ./deploy/compose/sample:/demo:ro
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8082/"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+volumes:
+  jiro-state:

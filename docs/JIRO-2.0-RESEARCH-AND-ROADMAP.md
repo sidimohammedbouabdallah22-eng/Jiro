@@ -1,0 +1,156 @@
+# Jiro 2.0 product research and roadmap
+
+Research dates 30 November to 1 December 2026. The public comparison covers the GitHub
+landing pages and official documentation. The local Jiro baseline is
+`7250561`, with candidate `195891d` on the Linux amd64 reference VM.
+Documented capabilities and install paths are the basis of the comparison.
+Comparative throughput and capacity require a separate benchmark.
+
+## Product decision
+
+Keep the Go gateway, Coraza and OWASP CRS, per-application policies, revision
+history, scoped administration, durable event formats and tested recovery.
+Change how Jiro is delivered and make reviewing policy changes the central
+administration workflow. The initial audience is small infrastructure teams
+that operate business apps and need to tune protections without disrupting
+legitimate workflows.
+
+The product promise is to install a protected app from a released Linux image,
+explain a decision, preview a scoped change against representative workflows
+and restore a known-good revision from the same console.
+
+## Competitor and baseline assessment
+
+| Area | BunkerWeb | Jiro and the 2.0 response |
+| --- | --- | --- |
+| Public presentation | Visual README, versioned documentation, examples, ecosystem links and visible OSS/PRO boundaries | The public README gives a source-build path and the public Releases page is empty. Local documentation exposes more qualified work but leads with implementation history. Lead with a working demo, quickstart and support matrix. Move detailed evidence to a versioned index. |
+| Installation | All-in-one container, Compose, Linux packages and installer, setup wizard. Separate Docker autoconf, Swarm and Kubernetes paths | The tracked Jiro tree has a Windows developer launcher and a qualified Linux amd64 systemd tarball. It has no project-owned Dockerfile or Compose quickstart. Keep Linux as the supported deployment target and make Compose the default trial. |
+| Platform breadth | NGINX with ModSecurity/CRS by default, an optional official Coraza plugin, automated ACME, bot features, reputation and deployment integrations | Jiro already uses Coraza/CRS with independent application policies, traffic budgets and upstream pools. Its certificate feature verifies and reloads files. Add detection of deployment misconfiguration, guided TLS and a small set of integrations. |
+| Plugins | Official catalog, versioned packages, typed settings rendered in the UI, request-phase hooks and scheduled jobs | Jiro has scoped rules and export hooks. It needs an extension contract, a way to install verified packages and a way to disable or roll them back. |
+| Policy operations | Multisite configuration, tuning, documented upgrades and a mature set of operator surfaces | Local Jiro has event drill-down, path rules, temporary IP blocks, advisory rate proposals, arrival replay, audit and rollback. Unify these and add candidate-rule replay over sanitized fixtures. |
+| Evidence | Public release and support surfaces across multiple documented layouts | Jiro has maintainer-run qualification. The exact activated build passed 600 read-only requests at about one business request/sec and reconciled ten receipts. Selected-deployment sizing, independent review and the 30-day pilot remain open. |
+
+[BunkerWeb repository](https://github.com/bunkerity/bunkerweb) ·
+[Quickstart](https://docs.bunkerweb.io/latest/quickstart-guide/) ·
+[Integrations](https://docs.bunkerweb.io/latest/integrations/) ·
+[Features](https://docs.bunkerweb.io/latest/features/) ·
+[Plugin catalog](https://docs.bunkerweb.io/latest/plugins/) ·
+[Plugin implementation guidance](https://github.com/bunkerity/bunkerweb-plugins/blob/main/CLAUDE.md) ·
+[Jiro public repository](https://github.com/sidimohammedbouabdallah22-eng/Jiro) ·
+[Jiro Releases](https://github.com/sidimohammedbouabdallah22-eng/Jiro/releases) ·
+[Jiro traffic and access evidence](TRAFFIC-AND-ACCESS.md) ·
+[Activated build and workload](M4-ADMIN-CANDIDATE-REVIEW.md)
+
+BunkerWeb includes Claude Code instructions. The maintainers published Docker
+releases in 2022, before Claude Code's 2025 preview. The extent of AI authorship
+is unknown. Evaluate release engineering, tests, maintainership and outside
+installs. [Claude Code instructions](https://github.com/bunkerity/bunkerweb/blob/master/CLAUDE.md) ·
+[2022 release announcement](https://github.com/bunkerity/bunkerweb/discussions/345) ·
+[Anthropic announcement](https://www.anthropic.com/news/claude-3-7-sonnet)
+
+BunkerWeb core publishes under AGPL-3.0 and Jiro publishes under Apache-2.0.
+Use documented interfaces and independently written implementations. Review
+license, redistribution terms and attribution for every included dependency,
+extension and dataset. [BunkerWeb license](https://github.com/bunkerity/bunkerweb/blob/master/LICENSE.md) ·
+[Jiro license](../LICENSE)
+
+## Roadmap and acceptance gates
+
+### 1. Deliver a complete install
+
+Publish a versioned Linux amd64 OCI image and a Compose sandbox with a small
+sample backend, persistent state, loopback-bound management and a generated
+or file-backed credential. Run the image unprivileged and keep Docker socket
+access outside the gateway. Keep the Linux systemd route for VM deployments.
+Move native Windows into developer documentation. Qualify arm64 natively
+before listing it as supported.
+
+Rework the top of the public README around the demo, install, docs, security
+reporting and contributing. Publish checksums or image digests, changelog,
+SBOM and verifiable CI provenance. Describe upgrade, volume preservation,
+uninstall and rollback in versioned web documentation. Retain the PDF as a
+companion.
+
+**Gate.** Two outside testers independently protect the sample app, find an
+event and verify restart persistence from the public instructions. Aim for a
+first protected request within ten minutes.
+[GitHub artifact provenance guide](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations)
+
+### 2. Make policy changes reviewable
+
+Add an onboarding wizard for hostname, upstream reachability, TLS and a
+known-good workflow. Flag HTTPS-to-HTTP canonical redirects, which a static
+health probe can miss. Keep private CA and file-backed certificates available
+and qualify one automated issuance and renewal path.
+
+Connect event evidence to a scoped draft, policy diff, replay, explicit
+approval, staged activation and rollback. Start with a local corpus of
+sanitized fixtures and operator-selected workflows. Show changed decisions,
+their rule or threshold, what was replayed and where coverage is missing.
+Bind results to the engine, CRS digest, policy revisions and corpus. Existing
+arrival replay models rate limits. Full-rule replay is new work. Consider
+bounded shadow evaluation after it passes offline replay and resource checks.
+
+**Gate.** Two testers reproduce a legitimate blocked workflow in staging,
+see the effect of a narrow draft change on independent fixtures, approve it
+and restore the original revision. Publish replay coverage, false refusals
+on the labeled cases and CPU/memory overhead. Keep activation operator-approved.
+[Caddy automatic HTTPS](https://caddyserver.com/docs/automatic-https) ·
+[open-appsec local learning configuration](https://docs.openappsec.io/getting-started/start-with-docker/configuration-using-local-policy-file-docker) ·
+[AWS WAF staging and count mode](https://docs.aws.amazon.com/waf/latest/developerguide/web-acl-testing.html)
+
+### 3. Ship two safe extension types
+
+Start with signed first-party declarative policy packs. Validate typed
+settings, app scope, rule ID ownership, compatible engine versions and
+package provenance. Show dependencies and requested permissions in the UI.
+Audit installation, activation, disable and rollback. Create one example
+application pack with a sanitized regression corpus.
+
+Use the existing durable export to build a separate notification adapter
+with bounded queues and destination-scoped credentials. Keep executable
+integrations outside the gateway process. After the notification adapter,
+evaluate one opt-in reputation feed with expiring decisions, source
+provenance, cached reads and defined stale-feed behavior. Add optional
+Docker label discovery only once explicit Compose configuration works.
+
+**Gate.** Test fresh install, incompatible-version rejection, upgrade,
+disable, rollback, queue saturation and failed-adapter recovery. Gateway
+traffic must continue under adapter failure. Defer a general marketplace and
+third-party in-process execution.
+[Coraza plugins](https://www.coraza.io/plugins/) ·
+[OWASP CRS documentation](https://coreruleset.org/docs/index.print) ·
+[CrowdSec remediation API](https://docs.crowdsec.net/docs/local_api/bouncers/) ·
+[Traefik Docker provider](https://doc.traefik.io/traefik/reference/install-configuration/providers/docker/)
+
+### 4. Qualify the supported release
+
+Verify the exact package on the supported Linux amd64 profiles. Cover fresh
+install and restore, named administration and scoped access, upgrades and
+rollbacks, event delivery, certificate renewal and rule updates. Measure
+latency, CPU, memory, body sizes and per-app fairness under representative
+peak workflows. Keep lab findings tied to the exact build and profile.
+
+The independent review covers the connector, policy transforms, extension
+permissions, identity and recovery. A supported release requires resolution
+of blocking findings and the deployment-bound pilot. A tagged development
+preview can precede those gates. [Current M4 review](M4-ADMIN-CANDIDATE-REVIEW.md)
+
+For a fair competitor measurement, use equivalent Linux hosts, the same
+application versions and network path, comparable inspection settings and
+separate runs for each engine. Record time to first protected request, time
+to diagnose a known false refusal, peak and sustained latency, memory,
+accepted upload sizes, restart recovery and event export completeness. Keep
+all failed runs and distinguish baseline overhead from peak capacity. Use
+the results to choose a low-resource deployment profile before recommending
+any VPS size.
+
+## Scope choices
+
+The first implementation slice is the Linux image, Compose demo and clean-host
+smoke test. The two prospective testers can verify onboarding independently.
+Policy review and the first two extension types are the 2.0 product priorities.
+Kubernetes, multi-node enforcement, bot challenges, app-facing SSO, upload
+scanning and OpenAPI packs belong on a demand-driven backlog. An optional
+local incident-summary assistant can later use redacted metadata and link its
+claims to source events. The gateway and its policy workflow require no model.

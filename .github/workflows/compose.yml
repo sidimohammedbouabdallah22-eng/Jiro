@@ -1,0 +1,15 @@
+name: Compose preview
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify the Linux Compose install
+        run: bash scripts/qualify-compose.sh

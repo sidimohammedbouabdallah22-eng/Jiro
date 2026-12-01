@@ -6,17 +6,19 @@ Set with an embedded security administration console.
 **Development preview.** Application, capacity, operational and independent-review
 qualification remains open. The thirty-day pilot has yet to begin.
 
-Current source requires SQLite DELETE/EXTRA synchronization for security-event
-and collector commits, with verification on every physical connection. Earlier DELETE/FULL lab
-packages remain historical evidence; process-kill tests do not prove retention
-of the latest commit across power loss. The changed package still needs release
-qualification. See [event delivery](docs/EVENT-DELIVERY.md) and
-[the current candidate ledger](docs/M4-CURRENT-CANDIDATE.md).
+## Try Jiro on Linux
 
-The exclusive-ownership candidate retains each event/collector SQLite lock
-until its physical connection closes. Live inspection uses the owning API;
-maintenance requires a stopped owner. Extended endurance remains open.
-See [ownership qualification](docs/M4-EXCLUSIVE-OWNERSHIP.md).
+With Docker Engine, Compose v2 and Buildx on a Linux amd64 host, clone this
+checkout and run:
+
+```sh
+docker compose up --build --wait
+```
+
+Open the sample site at `http://127.0.0.1:18080/`, click its blocked page
+link, and inspect the decision in the console at `http://127.0.0.1:18081/`.
+Both listeners are local to the Linux host. The [Compose quickstart](docs/COMPOSE-QUICKSTART.md)
+covers sign-in, troubleshooting, persistent state and a verified backup.
 
 ![Security console](docs/images/dashboard.png)
 
@@ -30,7 +32,12 @@ See [ownership qualification](docs/M4-EXCLUSIVE-OWNERSHIP.md).
 - Durable security events, acknowledged export and administration auditing.
 - Linux service packaging, certificate reloads, backups and recovery tooling.
 
-## Build and try locally
+## Other installation and development paths
+
+- [Linux systemd package](docs/LINUX-OPERATIONS.md) for a managed Linux VM or host.
+- [Developer builds](#developer-builds) for changing and testing the source.
+
+### Developer builds
 
 The currently qualified toolchain is Go 1.27.3. The module declares Go 1.26 as
 its minimum. Building and running the server requires Go.
@@ -69,6 +76,15 @@ findings. Select an operating envelope using representative application traffic.
 The bundled Coraza source contains a documented downstream ASCII-presence
 performance patch. [Patch provenance](third_party/coraza/OPENWAF-UPSTREAM.json)
 and [third-party notices](NOTICE) identify its origin and licensing.
+
+The event and collector stores require SQLite DELETE/EXTRA synchronization on
+every physical connection. They retain exclusive ownership while open.
+Use the owning APIs for live inspection and a stopped-service checkpoint for
+maintenance. Earlier DELETE/FULL results remain historical, and process-kill
+results alone do not qualify physical power-loss recovery.
+[Event delivery](docs/EVENT-DELIVERY.md) ·
+[Ownership qualification](docs/M4-EXCLUSIVE-OWNERSHIP.md) ·
+[M4 candidate ledger](docs/M4-CURRENT-CANDIDATE.md)
 
 ## Documentation
 
