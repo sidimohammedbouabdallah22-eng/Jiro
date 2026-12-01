@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Added a Certbot deploy hook to the Linux package. It publishes renewed
+  frontend certificates and keys atomically and retains earlier versions
+  for rollback.
+- Qualified HTTP-01 issuance and scheduled renewal against a local ACME CA,
+  including live activation, invalid-pair rejection and rollback.
+
 ## 2.0.0-preview.2
 
 - Added a preflight to **Add application**. It checks the draft against the

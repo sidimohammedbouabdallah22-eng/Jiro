@@ -8,7 +8,7 @@ elif [ "$(id -u)" != 0 ]; then
     echo 'Run the installer as root, or set DESTDIR for staging.' >&2
     exit 1
 fi
-for target in usr/lib/openwaf/waf-server usr/lib/openwaf/waf-admin usr/lib/openwaf/event-collector usr/lib/systemd/system/openwaf.service; do
+for target in usr/lib/openwaf/waf-server usr/lib/openwaf/waf-admin usr/lib/openwaf/event-collector usr/lib/openwaf/publish-acme-certificate usr/lib/systemd/system/openwaf.service; do
     if [ -e "$destination/$target" ] || [ -L "$destination/$target" ]; then
         echo 'An installation exists. Follow the backup and upgrade procedure before replacing files.' >&2
         exit 1
@@ -18,6 +18,7 @@ install -d -m 0755 "$destination/usr/lib/openwaf" "$destination/usr/lib/systemd/
 install -m 0755 "$package/usr/lib/openwaf/waf-server" "$destination/usr/lib/openwaf/waf-server"
 install -m 0755 "$package/usr/lib/openwaf/waf-admin" "$destination/usr/lib/openwaf/waf-admin"
 install -m 0755 "$package/usr/lib/openwaf/event-collector" "$destination/usr/lib/openwaf/event-collector"
+install -m 0755 "$package/usr/lib/openwaf/publish-acme-certificate" "$destination/usr/lib/openwaf/publish-acme-certificate"
 install -m 0644 "$package/usr/lib/systemd/system/openwaf.service" "$destination/usr/lib/systemd/system/openwaf.service"
 install -m 0644 "$package/usr/lib/sysusers.d/openwaf.conf" "$destination/usr/lib/sysusers.d/openwaf.conf"
 if [ ! -e "$destination/etc/openwaf/openwaf.env" ] && [ ! -L "$destination/etc/openwaf/openwaf.env" ]; then

@@ -76,8 +76,19 @@ before creation. A browser drill confirmed duplicate hostname rejection, a
 successful check with no policy write, and routing after explicit activation.
 `waf-admin check-route` checks the live path from an operator's machine.
 The local qualification covered correct backend content, private CA and
-hostname verification, and redirect handling. Automatic certificate issuance
-and a full known-good browser workflow still need qualification.
+hostname verification, and redirect handling. A full known-good browser
+workflow still needs qualification.
+
+The Linux amd64 package includes a Certbot deploy hook. Certbot 5.5.0 and
+Pebble 2.10.3 completed two-name HTTP-01 issuance and a systemd-triggered
+forced renewal with a new key in the isolated Ubuntu WSL2 lab. The live
+gateway kept serving across 23 HTTPS probes and presented the renewed leaf
+on fresh handshakes. The test verified the activation audit, read-only
+service credentials, duplicate publication, mismatched-key rejection and
+live rollback. The tested archive SHA-256 is
+`641091ccde4335fefaf9dbe257043b1841689a4454e0fce9f599058a0abbbf67`.
+Public CA issuance and production DNS remain deployment checks.
+[Linux certificate operations](LINUX-OPERATIONS.md#automate-frontend-certificates-with-certbot)
 
 ### 1. Deliver a complete install
 

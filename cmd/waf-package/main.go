@@ -37,11 +37,12 @@ func run() error {
 	}
 	defer os.RemoveAll(stage)
 	files := map[string]string{
-		"usr/lib/systemd/system/openwaf.service": "deploy/linux/openwaf.service",
-		"usr/lib/sysusers.d/openwaf.conf":        "deploy/linux/openwaf.sysusers",
-		"etc/openwaf/openwaf.env":                "deploy/linux/openwaf.env",
-		"install.sh":                             "deploy/linux/install.sh",
-		"LICENSE":                                "LICENSE", "NOTICE": "NOTICE",
+		"usr/lib/systemd/system/openwaf.service":   "deploy/linux/openwaf.service",
+		"usr/lib/sysusers.d/openwaf.conf":          "deploy/linux/openwaf.sysusers",
+		"etc/openwaf/openwaf.env":                  "deploy/linux/openwaf.env",
+		"usr/lib/openwaf/publish-acme-certificate": "deploy/linux/publish-acme-certificate",
+		"install.sh": "deploy/linux/install.sh",
+		"LICENSE":    "LICENSE", "NOTICE": "NOTICE",
 		"docs/LINUX-OPERATIONS.md":                "docs/LINUX-OPERATIONS.md",
 		"docs/VALIDATION-APPLIANCE-OPERATIONS.md": "docs/VALIDATION-APPLIANCE-OPERATIONS.md",
 		"docs/BACKUP-RESTORE-UPGRADES.md":         "docs/BACKUP-RESTORE-UPGRADES.md",

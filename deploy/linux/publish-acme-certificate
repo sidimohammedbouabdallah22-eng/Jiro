@@ -1,0 +1,58 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+
+die() { printf 'Jiro certificate: %s\n' "$1" >&2; exit 1; }
+
+[[ $# -ge 1 && $# -le 3 ]] || die 'usage: publish-acme-certificate LINEAGE [TLS_DIRECTORY [GROUP]]'
+lineage=$1
+target=${2:-/etc/openwaf/tls}
+group=${3:-openwaf}
+[[ $lineage == /* && $target == /* && -n ${RENEWED_LINEAGE:-} ]] ||
+    die 'use absolute paths and supply RENEWED_LINEAGE'
+[[ $RENEWED_LINEAGE == "$lineage" ]] || exit 0
+(( EUID == 0 )) || die 'run this hook as root'
+[[ -d $target && ! -L $target ]] || die 'create a dedicated TLS directory first'
+read -r owner mode < <(stat -c '%u %a' -- "$target")
+[[ $owner == 0 ]] && (( (8#$mode & 0022) == 0 )) ||
+    die 'the TLS directory must be root-owned and writable only by root'
+
+exec 9>"$target/.publish.lock"
+flock -x -w 30 9 || die 'another certificate publication is in progress'
+current="$target/current"
+[[ ! -e $current || -L $current ]] || die 'current must be a symbolic link'
+for pem in fullchain.pem privkey.pem; do
+    [[ -f $lineage/$pem ]] || die "missing $pem in Certbot lineage"
+done
+if cmp -s -- "$lineage/fullchain.pem" "$current/fullchain.pem" &&
+    cmp -s -- "$lineage/privkey.pem" "$current/privkey.pem"; then
+    exit 0
+fi
+
+version=$(mktemp -d "$target/cert-XXXXXXXX")
+name=${version##*/}
+cleanup() {
+    if [[ $(readlink -- "$current" || true) != "$name" ]]; then
+        rm -f -- "$version/fullchain.pem" "$version/privkey.pem" "$version/.current"
+        rmdir -- "$version"
+    fi
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+install -g "$group" -m 0640 -- "$lineage/fullchain.pem" "$version/fullchain.pem"
+install -g "$group" -m 0640 -- "$lineage/privkey.pem" "$version/privkey.pem"
+openssl x509 -in "$version/fullchain.pem" -noout -checkend 0 >/dev/null ||
+    die 'the leaf certificate is expired or unreadable'
+cert_public=$(openssl x509 -in "$version/fullchain.pem" -noout -pubkey)
+key_public=$(openssl pkey -in "$version/privkey.pem" -passin pass: -pubout)
+[[ -n $cert_public && $cert_public == "$key_public" ]] || die 'certificate and key do not match'
+
+chgrp -- "$group" "$version"
+chmod 0750 -- "$version"
+ln -s -- "$name" "$version/.current"
+sync -- "$version/fullchain.pem" "$version/privkey.pem" "$version" "$target"
+mv -Tf -- "$version/.current" "$current"
+sync -- "$version" "$target"
+printf 'Jiro certificate: published %s\n' "$name"

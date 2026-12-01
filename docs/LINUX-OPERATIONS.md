@@ -69,6 +69,76 @@ Expiry of the leaf or a supplied chain certificate within 30 days degrades healt
 
 The authenticated APIs are `GET /api/v1/certificates` and `POST /api/v1/certificates/reload` with an empty JSON object. They report the active leaf fingerprint, validity, last attempt/success and bounded error codes. Certificate paths and expected hostnames are startup settings.
 
+### Automate frontend certificates with Certbot
+
+Use one named Certbot certificate that covers every frontend hostname Jiro
+serves. Certbot owns the CA account, challenge and renewal schedule. Jiro's
+Linux package supplies `/usr/lib/openwaf/publish-acme-certificate` to publish
+the renewed files for its existing watcher. The service account needs read
+access to the published files and can run without access to Certbot's account
+or challenge credentials.
+
+1. Install Certbot by following its instructions for the host. Choose a
+   supported authenticator that can renew unattended. Standalone HTTP-01
+   requires each public hostname to reach Certbot on TCP port 80. If an
+   existing service owns that port, use its supported webroot setup or an
+   automated DNS plugin.
+2. Create the TLS directory and the root-owned deploy hook:
+
+   ```sh
+   sudo install -d -o root -g openwaf -m 0750 /etc/openwaf/tls
+   sudo install -d -o root -g root -m 0755 /etc/letsencrypt/renewal-hooks/deploy
+   sudo tee /etc/letsencrypt/renewal-hooks/deploy/jiro >/dev/null <<'SH'
+   #!/bin/sh
+   exec /usr/lib/openwaf/publish-acme-certificate /etc/letsencrypt/live/jiro
+   SH
+   sudo chmod 0750 /etc/letsencrypt/renewal-hooks/deploy/jiro
+   ```
+
+   The hook handles only the `jiro` lineage. If this is an existing
+   installation, confirm that `/etc/openwaf/tls/current` is a symlink. Save
+   existing certificate material before migrating any manual directory layout.
+3. For a hostname with port 80 available, request the first certificate
+   interactively. Replace the two example names with the complete hostname
+   list, then review Certbot's account prompts:
+
+   ```sh
+   sudo certbot certonly --standalone --cert-name jiro \
+     --deploy-hook /etc/letsencrypt/renewal-hooks/deploy/jiro \
+     -d shop.example.com -d erp.example.com
+   ```
+
+   Keep the packaged certificate paths in `openwaf.env` and set
+   `OPENWAF_TLS_HOSTNAMES` to that same hostname list. Start the service
+   after the hook has published the first pair. To publish an existing
+   eligible lineage or retry a failed deploy hook, run:
+
+   ```sh
+   sudo env RENEWED_LINEAGE=/etc/letsencrypt/live/jiro \
+     /etc/letsencrypt/renewal-hooks/deploy/jiro
+   ```
+
+4. Confirm the installed Certbot scheduler is enabled and run
+   `sudo certbot renew --cert-name jiro --dry-run` to rehearse challenge
+   renewal. The dry run checks issuance. Verify live activation separately
+   by comparing the deployed leaf SHA-256 in Jiro's System view with the
+   certificate seen by an independent client. Use
+   [route verification](APPLICATIONS.md#verify-the-route-before-changing-dns)
+   to check every protected hostname and its backend response. Monitor
+   both Certbot's renewal logs and Jiro's expiry and reload status.
+
+The publisher checks that the leaf is unexpired and the private key matches.
+It keeps the previous version and publishes the new pair through an atomic
+`current` symlink swap. Jiro then checks the chain and required SANs during
+its normal reload. If the live status shows a rejected replacement, the
+previous in-memory certificate continues serving while valid. Restore the
+symlink to the previous valid version before restarting Jiro, request a
+reload, and verify a fresh client handshake. Keep protected copies of
+the active and previous version. Retire superseded versions only after
+activation and backup are verified.
+
+[Certbot renewal and deploy hooks](https://eff-certbot.readthedocs.io/en/stable/using.html#renewing-certificates)
+
 ## Durable administration journal
 
 The default journal is `<policy path>.audit.jsonl`. `-audit-file` selects a custom location. Each bounded JSON record has an increasing sequence, random ID, correlation ID, UTC timestamp, operation, actor, outcome, revision, optional resource digest, previous-record hash and SHA-256 hash. Each append completes a file sync before acknowledgement. The journal has its own process lease and remains separate from the high-volume security-event database.
