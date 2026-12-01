@@ -60,6 +60,17 @@ If a service stays unhealthy, check the logs and availability of the three
 loopback ports. Keep the working directory and Compose project name consistent
 so Compose selects the same state volume.
 
+The Compose health check reads the authenticated gateway health endpoint. Run
+it directly for a quick check of the gateway and durable storage:
+
+```sh
+docker compose exec -T jiro waf-server -check-health \
+  -admin=127.0.0.1:18081 -admin-token-file=/var/lib/jiro/admin-token
+```
+
+Verify an actual request to the protected site as well. That check covers
+the upstream path.
+
 ## Verify a backup
 
 Use a new directory name each time. Stop Jiro before taking a checkpoint so
@@ -82,6 +93,35 @@ account state, logs and a binary. Protect the bootstrap token separately.
 Use the [backup and recovery guide](BACKUP-RESTORE-UPGRADES.md) to prepare a
 restore into a new destination and rehearse upgrade or rollback with the
 exact image and state. Restore and activation are separate operations.
+
+## Upgrade or roll back to a different image
+
+Keep both versioned Compose bundles and their images. Use the same Compose
+project name throughout. Check `docker compose ls` for the existing name
+before switching bundles. A different project name selects a different volume.
+
+With the current bundle stopped and its checkpoint verified, run the candidate's
+offline compatibility check against that checkpoint. Replace the example
+bundle path, image, and project name with the actual values:
+
+```sh
+JIRO_IMAGE=jiro:2.0.0-preview.2 docker compose -p jiro-demo -f /path/to/candidate/compose.yaml \
+  run --no-deps --rm --pull never -T --entrypoint waf-admin jiro \
+  upgrade-check -backup /var/lib/jiro/checkpoint-01 \
+  -candidate /usr/local/bin/waf-server
+```
+
+When it passes, start the candidate with the same bundle, image and project
+name. Use `up --no-build --pull never --wait` to select the exact local image.
+Verify the protected response, console sign-in, policy revision and retained
+events before making policy or account changes.
+
+For a rollback, stop the candidate, take a new checkpoint and use the prior
+image to rehearse compatibility against that current checkpoint. When the
+check passes, start the prior bundle and image with the same project name.
+This retains recent state. If the prior image cannot read current state,
+prepare a restore from the pre-upgrade checkpoint into a new destination.
+Review any account changes and revocations before activating restored state.
 
 The bundled profile uses HTTP over loopback and a sample origin. Use the
 [Linux operations guide](LINUX-OPERATIONS.md) for deployed TLS, private

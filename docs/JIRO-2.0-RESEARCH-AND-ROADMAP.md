@@ -56,6 +56,13 @@ extension and dataset. [BunkerWeb license](https://github.com/bunkerity/bunkerwe
 
 ## Roadmap and acceptance gates
 
+The Linux amd64 `2.0.0-preview.1` bundle passed the Compose startup, backup,
+restore and restart checks without building from source. The version-change
+drill used distinct binaries in a fresh Docker daemon on Ubuntu WSL2 and
+retained events written before and after cutover when rolling back. The
+[Compose guide](COMPOSE-QUICKSTART.md) records the operator procedure.
+The public release evidence and independent installation gate below remain open.
+
 ### 1. Deliver a complete install
 
 Publish a versioned Linux amd64 OCI image and a Compose sandbox with a small

@@ -2,9 +2,22 @@
 set -euo pipefail
 
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+startup=--build
+environment=()
+if [[ $# == 1 ]]; then
+    root=$(cd -- "$1" && pwd)
+    (
+        cd -- "$root"
+        sha256sum -c SHA256SUMS
+        docker load -i jiro-image.tar.gz
+        image=$(sed -n 's/^JIRO_IMAGE=//p' .env)
+        test "$(docker image inspect --format '{{.Id}}' "$image")" = "$(cat image-id.txt)"
+    )
+    startup=--no-build
+    environment=(--env-file "$root/.env")
+fi
 project="jiro-preview-smoke-$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')"
-compose=(docker compose --project-directory "$root" --project-name "$project" -f "$root/compose.yaml")
-export CURL_HOME=/dev/null
+compose=(docker compose "${environment[@]}" --project-directory "$root" --project-name "$project" -f "$root/compose.yaml")
 
 cleanup() {
     status=$?
@@ -16,7 +29,7 @@ cleanup() {
 }
 
 trap cleanup EXIT
-"${compose[@]}" up --build --wait --wait-timeout 90
+"${compose[@]}" up "$startup" --wait --wait-timeout 90
 test "$("${compose[@]}" exec -T jiro id -u)" = 10001
 test "$("${compose[@]}" exec -T jiro stat -c '%a' /var/lib/jiro/admin-token)" = 600
 token_fingerprint=$("${compose[@]}" exec -T jiro sha256sum /var/lib/jiro/admin-token)

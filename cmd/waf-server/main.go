@@ -37,6 +37,7 @@ func main() {
 	adminTokenFile := flag.String("admin-token-file", "", "Read administrator credential from a file instead of OPENWAF_ADMIN_TOKEN")
 	exportTokenFile := flag.String("event-export-token-file", "", "Read collector credential from a file instead of OPENWAF_EVENT_EXPORT_TOKEN")
 	check := flag.Bool("check-config", false, "Compile an existing policy and exit without changing files or starting listeners")
+	checkHealth := flag.Bool("check-health", false, "Check the running HTTP loopback console using the administrator credential and exit")
 	capabilities := flag.Bool("capabilities-json", false, "Print offline upgrade/rollback compatibility information and exit")
 	upgradeProbe := flag.Bool("upgrade-probe", false, "Validate and rehearse state migration on explicitly supplied disposable copies; no listeners or export")
 	probeCollector := flag.String("probe-collector", "", "Disposable reference collector database for upgrade rehearsal")
@@ -101,6 +102,16 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	if len(token) < 32 {
+		log.Fatal("set OPENWAF_ADMIN_TOKEN to a random secret of at least 32 characters")
+	}
+	if *checkHealth {
+		if err := probeHealth(*admin, token); err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println("Jiro is healthy")
+		return
+	}
 	exportToken, err := secretValue("OPENWAF_EVENT_EXPORT_TOKEN", *exportTokenFile)
 	if err != nil {
 		log.Fatal(err)
@@ -108,9 +119,6 @@ func main() {
 	auditToken, err := secretValue("OPENWAF_AUDIT_EXPORT_TOKEN", *auditExportTokenFile)
 	if err != nil {
 		log.Fatal(err)
-	}
-	if len(token) < 32 {
-		log.Fatal("set OPENWAF_ADMIN_TOKEN to a random secret of at least 32 characters")
 	}
 	if (*cert == "") != (*key == "") {
 		log.Fatal("tls-cert and tls-key must be provided together")
