@@ -561,6 +561,8 @@
                 Validate policy</button
               ><button id="export-draft" type="button" class="secondary" hidden>
                 Export draft</button
+              ><button id="review-draft" type="button" class="secondary" hidden>
+                Review draft</button
               ><button id="save" type="submit" class="primary">
                 Save & apply
               </button>
@@ -883,6 +885,11 @@
         <h3>Rule matches</h3>
         <p id="event-no-rule"></p>
         <ul id="event-matches"></ul>
+        <section id="event-draft-controls" hidden>
+          <label>Rule and field<select id="event-draft-target"></select></label>
+          <button id="draft-from-event" type="button" class="secondary">Draft scoped exception</button>
+          <p id="event-draft-status" role="status"></p>
+        </section>
         <form id="temporary-block-form" hidden>
           <fieldset>
             <legend>Temporarily block this client IP</legend>
@@ -898,6 +905,21 @@
         </form>
       </div>
     </dialog>
+    <dialog id="draft-review-dialog" aria-labelledby="draft-review-title">
+      <div class="panel-heading">
+        <h2 id="draft-review-title">Review draft</h2>
+        <button id="close-draft-review" type="button" class="secondary">Close</button>
+      </div>
+      <div class="dialog-form">
+        <h3>Policy changes</h3>
+        <pre id="draft-policy-diff"></pre>
+        <h3>Offline replay evidence</h3>
+        <p class="muted">Attach the local replay report for this draft. Jiro checks the policy and engine fingerprints. Review the supplied results and fixture coverage before applying changes.</p>
+        <label>Replay report JSON<input id="draft-replay-file" type="file" accept=".json,application/json" /></label>
+        <p id="draft-review-status" role="status"></p>
+        <pre id="draft-replay-results" hidden></pre>
+      </div>
+    </dialog>
     <dialog id="exception-dialog">
       <div class="panel-heading">
         <h2 id="exception-title">Add scoped exception</h2>
@@ -906,6 +928,7 @@
         </button>
       </div>
       <form id="exception-form" class="dialog-form">
+        <p id="exception-event-source" hidden></p>
         <div class="field-grid">
           <label
             >Exception ID<input

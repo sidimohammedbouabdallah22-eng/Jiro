@@ -124,6 +124,8 @@ func auditOperation(r *http.Request) string {
 		return "policy.apply.request"
 	case "/api/v1/config/validate":
 		return "policy.validate"
+	case "/api/v1/config/review":
+		return "policy.review.replay_binding"
 	case "/api/v1/traffic-replay":
 		return "traffic.shadow_replay"
 	case "/api/v1/traffic-review/apply":

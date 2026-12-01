@@ -10,6 +10,8 @@ let draftPathRules = [];
 let draftExceptions = [],
   editingException = -1,
   comparedRevision = null;
+let eventExceptionSource = null;
+let activeDraftReview = null;
 let storedEvents = [],
   nextBefore = 0,
   eventSearchTimer,
@@ -1037,8 +1039,10 @@ function permissions() {
       busy || readOnly || config?.schema_version !== 2;
   for (const id of ["save", "validate"])
     $("#" + id).disabled = busy || readOnly;
-  $("#export-draft").hidden = readOnly || !!currentUser.access;
-  $("#export-draft").disabled = busy || readOnly || !!currentUser.access;
+  for (const id of ["export-draft", "review-draft"]) {
+    $("#" + id).hidden = readOnly || !!currentUser.access;
+    $("#" + id).disabled = busy || readOnly || !!currentUser.access;
+  }
 
 }
 
@@ -1483,6 +1487,107 @@ $("#export-draft").addEventListener("click", () => {
     notice(e.message, true);
   }
 });
+function draftPolicyDiff(active, draft, name = "") {
+  if (active === draft || name === "revision") return [];
+  if (active && draft && typeof active === "object" && typeof draft === "object") {
+    if (name === "applications" && Array.isArray(active) && Array.isArray(draft)) {
+      const ids = new Set([...active, ...draft].map(app => app.application_id));
+      return [...ids].flatMap(id => draftPolicyDiff(
+        active.find(app => app.application_id === id),
+        draft.find(app => app.application_id === id),
+        `applications.${id}`,
+      ));
+    }
+    if (!Array.isArray(active) && !Array.isArray(draft)) {
+      const keys = new Set([...Object.keys(active), ...Object.keys(draft)]);
+      return [...keys].sort().flatMap(key =>
+        draftPolicyDiff(active[key], draft[key], name ? `${name}.${key}` : key),
+      );
+    }
+  }
+  if (JSON.stringify(active) === JSON.stringify(draft)) return [];
+  const format = value => value === undefined ? "Absent" : JSON.stringify(value, null, 2);
+  return [`${name}\nActive: ${format(active)}\nDraft: ${format(draft)}`];
+}
+$("#review-draft").addEventListener("click", () => {
+  if (!config || $("#review-draft").disabled) return;
+  try {
+    const candidate = readForm();
+    activeDraftReview = { candidate, request: 0 };
+    $("#draft-review-title").textContent = `Review draft against revision ${config.revision}`;
+    $("#draft-policy-diff").textContent = draftPolicyDiff(config, candidate).join("\n\n") || "No policy settings changed.";
+    $("#draft-replay-file").value = "";
+    $("#draft-review-status").textContent = "";
+    $("#draft-replay-results").hidden = true;
+    $("#draft-review-dialog").showModal();
+  } catch (error) {
+    notice(error.message, true);
+  }
+});
+$("#close-draft-review").addEventListener("click", () => $("#draft-review-dialog").close());
+$("#draft-review-dialog").addEventListener("close", () => { activeDraftReview = null; });
+$("#draft-replay-file").addEventListener("change", async (event) => {
+  const review = activeDraftReview;
+  if (!review) return;
+  const request = ++review.request;
+  const current = () => activeDraftReview === review && review.request === request && $("#draft-review-dialog").open;
+  const file = event.target.files[0];
+  const status = $("#draft-review-status");
+  const results = $("#draft-replay-results");
+  status.textContent = "";
+  results.hidden = true;
+  if (!file) return;
+  try {
+    if (file.size > 1048576) throw new Error("Choose a replay report of 1 MiB or less.");
+    const document = JSON.parse(await file.text());
+    const report = document?.result;
+    if (document?.operation !== "policy-replay" || document.ok !== true ||
+        !Array.isArray(report?.results) || report.results.length < 1 || report.results.length > 64 ||
+        !Array.isArray(report.coverage_gaps)) {
+      throw new Error("Choose a completed waf-admin policy-replay report.");
+    }
+    const baseline = report.baseline_accuracy;
+    const candidate = report.candidate_accuracy;
+    const accuracy = [baseline, candidate];
+    const fields = ["correct", "false_refusals", "false_permits", "inconclusive"];
+    if (accuracy.some(value => fields.some(key => !Number.isInteger(value?.[key]) || value[key] < 0 || value[key] > 64))) {
+      throw new Error("Replay report counts are invalid.");
+    }
+    const binding = Object.fromEntries(
+      ["baseline_policy", "candidate_policy", "engine", "crs_version", "crs_sha256", "corpus_sha256"]
+        .map(key => [key, report[key]]),
+    );
+    if (!current()) return;
+    status.textContent = "Checking policy and engine fingerprints…";
+    await api("config/review", "POST", { config: review.candidate, binding });
+    if (!current()) return;
+    const summary = (label, value) => `${label}: ${value.correct} correct, ${value.false_refusals} false refusals, ${value.false_permits} false permits, ${value.inconclusive} inconclusive`;
+    const decision = value => {
+      const rules = (Array.isArray(value?.matched_rules) ? value.matched_rules : []).slice(0, 24)
+        .map(rule => rule?.id).filter(Number.isInteger);
+      return [value?.action, value?.status, value?.status_source,
+        value?.interrupting_rule && `interrupted by rule ${value.interrupting_rule}`,
+        value?.access_rule && `path rule ${value.access_rule}`,
+        rules.length && `matches ${rules.join(", ")}`,
+        value?.reason].filter(Boolean).join(" · ");
+    };
+    const changed = report.results.filter(row => row?.changed === true);
+    results.textContent = [
+      summary("Baseline", baseline),
+      summary("Draft", candidate),
+      `${changed.length} changed of ${report.results.length} replayed fixtures`,
+      `Corpus SHA-256: ${binding.corpus_sha256}`,
+      ...report.results.filter(row => row && typeof row.id === "string").map(row =>
+        `\n${row.id} · ${row.changed ? "changed" : "unchanged"} · expected ${row.expected || "unlabeled"}\n${decision(row.baseline)} → ${decision(row.candidate)}`),
+      "\nCoverage gaps",
+      ...report.coverage_gaps.filter(item => typeof item === "string").slice(0, 8),
+    ].join("\n");
+    results.hidden = false;
+    status.textContent = "Policy and engine fingerprints match this draft. Replay results are from the attached local report.";
+  } catch (error) {
+    if (current()) status.textContent = error.message;
+  }
+});
 $("#discard").addEventListener("click", async () => {
   if (
     dirty &&
@@ -1715,8 +1820,84 @@ function showEventDetails(event) {
   $("#event-no-rule").hidden = matches.length > 0;
   $("#event-no-rule").textContent = event.truncated ? "Rule details unavailable" : "No rule match";
   $("#event-matches").replaceChildren(...matches);
+  prepareEventDraft(event);
   prepareTemporaryBlock(event);
   $("#event-dialog").showModal();
+}
+function prepareEventDraft(event) {
+  const controls = $("#event-draft-controls");
+  const select = $("#event-draft-target");
+  const button = $("#draft-from-event");
+  const status = $("#event-draft-status");
+  controls.hidden = true;
+  status.textContent = "";
+  select.replaceChildren();
+  button.onclick = null;
+  if (!config || currentUser.role === "viewer" || currentUser.mfa_enrollment_required ||
+      event.aggregated || !["blocked", "detected"].includes(event.action) ||
+      !/^[A-Za-z0-9_.-]{1,100}$/.test(event.id) ||
+      !["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"].includes(event.method)) return;
+  let decodedPath;
+  try {
+    decodedPath = decodeURIComponent(event.path);
+  } catch {
+    return;
+  }
+  if (!/^\/[A-Za-z0-9/_.~-]{0,511}$/.test(decodedPath)) return;
+  const appIDs = config.schema_version === 2 ? config.applications.map(app => app.application_id) : [config.application_id];
+  if (!appIDs.includes(event.application_id)) return;
+  const targets = [];
+  const seen = new Set();
+  for (const match of event.matches || []) {
+    if (!Number.isInteger(match.id) || match.id < 913000 || match.id >= 949000 || match.phase !== 2) continue;
+    const parsed = (match.targets || []).map(target => /^(ARGS_GET|ARGS_POST|ARGS):([A-Za-z0-9_.-]{1,128})$/.exec(target)).filter(Boolean);
+    for (const [, source, parameter] of parsed) {
+      if (source === "ARGS" && parsed.some(target => target[2] === parameter && target[1] !== "ARGS")) continue;
+      const key = `${match.id}:${source}:${parameter}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      targets.push({ rule: match.id, collection: source === "ARGS" ? "" : source, parameter });
+      select.add(new Option(`${match.id} · ${source === "ARGS" ? "Source unspecified" : source} · ${parameter}`, String(targets.length - 1)));
+    }
+  }
+  if (!targets.length) return;
+  controls.hidden = false;
+  button.disabled = false;
+  const startDraft = async () => {
+    if (busy || currentUser.role === "viewer") return;
+    const activeConfig = config;
+    const target = targets[Number(select.value)];
+    if (event.policy_revision !== activeConfig.revision) {
+      status.textContent = "This event belongs to an earlier policy revision. Reproduce the legitimate workflow under the active revision.";
+      return;
+    }
+    if (dirty && editedConfig().application_id !== event.application_id) {
+      status.textContent = "Save or discard the draft for your current application before switching.";
+      return;
+    }
+    button.disabled = true;
+    try {
+      const live = await api("config");
+      if (config !== activeConfig || live.revision !== activeConfig.revision || busy ||
+          (dirty && editedConfig().application_id !== event.application_id)) {
+        throw new Error("The policy or active draft changed. Reload before starting an event draft.");
+      }
+      if (!$("#event-dialog").open || button.onclick !== startDraft) return;
+      if (editedConfig().application_id !== event.application_id) {
+        selectedApplicationID = event.application_id;
+        fillForm();
+        renderPolicy();
+      }
+      $("#event-dialog").close();
+      if (location.hash !== "#rules") location.hash = "rules";
+      openException(-1, { ...target, id: event.id, revision: event.policy_revision, method: event.method, path: decodedPath });
+    } catch (error) {
+      if (button.onclick === startDraft) status.textContent = error.message;
+    } finally {
+      if (button.onclick === startDraft) button.disabled = false;
+    }
+  };
+  button.onclick = startDraft;
 }
 function eventRows(target, items) {
   const rows = items.map((event) => {
@@ -2288,9 +2469,13 @@ function renderExceptions() {
   }
   list.replaceChildren(...cards);
 }
-function openException(index = -1) {
+function openException(index = -1, source = null) {
   editingException = index;
+  eventExceptionSource = source;
   $("#exception-form").reset();
+  const eventSource = $("#exception-event-source");
+  eventSource.hidden = !source;
+  eventSource.textContent = source ? `Started from event ${source.id} · revision ${source.revision}` : "";
   $("#exception-error").textContent = "";
   $("#exception-title").textContent =
     index < 0 ? "Add scoped exception" : "Edit scoped exception";
@@ -2298,9 +2483,11 @@ function openException(index = -1) {
     index < 0
       ? {
           id: "exception-" + crypto.randomUUID().slice(0, 8),
-          method: "GET",
-          collection: "ARGS_GET",
-          rule_ids: [],
+          method: source?.method || "GET",
+          path: source?.path || "",
+          collection: source ? source.collection : "ARGS_GET",
+          parameter: source?.parameter || "",
+          rule_ids: source ? [source.rule] : [],
         }
       : draftExceptions[index];
   for (const [field, key] of [
@@ -2314,6 +2501,9 @@ function openException(index = -1) {
   ])
     $("#exception-" + field).value = e[key] || "";
   $("#exception-rules").value = e.rule_ids.join(", ");
+  $("#exception-method").disabled = !!source;
+  $("#exception-collection").disabled = !!source?.collection;
+  for (const field of ["path", "parameter", "rules"]) $("#exception-" + field).readOnly = !!source;
   if (e.expires_at) {
     const date = new Date(e.expires_at);
     $("#exception-expiry").value = new Date(
@@ -2360,6 +2550,12 @@ $("#exception-form").addEventListener("submit", (event) => {
       owner: $("#exception-owner").value.trim(),
       reason: $("#exception-reason").value.trim(),
     };
+    if (eventExceptionSource) {
+      if (!e.collection) throw new Error("Choose the original field source from your application workflow.");
+      e.reason += ` [event ${eventExceptionSource.id} · revision ${eventExceptionSource.revision}]`;
+      if (new TextEncoder().encode(e.reason).length > 500)
+        throw new Error("Shorten the reason to leave room for the source event reference.");
+    }
     if ($("#exception-expiry").value)
       e.expires_at = new Date($("#exception-expiry").value).toISOString();
     if (editingException < 0) draftExceptions.push(e);

@@ -5,6 +5,24 @@ under an active policy and an unsaved draft. Use the `waf-admin` binary
 from the same build as the gateway. Replay runs locally without a listener
 or upstream connection and leaves the live policy and event journal alone.
 
+## Start from a security event
+
+Open a blocked or detected request in **Security events**. For an eligible
+match, choose the detection rule and field, then select **Draft scoped
+exception**. Jiro pre-fills the application, exact decoded path, method,
+rule ID and field. If the engine logged only the combined argument
+collection, confirm whether the field came from the query or body.
+Enter the owner and the reason this workflow is legitimate. **Add to
+draft** retains the event ID and its policy revision in the exception's
+reason. The draft remains unsaved until explicitly applied.
+
+The action is limited to current-revision events with phase-2 detection
+matches and usable argument fields. For an earlier revision, reproduce
+the legitimate workflow on the current policy in staging. An existing
+unsaved draft for another application must be resolved before switching.
+
+## Run replay
+
 1. In **System**, select **Export active configuration** to save the baseline.
 2. Edit the relevant application or rule and select **Export draft** from the
    policy controls. Keep the draft unsaved while you review it.
@@ -63,6 +81,20 @@ both policy hashes, the Coraza build, the embedded CRS digest and the exact
 fixture file. Each changed case shows its action, status, interrupting rule
 or path access rule, and logged rule IDs with their inspection phases.
 The report omits supplied targets, bodies and header values.
+
+## Review the diff and report
+
+Select **Review draft** from the policy controls to see setting differences,
+including the exact exception scope. Attach `replay.json` to inspect the
+decisions, rule IDs, labeled outcome counts and coverage gaps. The console
+checks that the report identifies the active policy, the open draft and the
+current engine and CRS. Export and replay again if either policy has changed.
+The fixture observations and corpus digest come from the attached file.
+Treat them as operator-supplied evidence and keep the original fixture file
+and report together for review. Jiro records the fingerprint check in the
+administration audit.
+
+Deployment-wide operators and administrators can attach replay reports.
 
 Review the candidate's labeled false refusals and false permits, then
 inspect cases marked inconclusive. An upstream 404 can mean Jiro allowed

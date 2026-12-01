@@ -11,6 +11,8 @@
   administrator-only Certbot renewal check for configured Linux deployments.
 - Added local request and response policy replay and console export of unsaved
   policy drafts.
+- Added event-linked scoped exception drafts and a review dialog that shows the
+  policy diff and checks replay fingerprints before displaying results.
 
 ## 2.0.0-preview.2
 

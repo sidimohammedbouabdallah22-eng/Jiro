@@ -130,7 +130,10 @@ Bind results to the engine, CRS digest, policy revisions and corpus. Existing
 arrival replay models rate limits. The local `waf-admin policy-replay`
 command now evaluates sanitized request and response fixtures using the
 same inspection path as the gateway. The console can export an unsaved draft.
-Event-linked drafts, approval and staged activation remain open. Consider
+Eligible security events can seed an exact exception draft. The review dialog
+shows the setting diff and checks attached replay report fingerprints against
+the current policy, draft and engine. Approval and staged activation remain
+open. Consider
 bounded shadow evaluation after further offline replay and resource checks.
 [Offline policy replay guide](POLICY-REPLAY.md)
 
