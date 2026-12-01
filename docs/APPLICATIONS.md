@@ -10,7 +10,9 @@ Qualification results and remaining coverage are recorded separately. [Applicati
 2. Qualify the new binary against the checkpoint, install it and start the service. Existing schema-1 policies retain their recorded bytes, revision hashes and catch-all routing behavior.
 3. In **Application**, enter every public hostname used by the existing application. With TLS enabled, first deploy a certificate covering every hostname. Include the startup `-tls-hostnames` identities in certificate renewals too.
 4. Validate the policy, enter a change reason and save. The save explicitly creates schema 2. Test each hostname through the actual frontend path before adding applications.
-5. Use **Add application** to enter a unique application ID, name, hostnames, upstream and reason. New applications start in detection mode. Review events and tune their policy before enabling enforcement.
+5. Use **Add application** to enter a unique application ID, name, hostnames, upstream and reason. For example, use `shop.example.com` as the hostname visitors use to reach Jiro and `http://shop.internal:8080` as the address Jiro uses to reach the backend.
+6. Select **Check configuration** to validate the draft against existing routes, available inspection buffers and the active frontend certificate when TLS is configured. The check leaves the live routes and revision in place. Select **Create application** when ready. Jiro revalidates the draft during creation and starts the new route in detection mode.
+7. Visit the protected hostname through Jiro and complete a normal workflow, such as opening the storefront and adding an item to the cart. Verify that redirects stay on the intended hostname and scheme and that the response came from the intended backend. Review events and tune the policy before enabling enforcement.
 
 The application selector chooses the application edited by the existing policy and exception forms. Save validates and compiles every application, then persists and publishes the complete deployment atomically. Another administrator's saved revision makes an older draft stale. In-flight requests retain their original policy and upstream.
 
@@ -66,6 +68,7 @@ The authenticated API adds the following routes. All mutations require the curre
 |---|---|
 | `GET /api/v1/applications` | Schema, revision and full application definitions |
 | `POST /api/v1/applications` | `revision`, `application_id`, `name`, `hosts`, `upstream`, `reason` |
+| `POST /api/v1/applications/validate` | Same request as application creation. Returns the checked revision without applying the draft. Requires deployment-wide policy write access. |
 | `POST /api/v1/applications/{id}/delete` | `revision`, `reason`. At least one application must remain |
 | `POST /api/v1/config/validate` | Complete schema-2 document with `schema_version`, `revision`, `applications` |
 | `POST /api/v1/config/apply` | Complete document inside `config`, with `reason` |

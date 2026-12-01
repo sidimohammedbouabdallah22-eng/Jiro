@@ -133,7 +133,7 @@ func TestAssignedApplicationsFilterReadsAndMergeWrites(t *testing.T) {
 			t.Fatal(path, w.Code)
 		}
 	}
-	for _, path := range []string{"/api/v1/applications", "/api/v1/applications/portal/delete", "/api/v1/config/rollback"} {
+	for _, path := range []string{"/api/v1/applications", "/api/v1/applications/validate", "/api/v1/applications/portal/delete", "/api/v1/config/rollback"} {
 		if w := securityCall(h, "POST", path, map[string]any{}, "", cookie); w.Code != 403 {
 			t.Fatal(path, w.Code)
 		}

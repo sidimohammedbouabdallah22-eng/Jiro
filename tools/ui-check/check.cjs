@@ -494,6 +494,16 @@ const freePort = async () => {
     await page
       .locator("#new-application-reason")
       .fill("Add isolated customer portal");
+    const beforeDraftCheck = await fs.readFile(configPath, "utf8");
+    await page.locator("#new-application-hosts").fill("application.test");
+    await page.locator("#validate-application").click();
+    await page.locator("#application-create-error").waitFor({ state: "visible" });
+    assert.match(await page.locator("#application-create-error").textContent(), /application\.test/);
+    await page.locator("#new-application-hosts").fill("portal.test");
+    await page.locator("#validate-application").click();
+    await page.locator("#application-check-result").waitFor({ state: "visible" });
+    assert.equal(await fs.readFile(configPath, "utf8"), beforeDraftCheck);
+    assert.equal((await proxyFetch("/", "portal.test")).status, 421);
     await page.locator("#create-application").click();
     await page.locator("#application-dialog").waitFor({ state: "hidden" });
     assert.equal(

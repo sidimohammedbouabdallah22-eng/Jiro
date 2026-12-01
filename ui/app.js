@@ -881,28 +881,53 @@ $("#new-application").addEventListener("click", () => {
     return;
   }
   $("#application-create-form").reset();
-  $("#application-create-error").textContent = "";
+  clearApplicationCheck();
   $("#application-dialog").showModal();
 });
 $("#close-application").addEventListener("click", () =>
   $("#application-dialog").close(),
 );
-$("#application-create-form").addEventListener("submit", async (event) => {
+function applicationDraft() {
+  return {
+    revision: config.revision,
+    application_id: $("#new-application-id").value.trim(),
+    name: $("#new-application-name").value.trim(),
+    hosts: hostnames($("#new-application-hosts").value),
+    upstream: $("#new-application-upstream").value.trim(),
+    reason: $("#new-application-reason").value.trim(),
+  };
+}
+function clearApplicationCheck() {
+  $("#application-create-error").textContent = "";
+  $("#application-check-result").hidden = true;
+}
+$("#application-create-form").addEventListener("input", clearApplicationCheck);
+$("#validate-application").addEventListener("click", () => {
+  if ($("#application-create-form").reportValidity()) saveApplicationDraft(true);
+});
+$("#application-create-form").addEventListener("submit", (event) => {
   event.preventDefault();
+  saveApplicationDraft(false);
+});
+async function saveApplicationDraft(validateOnly) {
   if (busy) return;
-  const id = $("#new-application-id").value.trim();
+  const draft = applicationDraft();
+  clearApplicationCheck();
   lock(true);
   $("#create-application").disabled = true;
+  $("#validate-application").disabled = true;
   try {
-    config = await api("applications", "POST", {
-      revision: config.revision,
-      application_id: id,
-      name: $("#new-application-name").value.trim(),
-      hosts: hostnames($("#new-application-hosts").value),
-      upstream: $("#new-application-upstream").value.trim(),
-      reason: $("#new-application-reason").value.trim(),
-    });
-    selectedApplicationID = id;
+    if (validateOnly) {
+      await api("applications/validate", "POST", draft);
+      if (JSON.stringify(applicationDraft()) === JSON.stringify(draft)) {
+        const result = $("#application-check-result");
+        result.textContent = "Configuration passed. After creating the application, visit its hostname to verify DNS, TLS and the backend response.";
+        result.hidden = false;
+      }
+      return;
+    }
+    config = await api("applications", "POST", draft);
+    selectedApplicationID = draft.application_id;
     fillForm();
     renderPolicy();
     $("#application-dialog").close();
@@ -914,8 +939,9 @@ $("#application-create-form").addEventListener("submit", async (event) => {
   } finally {
     lock(false);
     $("#create-application").disabled = false;
+    $("#validate-application").disabled = false;
   }
-});
+}
 $("#remove-application").addEventListener("click", () => {
   if (busy) return;
   if (dirty) {

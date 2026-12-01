@@ -530,6 +530,22 @@ func TestApplicationAdminAuthenticationRevisionAndAudit(t *testing.T) {
 		return w
 	}
 	create := `{"revision":1,"application_id":"third","name":"Third application","hosts":["third.test"],"upstream":"http://127.0.0.1:3000","reason":"Add application"}`
+	const validatePath = "/api/v1/applications/validate"
+	if w := post(validatePath, create, "", ""); w.Code != 401 {
+		t.Fatalf("unauthenticated check: %d", w.Code)
+	}
+	if w := post(validatePath, create, token, "https://foreign.test"); w.Code != 403 {
+		t.Fatalf("foreign origin accepted for check: %d", w.Code)
+	}
+	if w := post(validatePath, strings.Replace(create, "third.test", "shop.test", 1), token, ""); w.Code != 400 {
+		t.Fatalf("duplicate hostname accepted for check: %d %s", w.Code, w.Body)
+	}
+	if w := post(validatePath, create, token, ""); w.Code != 200 {
+		t.Fatalf("check failed: %d %s", w.Code, w.Body)
+	}
+	if g.Config().Revision != 1 || applicationRequest(g, "third.test", "/", "").Code != 421 {
+		t.Fatal("checking the configuration activated a route")
+	}
 	if w := post("/api/v1/applications", create, "", ""); w.Code != 401 {
 		t.Fatalf("unauthenticated create: %d", w.Code)
 	}
@@ -544,6 +560,9 @@ func TestApplicationAdminAuthenticationRevisionAndAudit(t *testing.T) {
 	}
 	if w := post("/api/v1/applications", create, token, ""); w.Code != 409 {
 		t.Fatalf("stale create accepted: %d", w.Code)
+	}
+	if w := post(validatePath, create, token, ""); w.Code != 409 {
+		t.Fatalf("stale check accepted: %d", w.Code)
 	}
 	if w := post("/api/v1/applications/third/delete", `{"revision":1,"reason":"Retire application"}`, token, ""); w.Code != 409 {
 		t.Fatalf("stale deletion accepted: %d", w.Code)
@@ -567,7 +586,7 @@ func TestApplicationAdminAuthenticationRevisionAndAudit(t *testing.T) {
 			seen[record.Operation] = true
 		}
 	}
-	for _, operation := range []string{"application.create.request", "application.delete.request", "policy.activate"} {
+	for _, operation := range []string{"application.validate", "application.create.request", "application.delete.request", "policy.activate"} {
 		if !seen[operation] {
 			t.Fatalf("missing durable audit outcome for %s", operation)
 		}

@@ -6,6 +6,14 @@ import (
 )
 
 func (a *Admin) createApplication(w http.ResponseWriter, r *http.Request) {
+	a.checkApplicationDraft(w, r, false)
+}
+
+func (a *Admin) validateApplication(w http.ResponseWriter, r *http.Request) {
+	a.checkApplicationDraft(w, r, true)
+}
+
+func (a *Admin) checkApplicationDraft(w http.ResponseWriter, r *http.Request, validateOnly bool) {
 	var request struct {
 		Revision      uint64   `json:"revision"`
 		ApplicationID string   `json:"application_id"`
@@ -37,9 +45,13 @@ func (a *Admin) createApplication(w http.ResponseWriter, r *http.Request) {
 	leaf.Upstream = request.Upstream
 	leaf.Mode = "detection"
 	c.Applications = append(c.Applications, ApplicationFromConfig(leaf, request.Hosts))
-	updated, err := a.gateway.ApplyWithMetadata(c, false, a.actor(r), request.Reason)
+	updated, err := a.gateway.ApplyWithMetadata(c, validateOnly, a.actor(r), request.Reason)
 	if err != nil {
 		policyProblem(w, err)
+		return
+	}
+	if validateOnly {
+		reply(w, 200, map[string]uint64{"revision": updated.Revision})
 		return
 	}
 	reply(w, 200, updated)

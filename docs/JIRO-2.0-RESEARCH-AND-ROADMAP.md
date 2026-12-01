@@ -61,7 +61,14 @@ restore and restart checks without building from source. The version-change
 drill used distinct binaries in a fresh Docker daemon on Ubuntu WSL2 and
 retained events written before and after cutover when rolling back. The
 [Compose guide](COMPOSE-QUICKSTART.md) records the operator procedure.
-The public release evidence and independent installation gate below remain open.
+The archive passed again after extraction and its image SBOM was generated
+with Syft. The manual release workflow has passed lint. Its first hosted
+attestation and the independent installation gate below remain open.
+
+The application dialog can now check a draft against the current deployment
+before creation. A browser drill confirmed duplicate hostname rejection, a
+successful check with no policy write, and routing after explicit activation.
+The live DNS, TLS and backend workflow checks remain open.
 
 ### 1. Deliver a complete install
 

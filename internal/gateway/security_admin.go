@@ -47,7 +47,7 @@ func principalAllows(p principal, method, path string) bool {
 		if method == "PUT" && path == "/api/v1/config" {
 			return true
 		}
-		if method == "POST" && slices.Contains([]string{"/api/v1/config/apply", "/api/v1/config/validate", "/api/v1/config/rollback", "/api/v1/applications"}, path) {
+		if method == "POST" && slices.Contains([]string{"/api/v1/config/apply", "/api/v1/config/validate", "/api/v1/config/rollback", "/api/v1/applications", "/api/v1/applications/validate"}, path) {
 			return true
 		}
 		if strings.HasPrefix(path, "/api/v1/applications/") {

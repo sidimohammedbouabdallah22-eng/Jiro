@@ -1008,11 +1008,21 @@
       <form id="application-create-form" class="dialog-form">
         <label>Application ID<input id="new-application-id" required maxlength="64" pattern="[A-Za-z0-9_\-]+" /></label>
         <label>Name<input id="new-application-name" required maxlength="100" /></label>
-        <label>Hostnames<input id="new-application-hosts" required maxlength="4096" placeholder="second.example.com" /></label>
-        <label>Upstream URL<input id="new-application-upstream" required type="url" /></label>
+        <label>Hostnames
+          <input id="new-application-hosts" required maxlength="4096" placeholder="shop.example.com" aria-describedby="new-application-hosts-help" />
+          <small id="new-application-hosts-help">Names visitors use to reach Jiro. Separate multiple names with commas.</small>
+        </label>
+        <label>Upstream URL
+          <input id="new-application-upstream" required type="url" placeholder="http://shop.internal:8080" aria-describedby="new-application-upstream-help" />
+          <small id="new-application-upstream-help">The backend URL as seen from Jiro. Include http:// or https://.</small>
+        </label>
         <label>Change reason<textarea id="new-application-reason" required maxlength="500" rows="2"></textarea></label>
         <p id="application-create-error" class="form-error" role="alert"></p>
-        <div class="dialog-actions"><button id="create-application" class="primary" type="submit">Create application</button></div>
+        <p id="application-check-result" class="muted" role="status" hidden></p>
+        <div class="dialog-actions">
+          <button id="validate-application" class="secondary" type="button">Check configuration</button>
+          <button id="create-application" class="primary" type="submit">Create application</button>
+        </div>
       </form>
     </dialog>
     <dialog id="application-remove-dialog">

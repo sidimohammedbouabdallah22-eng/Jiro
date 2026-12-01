@@ -90,6 +90,7 @@ func newAdmin(g *Gateway, token string, authentication *authenticationRuntime) h
 	mux.HandleFunc("GET /api/v1/security-policy", a.getSecurityPolicy)
 	mux.HandleFunc("POST /api/v1/security-policy", a.saveSecurityPolicy)
 	mux.HandleFunc("POST /api/v1/applications", a.createApplication)
+	mux.HandleFunc("POST /api/v1/applications/validate", a.validateApplication)
 	mux.HandleFunc("GET /api/v1/applications", func(w http.ResponseWriter, r *http.Request) {
 		c := g.Config()
 		reply(w, 200, map[string]any{"schema_version": c.SchemaVersion, "revision": c.Revision, "applications": a.visibleConfig(r, c).ApplicationList()})
