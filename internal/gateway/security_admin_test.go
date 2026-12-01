@@ -51,6 +51,7 @@ func TestAutomationScopeBoundaryAndAPIRevocation(t *testing.T) {
 		{"policy:write", "POST", "/api/v1/me/mfa/setup", false},
 		{"policy:write", "POST", "/api/v1/accounts/mfa-reset", false},
 		{"certificates:reload", "POST", "/api/v1/certificates/reload", true},
+		{"certificates:reload", "POST", "/api/v1/certificates/renewal", false},
 		{"certificates:reload", "POST", "/api/v1/unknown", false},
 	} {
 		p := principal{Role: "automation", Automation: "test", Scopes: []string{test.scope}}

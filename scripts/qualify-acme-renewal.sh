@@ -12,8 +12,16 @@ lab=$(mktemp -d /var/tmp/jiro-acme.XXXXXXXX)
 pids=()
 renewal_unit="jiro-acme-qualification-${lab##*.}"
 timer_started=0
+socket_unit="jiro-acme-console-${lab##*.}"
+socket_installed=0
 cleanup() {
     status=$?
+    if (( socket_installed )); then
+        if (( status != 0 )); then journalctl -q --no-pager -u "$socket_unit@*.service" -n 15 >&2 || true; fi
+        systemctl stop "$socket_unit.socket" "$socket_unit@*.service" || true
+        rm -f -- "/run/systemd/system/$socket_unit.socket" "/run/systemd/system/$socket_unit@.service"
+        systemctl daemon-reload || true
+    fi
     if (( timer_started )); then
         if (( status != 0 )); then journalctl -q --no-pager -u "$renewal_unit.service" -n 15 >&2 || true; fi
         systemctl stop "$renewal_unit.timer" "$renewal_unit.service" || true
@@ -113,7 +121,7 @@ PY
 chown nobody:nogroup "$lab/state/policy.json"
 python3 -m http.server "$backend" --bind 127.0.0.1 --directory "$lab/www" >"$lab/backend.log" 2>&1 &
 pids+=("$!")
-setpriv --reuid nobody --regid nogroup --clear-groups "$bin/waf-server" \
+OPENWAF_CERTBOT_SOCKET="$lab/console.sock" setpriv --reuid nobody --regid nogroup --clear-groups "$bin/waf-server" \
     -config="$lab/state/policy.json" -admin-token-file="$lab/state/admin-token" \
     -admin="127.0.0.1:$admin" -listen="127.0.0.1:$gateway" \
     -tls-cert="$lab/tls/current/fullchain.pem" -tls-key="$lab/tls/current/privkey.pem" \
@@ -205,3 +213,61 @@ for version in "$old_version" "$new_version"; do
 done
 kill -0 "$gateway_pid"
 printf 'PASS: Certbot HTTP-01 issuance and scheduled key rotation, two verified hostnames, %s uninterrupted probes, durable activation audit, idempotence, failed-pair isolation and live rollback\n' "$(wc -l <"$lab/probes")"
+
+# Start the packaged socket and worker with fixture-only locations and lineage.
+cat >"$lab/console-certbot" <<EOF
+#!/bin/bash
+export REQUESTS_CA_BUNDLE='$REQUESTS_CA_BUNDLE'
+force=()
+if [[ -f '$lab/force-console-renewal' ]]; then force=(--force-renewal --new-key); fi
+exec '$(command -v certbot)' "\$@" "\${force[@]}" --config-dir '$lab/certbot' \
+    --work-dir '$lab/work' --logs-dir '$lab/log' --server 'https://localhost:$acme/dir'
+EOF
+chmod 0700 "$lab/console-certbot"
+cat >"$lab/console.env" <<EOF
+JIRO_CERTBOT_BINARY=$lab/console-certbot
+JIRO_CERTBOT_LINEAGE=$lineage
+JIRO_CERTBOT_TLS_DIR=$lab/tls
+JIRO_CERTBOT_TLS_GROUP=nogroup
+EOF
+socket_installed=1
+sed -e "s|^ListenStream=.*|ListenStream=$lab/console.sock|" -e 's/^SocketGroup=.*/SocketGroup=nogroup/' \
+    "$lab/staged/usr/lib/systemd/system/openwaf-certbot.socket" >"/run/systemd/system/$socket_unit.socket"
+sed -e "s|^EnvironmentFile=.*|EnvironmentFile=$lab/console.env|" -e "s|^ExecStart=.*|ExecStart=$bin/check-certbot-renewal|" \
+    "$lab/staged/usr/lib/systemd/system/openwaf-certbot@.service" >"/run/systemd/system/$socket_unit@.service"
+systemctl daemon-reload
+systemctl start "$socket_unit.socket"
+console_renewal() {
+    printf 'header = "Authorization: Bearer %s"\n' "$(<"$lab/state/admin-token")" |
+        curl -fsS --noproxy '*' --config - "$@" "http://127.0.0.1:$admin/api/v1/certificates/renewal"
+}
+renewal_state() {
+    console_renewal | python3 -c 'import json, sys; print(json.load(sys.stdin)["state"])'
+}
+request_console_renewal() {
+    console_renewal -H 'Content-Type: application/json' -d '{}' |
+        python3 -c 'import json, sys; assert json.load(sys.stdin)["state"] == "checking"'
+}
+request_console_renewal
+not_due() { [[ $(renewal_state) == not_due ]]; }
+wait_for not_due
+[[ $(active_fingerprint) == "$new_fingerprint" ]]
+sleep 30
+touch "$lab/force-console-renewal"
+request_console_renewal
+renewed() { [[ $(renewal_state) == renewed ]]; }
+wait_for renewed
+[[ $(active_fingerprint) == "$(fingerprint "$lab/tls/current/fullchain.pem")" ]]
+[[ $(active_fingerprint) != "$new_fingerprint" ]]
+route "$hostname"
+route "$other_hostname"
+kill -0 "$gateway_pid"
+python3 - "$lab/state/policy.json.audit.jsonl" <<'PY'
+import json
+import sys
+with open(sys.argv[1]) as journal:
+    records = [json.loads(line) for line in journal]
+successful = {r["operation"] for r in records if r["outcome"] == "success"}
+assert {"certificate.renew.not_due", "certificate.renew.renewed"} <= successful
+PY
+echo 'PASS: dashboard API and packaged socket report not due and confirm live renewal'

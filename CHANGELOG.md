@@ -7,6 +7,8 @@
   for rollback.
 - Qualified HTTP-01 issuance and scheduled renewal against a local ACME CA,
   including live activation, invalid-pair rejection and rollback.
+- Added expiry countdowns for frontend and management TLS and an
+  administrator-only Certbot renewal check for configured Linux deployments.
 
 ## 2.0.0-preview.2
 

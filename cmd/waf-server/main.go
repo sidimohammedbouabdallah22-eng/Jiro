@@ -193,7 +193,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	adminHandler, err := gateway.NewAdminWithAuthentication(g, token, authConfig)
+	adminHandler, err := gateway.NewAdminWithCertificateRenewal(g, token, authConfig, os.Getenv("OPENWAF_CERTBOT_SOCKET"))
 	if err != nil {
 		log.Fatal(err)
 	}

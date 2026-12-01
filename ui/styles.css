@@ -428,6 +428,13 @@ p {
   color: var(--muted);
   margin-top: 3px;
 }
+.certificate-overview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0 0 16px;
+}
+.certificate-overview[hidden] { display: none; }
 .muted {
   color: var(--muted);
   font-size: 12px;

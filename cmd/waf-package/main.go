@@ -49,6 +49,9 @@ func run() error {
 		"docs/audit-export.conf.example":          "deploy/linux/audit-export.conf.example",
 	}
 	files["THIRD_PARTY_LICENSES/Go-LICENSE"] = filepath.Join(runtime.GOROOT(), "LICENSE")
+	files["usr/lib/openwaf/check-certbot-renewal"] = "deploy/linux/check-certbot-renewal"
+	files["usr/lib/systemd/system/openwaf-certbot.socket"] = "deploy/linux/openwaf-certbot.socket"
+	files["usr/lib/systemd/system/openwaf-certbot@.service"] = "deploy/linux/openwaf-certbot@.service"
 	files["THIRD_PARTY_LICENSES/Coraza-OpenWAF/LICENSE"] = "third_party/coraza/LICENSE"
 	files["THIRD_PARTY_LICENSES/Coraza-OpenWAF/OPENWAF-UPSTREAM.json"] = "third_party/coraza/OPENWAF-UPSTREAM.json"
 	files["docs/CORAZA-DOWNSTREAM.md"] = "third_party/coraza/OPENWAF-PATCHES.md"

@@ -44,18 +44,24 @@ type Admin struct {
 	trafficReplaySlots chan struct{}
 	trafficReviewKey   [32]byte
 	passkeyPending     map[[32]byte]passkeyCeremony
+	renewal            certificateRenewal
 }
 
-func NewAdmin(g *Gateway, token string) http.Handler { return newAdmin(g, token, nil) }
+func NewAdmin(g *Gateway, token string) http.Handler { return newAdmin(g, token, nil, "") }
 func NewAdminWithAuthentication(g *Gateway, token string, config AuthenticationConfig) (http.Handler, error) {
+	return NewAdminWithCertificateRenewal(g, token, config, "")
+}
+
+func NewAdminWithCertificateRenewal(g *Gateway, token string, config AuthenticationConfig, socket string) (http.Handler, error) {
 	runtime, err := newAuthenticationRuntime(config)
 	if err != nil {
 		return nil, err
 	}
-	return newAdmin(g, token, runtime), nil
+	return newAdmin(g, token, runtime, socket), nil
 }
-func newAdmin(g *Gateway, token string, authentication *authenticationRuntime) http.Handler {
+func newAdmin(g *Gateway, token string, authentication *authenticationRuntime, socket string) http.Handler {
 	a := &Admin{gateway: g, token: sha256.Sum256([]byte(token)), sessions: map[[32]byte]session{}, passwordSlots: make(chan struct{}, 2), enrollments: map[[32]byte]mfaEnrollment{}, authentication: authentication, oidcPending: map[[32]byte]oidcTransaction{}, externalSlots: make(chan struct{}, 2), passkeyPending: map[[32]byte]passkeyCeremony{}}
+	a.renewal.socket = socket
 	a.trafficReplaySlots = make(chan struct{}, 2)
 	rand.Read(a.trafficReviewKey[:])
 	mux := http.NewServeMux()
@@ -97,6 +103,8 @@ func newAdmin(g *Gateway, token string, authentication *authenticationRuntime) h
 	})
 	mux.HandleFunc("POST /api/v1/applications/{application}/delete", a.deleteApplication)
 	mux.HandleFunc("GET /api/v1/certificates", func(w http.ResponseWriter, r *http.Request) { reply(w, 200, g.CertificateStatus()) })
+	mux.HandleFunc("GET /api/v1/certificates/renewal", a.certificateRenewalStatus)
+	mux.HandleFunc("POST /api/v1/certificates/renewal", a.requestCertificateRenewal)
 	mux.HandleFunc("POST /api/v1/certificates/reload", func(w http.ResponseWriter, r *http.Request) {
 		var request struct{}
 		if err := decode(w, r, &request); err != nil {
@@ -167,7 +175,7 @@ func newAdmin(g *Gateway, token string, authentication *authenticationRuntime) h
 	mux.HandleFunc("GET /api/v1/status", func(w http.ResponseWriter, r *http.Request) {
 		version := engineinfo.Version()
 		configuration := g.Config()
-		reply(w, 200, map[string]any{"engine": "Coraza", "engine_version": version, "crs_version": crs.Version, "revision": configuration.Revision, "applications": configuration.applicationSummaries(), "summary": g.Summary(), "resources": g.ResourceStatus(), "storage": g.StorageStatus(), "audit": g.AuditStatus(), "audit_export": g.AuditExportStatus(), "certificate": g.CertificateStatus(), "administration_certificate": g.AdministrationCertificateStatus(), "client_identity": g.ProxyStatus()})
+		reply(w, 200, map[string]any{"engine": "Coraza", "engine_version": version, "crs_version": crs.Version, "revision": configuration.Revision, "applications": configuration.applicationSummaries(), "summary": g.Summary(), "resources": g.ResourceStatus(), "storage": g.StorageStatus(), "audit": g.AuditStatus(), "audit_export": g.AuditExportStatus(), "certificate": g.CertificateStatus(), "administration_certificate": g.AdministrationCertificateStatus(), "certificate_renewal": a.renewalStatus(), "client_identity": g.ProxyStatus()})
 	})
 	mux.HandleFunc("GET /api/v1/config", func(w http.ResponseWriter, r *http.Request) { reply(w, 200, a.visibleConfig(r, g.Config())) })
 	for _, route := range []string{"PUT /api/v1/config", "POST /api/v1/config/validate"} {

@@ -90,6 +90,11 @@ live rollback. The tested archive SHA-256 is
 Public CA issuance and production DNS remain deployment checks.
 [Linux certificate operations](LINUX-OPERATIONS.md#automate-frontend-certificates-with-certbot)
 
+The console shows frontend and management chain expiry and can ask the
+configured Linux Certbot worker to check the frontend certificate. The
+lab exercised both the current-certificate and live-renewal paths using
+the packaged socket. The command remains limited to the configured lineage.
+
 ### 1. Deliver a complete install
 
 Publish a versioned Linux amd64 OCI image and a Compose sandbox with a small

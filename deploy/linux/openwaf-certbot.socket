@@ -1,0 +1,15 @@
+[Unit]
+Description=Jiro frontend certificate renewal socket
+
+[Socket]
+ListenStream=/run/openwaf-certbot.sock
+SocketUser=root
+SocketGroup=openwaf
+SocketMode=0660
+Accept=yes
+MaxConnections=1
+Backlog=1
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

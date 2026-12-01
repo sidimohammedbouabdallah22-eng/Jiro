@@ -1872,6 +1872,53 @@ $("#more-events").addEventListener("click", async () => {
   }
 });
 $("#close-dialog").addEventListener("click", () => $("#event-dialog").close());
+function certificateExpiry(certificate) {
+  if (!certificate?.enabled) return null;
+  const date = new Date(certificate.chain_not_after);
+  if (!Number.isFinite(date.getTime())) return null;
+  const remaining = date.getTime() - Date.now();
+  const days = Math.floor(remaining / 86400000);
+  const countdown = remaining <= 0 ? "Expired" : days === 0 ? "Expires today" :
+    `Expires in ${days} ${days === 1 ? "day" : "days"}`;
+  return { date, countdown };
+}
+function renderCertificates(status) {
+  const listeners = [
+    ["Frontend", status.certificate, "#certificate-health", "#certificate-expiry"],
+    ["Management", status.administration_certificate, "#management-certificate-health", "#management-certificate-expiry"],
+  ];
+  const overview = [];
+  for (const [name, certificate, health, expiry] of listeners) {
+    const validity = certificateExpiry(certificate);
+    $(health).textContent = !certificate?.enabled ? "TLS is not configured" :
+      [certificate.last_error ? "Reload requires attention" : certificate.healthy ? "Healthy" : "Expiry warning",
+       certificate.last_error].filter(Boolean).join(" · ");
+    $(health).classList.toggle("error", !!certificate?.enabled && !certificate.healthy);
+    $(expiry).textContent = validity ? `${validity.countdown} · ${validity.date.toLocaleString()}` : "—";
+    if (validity) overview.push(`${name} ${validity.countdown.toLowerCase()} · ${validity.date.toLocaleDateString()}`);
+  }
+  $("#overview-certificate").hidden = overview.length === 0;
+  $("#overview-certificate-expiry").textContent = overview.join(" · ");
+  $("#reload-certificate").disabled = !status.certificate?.enabled || currentUser.role !== "administrator";
+  renderCertificateRenewal(status.certificate_renewal);
+}
+function renderCertificateRenewal(renewal) {
+  const button = $("#renew-certificate");
+  button.hidden = !renewal?.enabled || currentUser.role !== "administrator";
+  button.disabled = button.hidden || renewal.state === "checking";
+  $("#certificate-renewal-checked").textContent = renewal?.checked_at ?
+    new Date(renewal.checked_at).toLocaleString() : "—";
+  $("#certificate-renewal-result").textContent = {
+    checking: "Checking with Certbot…",
+    not_due: "The active frontend certificate is current. Renewal is not due.",
+    renewed: "Renewed. Jiro is serving the new frontend certificate.",
+    activated: "Jiro is now serving the certificate already issued by Certbot.",
+    unavailable: "The local Certbot renewal service is unavailable.",
+    failed: "The renewal check failed. Review the Certbot service logs.",
+    activation_failed: "Jiro could not verify activation. Review the certificate status and logs.",
+    audit_failed: "The renewal outcome could not be recorded. Check the active certificate and audit health.",
+  }[renewal?.state] || "";
+}
 async function telemetry() {
   const identityNow = await api("me");
   if (!!identityNow.mfa_enrollment_required !== !!currentUser.mfa_enrollment_required) { await initialize(); return; }
@@ -1879,6 +1926,7 @@ async function telemetry() {
   if (currentUser.mfa_enrollment_required) return;
   loadTrafficObservation();
   if (currentUser.access) {
+    renderCertificates({});
     $("#side-mode").textContent = "Assigned application access";
     events = await api("events?application=" + encodeURIComponent(selectedApplicationID));
     renderUpstreams(await api("upstreams"));
@@ -1905,8 +1953,7 @@ async function telemetry() {
   $("#engine-version").title = status.engine_version;
   const storage = status.storage,
     resources = status.resources;
-  const audit = status.audit,
-    certificate = status.certificate;
+  const audit = status.audit;
   $("#audit-health").textContent =
     `${audit.healthy ? "Healthy" : "Unavailable"} · ${audit.records} records · ${(audit.bytes / 1048576).toFixed(2)} / ${(audit.max_bytes / 1048576).toFixed(0)} MiB`;
   $("#audit-health").classList.toggle("error", !audit.healthy);
@@ -1916,18 +1963,7 @@ async function telemetry() {
     : `${auditDelivery.paused ? "Paused" : auditDelivery.healthy ? "Healthy" : "Retrying"} · ${auditDelivery.acknowledged_records} acknowledged · ${auditDelivery.pending_records} pending · ${auditDelivery.failures} failed attempts`;
   $("#audit-export-health").classList.toggle("error", !auditDelivery.healthy);
   $("#audit-export-health").title = auditDelivery.last_error || "";
-  $("#certificate-health").textContent = certificate.enabled
-    ? `${certificate.healthy ? "Healthy" : certificate.expiring ? "Expiry warning" : "Reload requires attention"}${certificate.last_error ? " · " + certificate.last_error : ""}`
-    : "TLS is not configured";
-  $("#certificate-health").classList.toggle(
-    "error",
-    certificate.enabled && !certificate.healthy,
-  );
-  $("#certificate-expiry").textContent = certificate.enabled
-    ? new Date(certificate.chain_not_after).toLocaleString()
-    : "—";
-  $("#reload-certificate").disabled =
-    !certificate.enabled || currentUser.role !== "administrator";
+  renderCertificates(status);
   $("#storage-health").textContent =
     `${storage.healthy ? "Healthy" : "Degraded"} · ${storage.stored} retained · ${storage.pending_writes} pending · ${storage.queue_dropped} dropped · ${storage.write_failed} failed · ${storage.ingest_timeouts} ingest timeouts · ${storage.write_retries} write retries`;
   $("#storage-health").title = storage.last_error || "";
@@ -2093,6 +2129,17 @@ $("#reload-certificate").addEventListener("click", async () => {
     notice(e.message, true);
   } finally {
     await telemetry().catch((e) => notice(e.message, true));
+  }
+});
+$("#renew-certificate").addEventListener("click", async () => {
+  const button = $("#renew-certificate");
+  button.disabled = true;
+  try {
+    renderCertificateRenewal(await api("certificates/renewal", "POST", {}));
+    await telemetry();
+  } catch (e) {
+    notice(e.message, true);
+    await telemetry().catch(() => {});
   }
 });
 

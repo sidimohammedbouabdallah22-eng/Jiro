@@ -139,6 +139,49 @@ activation and backup are verified.
 
 [Certbot renewal and deploy hooks](https://eff-certbot.readthedocs.io/en/stable/using.html#renewing-certificates)
 
+#### Enable renewal from the dashboard
+
+Overview shows the time remaining and expiry date for the frontend and
+management TLS chains. **System → Certificates** shows their separate status
+and the result of the most recent console renewal check during this server
+run.
+
+After setting up the Certbot lineage and deploy hook above, enable the
+packaged local socket. Add the following line to
+`/etc/openwaf/openwaf.env`, then restart Jiro during a maintenance window
+to load the startup setting:
+
+```ini
+OPENWAF_CERTBOT_SOCKET=/run/openwaf-certbot.sock
+```
+
+```sh
+sudo systemctl enable --now openwaf-certbot.socket
+sudo systemctl restart openwaf
+```
+
+The socket worker checks the named frontend lineage for renewal. Its
+defaults match the Certbot setup above. For custom installations, set the
+absolute Certbot executable or lineage path in the root-controlled
+`/etc/openwaf/certbot-console.env` using `JIRO_CERTBOT_BINARY` or
+`JIRO_CERTBOT_LINEAGE`. If the TLS output directory or group differs from
+the packaged defaults, also set `JIRO_CERTBOT_TLS_DIR` or
+`JIRO_CERTBOT_TLS_GROUP` to match the deploy hook. The worker uses standard
+Certbot configuration directories.
+
+An administrator can now select **Request renewal**. Certbot checks if
+the certificate is due. Jiro verifies the published fingerprint before
+reporting activation. The dashboard also reports whether the certificate
+was already current or the check failed. The scheduled Certbot renewal
+continues to run independently. The management TLS listener uses its own
+PEM files and reload schedule.
+
+For worker failures, inspect
+`sudo journalctl -u 'openwaf-certbot@*.service'` and Certbot's logs.
+The certificate renewal request and final result are recorded in the
+administration audit.
+[systemd socket activation](https://www.freedesktop.org/software/systemd/man/latest/systemd.socket.html)
+
 ## Durable administration journal
 
 The default journal is `<policy path>.audit.jsonl`. `-audit-file` selects a custom location. Each bounded JSON record has an increasing sequence, random ID, correlation ID, UTC timestamp, operation, actor, outcome, revision, optional resource digest, previous-record hash and SHA-256 hash. Each append completes a file sync before acknowledgement. The journal has its own process lease and remains separate from the high-volume security-event database.

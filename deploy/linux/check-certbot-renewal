@@ -1,0 +1,23 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+
+# The socket only triggers this operation. Configuration comes from the host.
+certbot=${JIRO_CERTBOT_BINARY:-/usr/bin/certbot}
+lineage=${JIRO_CERTBOT_LINEAGE:-/etc/letsencrypt/live/jiro}
+target=${JIRO_CERTBOT_TLS_DIR:-/etc/openwaf/tls}
+group=${JIRO_CERTBOT_TLS_GROUP:-openwaf}
+publisher=$(dirname -- "$0")/publish-acme-certificate
+fingerprint() {
+    openssl x509 -in "$1" -outform DER | sha256sum | cut -d' ' -f1
+}
+before=$(fingerprint "$lineage/fullchain.pem")
+"$certbot" renew --cert-name "${lineage##*/}" --non-interactive --no-random-sleep-on-renew </dev/null >&2
+RENEWED_LINEAGE="$lineage" "$publisher" "$lineage" "$target" "$group" >&2
+after=$(fingerprint "$lineage/fullchain.pem")
+[[ $(fingerprint "$target/current/fullchain.pem") == "$after" ]]
+if [[ $before == "$after" ]]; then
+    printf 'not_due %s\n' "$after"
+else
+    printf 'renewed %s\n' "$after"
+fi

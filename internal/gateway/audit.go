@@ -136,6 +136,8 @@ func auditOperation(r *http.Request) string {
 		return "policy.rollback.request"
 	case "/api/v1/certificates/reload":
 		return "certificate.reload.request"
+	case "/api/v1/certificates/renewal":
+		return "certificate.renew.request"
 	case "/api/v1/applications":
 		return "application.create.request"
 	case "/api/v1/applications/validate":

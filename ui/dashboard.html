@@ -131,6 +131,9 @@
                 ><small>Connection or inspection failures</small>
               </article>
             </div>
+            <p id="overview-certificate" class="certificate-overview" hidden>
+              <a href="#system">TLS certificates</a> <span id="overview-certificate-expiry"></span>
+            </p>
             <div class="overview-grid">
               <article class="panel traffic">
                 <div class="panel-heading">
@@ -727,13 +730,23 @@
                 </div>
                 <div><dt>Administration journal</dt><dd id="audit-health">—</dd></div>
 		<div><dt>Independent audit delivery</dt><dd id="audit-export-health">—</dd></div>
-                <div><dt>Certificate lifecycle</dt><dd id="certificate-health">—</dd></div>
-                <div><dt>Certificate expires</dt><dd id="certificate-expiry">—</dd></div>
               </dl>
               <button id="export-config" class="secondary">
                 Export active configuration
               </button>
-              <button id="reload-certificate" class="secondary" disabled>Reload certificate files</button>
+            </article>
+            <article class="panel settings">
+              <h2>Certificates</h2>
+              <dl>
+                <div><dt>Frontend TLS</dt><dd id="certificate-health">—</dd></div>
+                <div><dt>Frontend expiry</dt><dd id="certificate-expiry">—</dd></div>
+                <div><dt>Management TLS</dt><dd id="management-certificate-health">—</dd></div>
+                <div><dt>Management expiry</dt><dd id="management-certificate-expiry">—</dd></div>
+                <div><dt>Last console renewal check</dt><dd id="certificate-renewal-checked">—</dd></div>
+              </dl>
+              <button id="reload-certificate" class="secondary" disabled>Reload frontend certificate files</button>
+              <button id="renew-certificate" class="secondary" hidden disabled>Request renewal</button>
+              <p id="certificate-renewal-result" role="status"></p>
             </article>
             <article class="panel settings">
               <h2>Administration activity</h2>

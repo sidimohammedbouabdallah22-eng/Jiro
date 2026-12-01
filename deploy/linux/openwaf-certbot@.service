@@ -1,0 +1,14 @@
+[Unit]
+Description=Check the Jiro Certbot lineage for renewal
+CollectMode=inactive-or-failed
+
+[Service]
+Type=exec
+EnvironmentFile=-/etc/openwaf/certbot-console.env
+ExecStart=/usr/lib/openwaf/check-certbot-renewal
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+RuntimeMaxSec=100
+TimeoutStopSec=5
+UMask=0077
