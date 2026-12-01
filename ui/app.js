@@ -1037,6 +1037,8 @@ function permissions() {
       busy || readOnly || config?.schema_version !== 2;
   for (const id of ["save", "validate"])
     $("#" + id).disabled = busy || readOnly;
+  $("#export-draft").hidden = readOnly || !!currentUser.access;
+  $("#export-draft").disabled = busy || readOnly || !!currentUser.access;
 
 }
 
@@ -1473,6 +1475,14 @@ $("#config-form").addEventListener("submit", (e) => {
   apply(false);
 });
 $("#validate").addEventListener("click", () => apply(true));
+$("#export-draft").addEventListener("click", () => {
+  if (!config || $("#export-draft").disabled) return;
+  try {
+    download(`jiro-draft-revision-${config.revision}.json`, readForm());
+  } catch (e) {
+    notice(e.message, true);
+  }
+});
 $("#discard").addEventListener("click", async () => {
   if (
     dirty &&

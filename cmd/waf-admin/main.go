@@ -30,12 +30,15 @@ func main() {
 }
 func run(args []string) error {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
-		fmt.Fprintln(os.Stdout, "Usage: waf-admin backup|verify|restore|inspect|upgrade-check|rollback|audit-export|audit-archive|audit-archive-verify|check-route [flags]\nUse <command> -h for flags. Restore/rollback require a new destination; operations never switch a running service.")
+		fmt.Fprintln(os.Stdout, "Usage: waf-admin backup|verify|restore|inspect|upgrade-check|rollback|audit-export|audit-archive|audit-archive-verify|check-route|policy-replay [flags]\nUse <command> -h for flags. Restore/rollback require a new destination; operations never switch a running service.")
 		return nil
 	}
 	operation := args[0]
 	if operation == "check-route" {
 		return runRouteCheck(args[1:])
+	}
+	if operation == "policy-replay" {
+		return runPolicyReplay(args[1:])
 	}
 	allowed := map[string]string{"audit-archive": "config audit-file out export-url export-token-file", "audit-archive-verify": "backup", "audit-export": "audit-file export-url export-token-file", "backup": "config event-db collector-db audit-file policy-only external-collector out binary admin-token-file", "verify": "backup", "restore": "backup out", "inspect": "config event-db collector-db audit-file policy-only", "upgrade-check": "backup candidate max-concurrent max-connections buffer-mib body-timeout request-timeout", "rollback": "backup out candidate max-concurrent max-connections buffer-mib body-timeout request-timeout"}
 	if _, ok := allowed[operation]; !ok {

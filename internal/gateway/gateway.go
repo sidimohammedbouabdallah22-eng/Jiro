@@ -427,6 +427,10 @@ func recordRequestLocation(e *Event, r *http.Request, authority string, legacyRo
 }
 
 func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	g.serveRequest(w, r, nil)
+}
+
+func (g *Gateway) serveRequest(w http.ResponseWriter, r *http.Request, replay *offlineReplayRequest) {
 	g.lifecycle.RLock()
 	if g.closed.Load() {
 		g.lifecycle.RUnlock()
@@ -455,7 +459,11 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if len(g.proxyTrust.networks) > 0 {
 			evt.ProxyConfigSHA256 = g.proxyTrust.configHash
 		}
-		g.recordOverload(evt, 0)
+		if replay != nil {
+			replay.event = evt
+		} else {
+			g.recordOverload(evt, 0)
+		}
 		http.Error(w, reason, routeStatus)
 		return
 	}
@@ -465,7 +473,9 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	weight := bodyReservation(r, rt.config)
 	admissionStart := time.Now()
-	rt.observation.recordAttempt(admissionStart, identity, r)
+	if replay == nil {
+		rt.observation.recordAttempt(admissionStart, identity, r)
+	}
 	clientContext := r.Context()
 	ctx, cancel := context.WithTimeout(clientContext, g.budget.limits.RequestTimeout)
 	defer cancel()
@@ -473,7 +483,9 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer stopShutdown()
 	r = r.WithContext(ctx)
 	admission := admissionResult{}
-	if deployment.config.SchemaVersion == 2 {
+	if replay != nil {
+		admission.release = func() {}
+	} else if deployment.config.SchemaVersion == 2 {
 		traffic := rt.traffic
 		// Charge declared body bytes before buffering or inspecting. Unknown
 		// lengths reserve the full envelope so chunking cannot bypass the rate.
@@ -500,6 +512,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		admission = admissionResult{status: 503, reason: "Process inspection capacity exhausted", retry: 1}
 	}
 	switch {
+	case replay != nil:
 	case admission.status == 0:
 		rt.observation.record(admissionStart, trafficAdmitted)
 	case admission.rateRefusal == clientTrackingCapacity:
@@ -559,7 +572,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		evt.Action, evt.Status, evt.StatusSource, evt.Reason = "blocked", pathStatus, "gateway", pathReason
 		recordRequestLocation(&evt, r, authority, legacyRouting)
 		evt.Duration = float64(time.Since(start).Microseconds()) / 1000
-		g.record(evt)
+		g.recordDecision(evt, replay)
 		w.Header().Set("X-OpenWAF-Request-ID", evt.ID)
 		http.Error(w, evt.Reason, evt.Status)
 		return
@@ -625,7 +638,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			recordRequestLocation(&evt, r, authority, legacyRouting)
 		}
 		evt.Duration = float64(time.Since(start).Microseconds()) / 1000
-		g.record(evt)
+		g.recordDecision(evt, replay)
 		_ = tx.Close()
 		if panicValue != nil {
 			panic(panicValue)
@@ -646,6 +659,9 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		status := it.Status
 		if status < 400 || status > 599 {
 			status = 403
+		}
+		if replay != nil {
+			replay.interruption = it.RuleID
 		}
 		reject(status, "Request blocked by security policy")
 		return true
@@ -762,7 +778,9 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	target := rt.target
 	var transport http.RoundTripper = g.transport
-	if rt.pool != nil {
+	if replay != nil {
+		transport = replay
+	} else if rt.pool != nil {
 		selected := rt.pool.selectBackend(time.Now())
 		if selected == nil {
 			evt.Action = "error"
@@ -838,6 +856,9 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if status < 400 || status > 599 {
 				status = 403
 			}
+			if replay != nil {
+				replay.interruption = it.RuleID
+			}
 			evt.Action = "blocked"
 			evt.Status = status
 			evt.StatusSource = "gateway"
@@ -909,6 +930,14 @@ func upstreamErrorClass(err error) string {
 	default:
 		return "other"
 	}
+}
+
+func (g *Gateway) recordDecision(e Event, replay *offlineReplayRequest) {
+	if replay != nil {
+		replay.event = e
+		return
+	}
+	g.record(e)
 }
 
 func (g *Gateway) record(e Event) {

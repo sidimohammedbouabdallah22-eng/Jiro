@@ -1,0 +1,79 @@
+# Compare policies before applying changes
+
+Use offline replay to check how Jiro would handle a known set of requests
+under an active policy and an unsaved draft. Use the `waf-admin` binary
+from the same build as the gateway. Replay runs locally without a listener
+or upstream connection and leaves the live policy and event journal alone.
+
+1. In **System**, select **Export active configuration** to save the baseline.
+2. Edit the relevant application or rule and select **Export draft** from the
+   policy controls. Keep the draft unsaved while you review it.
+3. Create a file called `fixtures.json` with representative, sanitized
+   requests. Give each case a short ID and, where known, an expected
+   decision. Include ordinary workflows and requests that should remain
+   blocked after the change.
+
+```json
+{
+  "version": 1,
+  "fixtures": [
+    {
+      "id": "catalog-search",
+      "host": "shop.example.test",
+      "method": "POST",
+      "target": "/catalog",
+      "headers": {"Content-Type": ["application/x-www-form-urlencoded"]},
+      "body": "category=office",
+      "expected": "allowed",
+      "response": {
+        "status": 200,
+        "headers": {"Content-Type": ["text/plain"]},
+        "body": "Catalog results"
+      }
+    },
+    {
+      "id": "private-page",
+      "host": "shop.example.test",
+      "method": "GET",
+      "target": "/private",
+      "expected": "blocked"
+    }
+  ]
+}
+```
+
+Replace the example hostname and paths to match the intended policy. Use
+synthetic values in the request target, request body and response body.
+Keep real credentials, session cookies, payment data and customer records
+out of the fixture. The permitted headers are `Accept`,
+`Accept-Language`, `Content-Type` and `User-Agent`. The corpus accepts up
+to 64 fixtures, 1 MiB of JSON and 64 KiB per request or response body.
+An omitted response uses an empty synthetic HTTP 204.
+
+```sh
+waf-admin policy-replay \
+  -baseline openwaf-policy.json \
+  -candidate jiro-draft-revision-1.json \
+  -corpus fixtures.json > replay.json
+```
+
+Use the revision in the actual download filename. Replay rejects a draft
+whose base revision differs from the baseline. The report binds results to
+both policy hashes, the Coraza build, the embedded CRS digest and the exact
+fixture file. Each changed case shows its action, status, interrupting rule
+or path access rule, and logged rule IDs with their inspection phases.
+The report omits supplied targets, bodies and header values.
+
+Review the candidate's labeled false refusals and false permits, then
+inspect cases marked inconclusive. An upstream 404 can mean Jiro allowed
+the request. An unrouted request or an inspection error is inconclusive.
+The command exits successfully when it produces a report, including when
+that report contains regressions.
+
+Replay covers path access, request limits, request inspection, and the
+response inspection enabled by each policy. It uses a fixed test client
+address and skips live TLS, trusted-proxy behavior, temporary blocks, rate
+limits, concurrency and upstream health. Policies that require external
+inspection operators are refused. Use staging to verify browser workflows
+and real backend behavior. Obtain an explicit approval before applying a
+reviewed draft. [Policy publication and rollback](POLICY-PUBLICATION.md)

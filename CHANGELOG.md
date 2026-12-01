@@ -9,6 +9,8 @@
   including live activation, invalid-pair rejection and rollback.
 - Added expiry countdowns for frontend and management TLS and an
   administrator-only Certbot renewal check for configured Linux deployments.
+- Added local request and response policy replay and console export of unsaved
+  policy drafts.
 
 ## 2.0.0-preview.2
 

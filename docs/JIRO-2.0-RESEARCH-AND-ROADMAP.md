@@ -127,8 +127,12 @@ approval, staged activation and rollback. Start with a local corpus of
 sanitized fixtures and operator-selected workflows. Show changed decisions,
 their rule or threshold, what was replayed and where coverage is missing.
 Bind results to the engine, CRS digest, policy revisions and corpus. Existing
-arrival replay models rate limits. Full-rule replay is new work. Consider
-bounded shadow evaluation after it passes offline replay and resource checks.
+arrival replay models rate limits. The local `waf-admin policy-replay`
+command now evaluates sanitized request and response fixtures using the
+same inspection path as the gateway. The console can export an unsaved draft.
+Event-linked drafts, approval and staged activation remain open. Consider
+bounded shadow evaluation after further offline replay and resource checks.
+[Offline policy replay guide](POLICY-REPLAY.md)
 
 **Gate.** Two testers reproduce a legitimate blocked workflow in staging,
 see the effect of a narrow draft change on independent fixtures, approve it
