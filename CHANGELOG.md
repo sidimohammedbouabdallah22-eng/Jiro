@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.0.0-preview.2
 
 - Added a preflight to **Add application**. It checks the draft against the
   current deployment, including TLS certificate coverage when configured.
@@ -9,6 +9,8 @@
   expected response and redirect behavior before changing DNS.
 - Added a GitHub Actions workflow for Linux amd64 preview archives, SHA-256
   checksums, a gateway image software inventory and build provenance.
+- Verified the local preview archive, including the route check, and tested
+  upgrade from preview.1 and rollback across the two packaged images.
 
 ## 2.0.0-preview.1
 

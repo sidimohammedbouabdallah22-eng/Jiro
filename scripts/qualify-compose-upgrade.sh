@@ -2,10 +2,35 @@
 set -euo pipefail
 
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-previous_root=$(cd -- "${1:?provide the previous preview checkout}" && pwd)
+previous_root=$(cd -- "${1:?provide the previous checkout or both unpacked preview directories}" && pwd)
 project="jiro-upgrade-smoke-$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')"
-previous=(docker compose --project-name "$project" --project-directory "$previous_root" -f "$previous_root/compose.yaml")
-candidate=(env JIRO_IMAGE=jiro:2.0-preview-health docker compose --project-name "$project" --project-directory "$root" -f "$root/compose.yaml")
+common=(docker compose --project-name "$project")
+case $# in
+    1)
+        previous=("${common[@]}" --project-directory "$previous_root" -f "$previous_root/compose.yaml")
+        candidate=(env JIRO_IMAGE=jiro:2.0-preview-health "${common[@]}" --project-directory "$root" -f "$root/compose.yaml")
+        startup=(--build)
+        ;;
+    2)
+        candidate_root=$(cd -- "$2" && pwd)
+        for bundle in "$previous_root" "$candidate_root"; do
+            (
+                cd -- "$bundle"
+                sha256sum -c SHA256SUMS
+                docker load -i jiro-image.tar.gz
+                image=$(sed -n 's/^JIRO_IMAGE=//p' .env)
+                test "$(docker image inspect --format '{{.Id}}' "$image")" = "$(cat image-id.txt)"
+            )
+        done
+        previous=(env -u JIRO_IMAGE "${common[@]}" --env-file "$previous_root/.env" --project-directory "$previous_root" -f "$previous_root/compose.yaml")
+        candidate=(env -u JIRO_IMAGE "${common[@]}" --env-file "$candidate_root/.env" --project-directory "$candidate_root" -f "$candidate_root/compose.yaml")
+        startup=(--no-build --pull never)
+        ;;
+    *)
+        echo 'Pass a previous checkout or both unpacked preview directories.' >&2
+        exit 2
+        ;;
+esac
 
 cleanup() {
     status=$?
@@ -31,7 +56,7 @@ generate_block() {
     test "$(curl --disable --noproxy '*' -sS --max-time 8 -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/blocked.html)" = 403
 }
 
-"${previous[@]}" up --build --wait --wait-timeout 90
+"${previous[@]}" up "${startup[@]}" --wait --wait-timeout 90
 business
 generate_block
 baseline_policy=$(admin config)
@@ -39,7 +64,9 @@ baseline_event=$(admin 'events/search?action=blocked')
 baseline_token=$("${previous[@]}" exec -T jiro sha256sum /var/lib/jiro/admin-token)
 baseline_binary=$("${previous[@]}" exec -T jiro sha256sum /usr/local/bin/waf-server)
 
-"${candidate[@]}" build jiro
+if [[ $# == 1 ]]; then
+    "${candidate[@]}" build jiro
+fi
 "${previous[@]}" stop jiro
 prev_admin=( "${previous[@]}" run --no-deps --rm --pull never -T --entrypoint waf-admin jiro )
 new_admin=( "${candidate[@]}" run --no-deps --rm --pull never -T --entrypoint waf-admin jiro )

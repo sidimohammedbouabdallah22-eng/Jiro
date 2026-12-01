@@ -8,8 +8,12 @@ qualification remains open. The thirty-day pilot has yet to begin.
 
 ## Try Jiro on Linux
 
-With Docker Engine, Compose v2 and Buildx on a Linux amd64 host, clone this
-checkout and run:
+The [Compose quickstart](docs/COMPOSE-QUICKSTART.md) covers installing a
+packaged Linux amd64 preview, verifying its provenance and preserving your
+state across upgrades. See the [changelog](CHANGELOG.md) for preview changes.
+
+For a source checkout on a Linux amd64 host with Docker Engine, Compose v2
+and Buildx, run:
 
 ```sh
 docker compose up --build --wait
@@ -17,14 +21,15 @@ docker compose up --build --wait
 
 Open the sample site at `http://127.0.0.1:18080/`, click its blocked page
 link, and inspect the decision in the console at `http://127.0.0.1:18081/`.
-Both listeners are local to the Linux host. The [Compose quickstart](docs/COMPOSE-QUICKSTART.md)
-covers sign-in, troubleshooting, persistent state and a verified backup.
+Both listeners are local to the Linux host. The guide also covers sign-in,
+troubleshooting and a verified backup.
 
 ![Security console](docs/images/dashboard.png)
 
 ## Current capabilities
 
 - Hostname-routed applications with separate policies and bounded upstream pools.
+- Application setup validation and a live route check before changing DNS.
 - Real CRS inspection for supported HTTP bodies, with manual policy configuration.
 - Application/client request rates, body-byte budgets, buffer shares and admission controls.
 - Scoped rule exceptions, policy validation, revision history and rollback.

@@ -65,6 +65,12 @@ The archive passed again after extraction and its image SBOM was generated
 with Syft. The manual release workflow has passed lint. Its first hosted
 attestation and the independent installation gate below remain open.
 
+The subsequent `2.0.0-preview.2` archive passed the same lifecycle checks
+plus the operator route check. An upgrade using both extracted archives
+and one state volume, followed by rollback to preview.1, preserved policy,
+the bootstrap credential and both test events. The local archive SHA-256
+is `51456f5e9d2707dde927211f1175b0dc50adb43b0ec23315c1afe97623cb4b38`.
+
 The application dialog can now check a draft against the current deployment
 before creation. A browser drill confirmed duplicate hostname rejection, a
 successful check with no policy write, and routing after explicit activation.

@@ -6,6 +6,7 @@ startup=--build
 environment=()
 if [[ $# == 1 ]]; then
     root=$(cd -- "$1" && pwd)
+    unset JIRO_IMAGE
     (
         cd -- "$root"
         sha256sum -c SHA256SUMS
