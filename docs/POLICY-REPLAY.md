@@ -137,3 +137,33 @@ address and skips live TLS, trusted-proxy behavior, temporary blocks, rate
 limits, concurrency and upstream health. Policies that require external
 inspection operators are refused. Use staging to verify browser workflows
 and real backend behavior. [Policy publication and rollback](POLICY-PUBLICATION.md)
+
+## Dolibarr and PrestaShop staging result
+
+The Linux amd64 qualification ran the packaged gateway in Ubuntu WSL2
+against restored Dolibarr and PrestaShop lab instances. The fixture
+deliberately refused an ordinary search for a seeded storefront product.
+The recorded event supplied the exact method, path, query field and
+matching rule for the reviewed draft.
+
+| Check | Baseline | Staged and restarted | Activated | Rolled back |
+| --- | --- | --- | --- | --- |
+| Exact PrestaShop product search | 403 | 403 | 200 with the expected product | 403 |
+| Same input on a different path or method | 403 | 403 | 403 | 403 |
+| Normal storefront search and home | 200 | 200 | 200 | 200 |
+| Dolibarr login page, same query field and authenticated customer read | 200 | 200 | 200 | 200 |
+
+All 40 live checks matched their expected outcomes across five phases.
+Of seven offline fixtures, the draft changed one decision and corrected
+the seeded false refusal. The authenticated ERP read ran live using a lab
+credential kept outside the replay file. Activation preserved the Dolibarr
+policy, and rollback restored the original application policies as revision
+3. Approval, activation and rollback were recorded in the administration
+journal.
+
+The tested package SHA-256 is
+`379205084e776e9b4c47290af031eea2f443cc723ee2366bfb1c668ac1fdd87a`.
+The [qualification runner](../scripts/qualify-business-policy-review.py)
+accepts an existing lab cohort and writes status and digest evidence.
+These checks cover representative read workflows and one controlled tuning
+case. Independent operator trials remain open.

@@ -135,7 +135,11 @@ shows the setting diff and checks attached replay report fingerprints against
 the current policy, draft and engine. Named administrators can record an
 approval, activate that exact staged draft separately and restore the previous
 revision through policy history. Independent staging qualification remains
-open. Consider
+open. The owned Linux lab completed a seeded PrestaShop false-refusal
+review, restart, activation and rollback with an authenticated Dolibarr
+read as a cross-application control. [Business staging evidence](POLICY-REPLAY.md#dolibarr-and-prestashop-staging-result)
+
+Consider
 bounded shadow evaluation after further offline replay and resource checks.
 [Offline policy replay guide](POLICY-REPLAY.md)
 
