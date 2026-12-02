@@ -91,6 +91,7 @@ type Bucket struct {
 	Blocked  uint64 `json:"blocked"`
 }
 type Gateway struct {
+	dockerDiscovery                          DockerDiscoveryOptions
 	reputation                               *reputationFeed
 	auditExporter                            *adminaudit.Exporter
 	accounts                                 *accounts.Store
@@ -138,6 +139,7 @@ type Gateway struct {
 // Options supplies trusted in-process dependencies. EngineFactory is a test-lab
 // seam; it is never populated from an API request, policy file or CLI flag.
 type Options struct {
+	DockerDiscovery   DockerDiscoveryOptions
 	Reputation        ReputationOptions
 	AuditExport       eventstore.ExportOptions
 	TrustedProxies    []string
@@ -152,6 +154,9 @@ type Options struct {
 
 func New(path string) (*Gateway, error) { return NewWithOptions(path, Options{}) }
 func NewWithOptions(path string, options Options) (*Gateway, error) {
+	if err := options.DockerDiscovery.validate(); err != nil {
+		return nil, err
+	}
 	if options.TrafficTraceRows < 0 || options.TrafficTraceRows > maxReplayAttempts {
 		return nil, errors.New("traffic trace limit must be 0–8000")
 	}
@@ -298,6 +303,7 @@ func NewWithOptions(path string, options Options) (*Gateway, error) {
 	}
 	success = true
 	g.startOverloadWorker()
+	g.dockerDiscovery = options.DockerDiscovery
 	g.reputation = reputation
 	if reputation != nil {
 		go reputation.run(g.shutdown)

@@ -914,6 +914,19 @@
         <button id="close-draft-review" type="button" class="secondary">Close</button>
       </div>
       <div class="dialog-form">
+        <details id="docker-discovery-section" hidden>
+          <summary>Import Docker routes</summary>
+          <form id="docker-discovery-form">
+            <fieldset>
+              <p id="docker-discovery-project" class="muted"></p>
+              <label>Docker discovery snapshot<input id="docker-discovery-file" type="file" accept=".json,application/json" required /></label>
+              <div class="dialog-actions"><button type="submit" class="secondary">Preview Docker routes</button></div>
+            </fieldset>
+          </form>
+          <p id="docker-discovery-status" role="status"></p>
+          <pre id="docker-discovery-summary" hidden></pre>
+          <button id="export-docker-draft" type="button" class="secondary" hidden>Download Docker draft</button>
+        </details>
         <details id="pack-preview-section" hidden>
           <summary>Preview a signed policy pack</summary>
           <h3>Installed packs</h3>

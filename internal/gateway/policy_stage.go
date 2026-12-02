@@ -14,11 +14,12 @@ import (
 )
 
 type policyStageSubmission struct {
-	Config          Config              `json:"config"`
-	Binding         policyReplayBinding `json:"binding"`
-	ReportSHA256    string              `json:"report_sha256"`
-	Reason          string              `json:"approval_reason"`
-	PackDraftRecord uint64              `json:"pack_draft_record,omitempty"`
+	Config            Config              `json:"config"`
+	Binding           policyReplayBinding `json:"binding"`
+	ReportSHA256      string              `json:"report_sha256"`
+	Reason            string              `json:"approval_reason"`
+	PackDraftRecord   uint64              `json:"pack_draft_record,omitempty"`
+	DockerDraftRecord uint64              `json:"docker_draft_record,omitempty"`
 }
 
 type approvedPolicyStage struct {
@@ -41,13 +42,14 @@ const stageApprovalOperation = "policy.stage.approved"
 func (s approvedPolicyStage) evidenceDigest() string {
 	// The binding separately commits the normalized candidate policy.
 	data, _ := json.Marshal(struct {
-		Binding         policyReplayBinding
-		Report          string
-		Reason          string
-		Approver        string
-		Version         uint64
-		PackDraftRecord uint64 `json:",omitempty"`
-	}{s.Binding, s.ReportSHA256, s.Reason, s.Approver, s.ApproverVersion, s.PackDraftRecord})
+		Binding           policyReplayBinding
+		Report            string
+		Reason            string
+		Approver          string
+		Version           uint64
+		PackDraftRecord   uint64 `json:",omitempty"`
+		DockerDraftRecord uint64 `json:",omitempty"`
+	}{s.Binding, s.ReportSHA256, s.Reason, s.Approver, s.ApproverVersion, s.PackDraftRecord, s.DockerDraftRecord})
 	return fmt.Sprintf("%x", sha256.Sum256(data))
 }
 
@@ -88,7 +90,11 @@ func (g *Gateway) checkPolicyStage(stage *approvedPolicyStage) (int, error) {
 	if stage.PackDraftRecord != 0 && !g.hasPolicyPackDraftRecord(stage.PackDraftRecord, stage.Binding.Candidate) {
 		return http.StatusConflict, errors.New("The verified pack draft is unavailable. Preview and approve the pack change again.")
 	}
-	return checkPolicyReplayBinding(g.Config(), stage.Config, stage.Binding)
+	active := g.Config()
+	if stage.DockerDraftRecord != 0 && !g.validDockerDraft(stage.DockerDraftRecord, active, stage.Config, stage.Binding.Candidate) {
+		return http.StatusConflict, errors.New("Docker discovery evidence expired or changed. Import and stage a fresh snapshot.")
+	}
+	return checkPolicyReplayBinding(active, stage.Config, stage.Binding)
 }
 
 func (a *Admin) policyStageAdministrator(w http.ResponseWriter, r *http.Request) (principal, bool) {
@@ -170,6 +176,10 @@ func (a *Admin) stagePolicy(w http.ResponseWriter, r *http.Request) {
 	if changed := policyPackRegistryChanged(active, request.Config); changed != (request.PackDraftRecord != 0) ||
 		changed && !g.hasPolicyPackDraftRecord(request.PackDraftRecord, request.Binding.Candidate) {
 		problem(w, http.StatusConflict, "Policy pack changes require the verified preview of this exact draft")
+		return
+	}
+	if request.DockerDraftRecord != 0 && !g.validDockerDraft(request.DockerDraftRecord, active, request.Config, request.Binding.Candidate) {
+		problem(w, http.StatusConflict, "Docker discovery evidence expired or changed. Import a fresh snapshot for this draft.")
 		return
 	}
 	actor := "account " + p.Username

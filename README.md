@@ -37,6 +37,7 @@ troubleshooting and a verified backup.
 - Durable security events, acknowledged export and administration auditing.
 - Optional [webhook notifications for blocked requests](docs/NOTIFICATIONS.md).
 - Optional [observe-only CrowdSec IP reputation](docs/IP-REPUTATION.md).
+- Optional [review of routes discovered from Docker Compose labels](docs/DOCKER-DISCOVERY.md).
 - Linux service packaging, certificate reloads, backups and recovery tooling.
 
 ## Other installation and development paths

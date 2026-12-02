@@ -12,6 +12,7 @@ let draftExceptions = [],
   comparedRevision = null;
 let eventExceptionSource = null;
 let activeDraftReview = null;
+let dockerDiscoveryProject = "";
 let stagedPolicyView = null;
 let storedEvents = [],
   nextBefore = 0,
@@ -1519,6 +1520,11 @@ $("#review-draft").addEventListener("click", () => {
   if (!config || $("#review-draft").disabled) return;
   try {
     setReviewedDraft(readForm());
+    $("#docker-discovery-form").reset();
+    const discovery = $("#docker-discovery-section");
+    discovery.open = false;
+    discovery.hidden = !dockerDiscoveryProject || !canStagePolicy() || config.schema_version !== 2;
+    $("#docker-discovery-project").textContent = `Choose a recent snapshot from Compose project ${dockerDiscoveryProject} on this Jiro host.`;
     $("#pack-preview-form").reset();
     $("#pack-preview-status").textContent = "";
     $("#pack-preview-summary").hidden = $("#export-pack-draft").hidden = true;
@@ -1538,6 +1544,9 @@ $("#review-draft").addEventListener("click", () => {
 });
 function setReviewedDraft(candidate, pack = null, packDraftRecord = 0) {
   activeDraftReview = { candidate, pack, packDraftRecord, request: 0 };
+  $("#docker-discovery-status").textContent = $("#pack-preview-status").textContent = "";
+  $("#docker-discovery-summary").hidden = $("#export-docker-draft").hidden = true;
+  $("#pack-preview-summary").hidden = $("#export-pack-draft").hidden = true;
   $("#draft-review-title").textContent = `Review draft against revision ${config.revision}`;
   $("#draft-policy-diff").textContent = draftPolicyDiff(config, candidate).join("\n\n") || "No policy settings changed.";
   $("#draft-replay-file").value = "";
@@ -1545,6 +1554,41 @@ function setReviewedDraft(candidate, pack = null, packDraftRecord = 0) {
   $("#draft-replay-results").hidden = true;
   resetStageApproval();
 }
+$("#docker-discovery-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!activeDraftReview || !canStagePolicy() || $("#stage-approval-form fieldset").disabled) return;
+  const fieldset = event.currentTarget.querySelector("fieldset");
+  const status = $("#docker-discovery-status");
+  const file = $("#docker-discovery-file").files[0];
+  if (!file) return;
+  setReviewedDraft(config);
+  const review = activeDraftReview;
+  const revision = config.revision;
+  fieldset.disabled = true;
+  status.textContent = "Checking project, routes and policy…";
+  try {
+    if (file.size > 16384) throw new Error("Choose a Docker discovery snapshot up to 16 KiB.");
+    const result = await api("applications/docker/preview", "POST", {revision, snapshot: await file.text()});
+    if (activeDraftReview !== review || !$("#draft-review-dialog").open) return;
+    setReviewedDraft(result.draft);
+    activeDraftReview.docker = result;
+    const summary = $("#docker-discovery-summary");
+    summary.textContent = [
+      ...result.services.map(s => `${s.compose_service} · ${s.container_id.slice(0,12)} · ${s.hostname} → http://127.0.0.1:${s.published_port}`),
+      `Snapshot SHA-256 ${result.snapshot_sha256}`,
+      `Review expires ${new Date(result.expires_at).toLocaleString()}`,
+    ].join("\n");
+    summary.hidden = $("#export-docker-draft").hidden = false;
+    status.textContent = "Routes are ready for replay. Activation adds them in detection mode.";
+  } catch (error) {
+    if (activeDraftReview === review) status.textContent = error.message;
+  } finally {
+    fieldset.disabled = false;
+  }
+});
+$("#export-docker-draft").addEventListener("click", () => {
+  if (activeDraftReview?.docker) download("jiro-docker-draft.json", activeDraftReview.candidate);
+});
 $("#pack-preview-form").addEventListener("submit", async event => {
   event.preventDefault();
   if (!activeDraftReview || !config || config.schema_version !== 2 || $("#stage-approval-form fieldset").disabled) return;
@@ -1721,6 +1765,7 @@ $("#draft-replay-file").addEventListener("change", async (event) => {
         $("#stage-approval-note").textContent = view.stage ?
           "Approving replaces the currently staged policy." : "Approval saves the draft for later activation.";
         if (review.pack) $("#stage-approval-reason").value = `Pack SHA-256 ${review.pack.pack_sha256} · `;
+        if (review.docker) $("#stage-approval-reason").value = `Docker snapshot SHA-256 ${review.docker.snapshot_sha256} · `;
         $("#stage-approval-form").hidden = false;
       } catch (error) {
         if (current()) $("#stage-approval-status").textContent = error.message;
@@ -1753,6 +1798,7 @@ $("#stage-approval-form").addEventListener("submit", async (event) => {
       ...review.approval,
       config: review.candidate,
       ...(review.packDraftRecord ? { pack_draft_record: review.packDraftRecord } : {}),
+      ...(review.docker ? { docker_draft_record: review.docker.docker_draft_record } : {}),
       approved: $("#stage-approval-confirm").checked,
       approval_reason: $("#stage-approval-reason").value.trim(),
     });
@@ -2390,6 +2436,7 @@ async function telemetry() {
     return;
   }
   const [status, latest, upstreams] = await Promise.all([api("status"), api("events"), api("upstreams")]);
+  dockerDiscoveryProject = status.docker_discovery_project || "";
   renderUpstreams(upstreams);
   events = latest;
   const s = status.summary;

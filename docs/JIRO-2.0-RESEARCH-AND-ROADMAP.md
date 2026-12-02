@@ -185,9 +185,15 @@ isolated CrowdSec 1.7.8 Local API. The Chromium drill verified the event
 filter, provenance fields and stale status.
 [Reputation operator guide](IP-REPUTATION.md)
 
-Add optional Docker label discovery only once explicit Compose
-configuration works. Bring discovered routes into the existing review
-workflow before publishing them.
+Docker Compose label discovery is opt-in for one project. A local CLI
+exports a filtered, time-limited snapshot for a named administrator to
+review, replay, stage and activate. The gateway has no Docker daemon
+access. New routes use explicitly loopback-published ports and start
+in detection mode. The packaged Linux build discovered a running
+Compose service, replayed the draft, served the new route only after
+activation and removed it through rollback. Chromium verified the
+import and approval workflow.
+[Docker discovery operator guide](DOCKER-DISCOVERY.md)
 
 **Gate.** Test fresh install, incompatible-version rejection, upgrade,
 disable, rollback, queue saturation and failed-adapter recovery. Gateway

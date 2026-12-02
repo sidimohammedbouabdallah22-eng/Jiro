@@ -23,6 +23,8 @@
   notification queue, retry and saturation accounting.
 - Added opt-in, observe-only CrowdSec IP reputation with application scoping,
   expiring decisions, event provenance and stale-feed monitoring.
+- Added opt-in Docker Compose route discovery with loopback-only upstreams
+  and audited replay, staging and activation.
 
 ## 2.0.0-preview.2
 

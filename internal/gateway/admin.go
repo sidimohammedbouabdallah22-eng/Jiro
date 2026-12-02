@@ -97,6 +97,7 @@ func newAdmin(g *Gateway, token string, authentication *authenticationRuntime, s
 	mux.HandleFunc("POST /api/v1/security-policy", a.saveSecurityPolicy)
 	mux.HandleFunc("POST /api/v1/applications", a.createApplication)
 	mux.HandleFunc("POST /api/v1/applications/validate", a.validateApplication)
+	mux.HandleFunc("POST /api/v1/applications/docker/preview", a.previewDockerRoutes)
 	mux.HandleFunc("GET /api/v1/applications", func(w http.ResponseWriter, r *http.Request) {
 		c := g.Config()
 		reply(w, 200, map[string]any{"schema_version": c.SchemaVersion, "revision": c.Revision, "applications": a.visibleConfig(r, c).ApplicationList()})
@@ -175,7 +176,7 @@ func newAdmin(g *Gateway, token string, authentication *authenticationRuntime, s
 	mux.HandleFunc("GET /api/v1/status", func(w http.ResponseWriter, r *http.Request) {
 		version := engineinfo.Version()
 		configuration := g.Config()
-		reply(w, 200, map[string]any{"engine": "Coraza", "engine_version": version, "crs_version": crs.Version, "revision": configuration.Revision, "applications": configuration.applicationSummaries(), "summary": g.Summary(), "resources": g.ResourceStatus(), "storage": g.StorageStatus(), "audit": g.AuditStatus(), "audit_export": g.AuditExportStatus(), "certificate": g.CertificateStatus(), "administration_certificate": g.AdministrationCertificateStatus(), "certificate_renewal": a.renewalStatus(), "client_identity": g.ProxyStatus(), "reputation": g.ReputationStatus()})
+		reply(w, 200, map[string]any{"engine": "Coraza", "engine_version": version, "crs_version": crs.Version, "revision": configuration.Revision, "applications": configuration.applicationSummaries(), "summary": g.Summary(), "resources": g.ResourceStatus(), "storage": g.StorageStatus(), "audit": g.AuditStatus(), "audit_export": g.AuditExportStatus(), "certificate": g.CertificateStatus(), "administration_certificate": g.AdministrationCertificateStatus(), "certificate_renewal": a.renewalStatus(), "client_identity": g.ProxyStatus(), "reputation": g.ReputationStatus(), "docker_discovery_project": g.dockerDiscovery.Project})
 	})
 	mux.HandleFunc("GET /api/v1/config", func(w http.ResponseWriter, r *http.Request) { reply(w, 200, a.visibleConfig(r, g.Config())) })
 	mux.HandleFunc("POST /api/v1/config/review", a.reviewPolicy)

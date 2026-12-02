@@ -152,6 +152,8 @@ func auditOperation(r *http.Request) string {
 		return "application.create.request"
 	case "/api/v1/applications/validate":
 		return "application.validate"
+	case "/api/v1/applications/docker/preview":
+		return "application.docker.preview"
 	case "/api/v1/accounts":
 		return "account.save.request"
 	case "/api/v1/me/password":

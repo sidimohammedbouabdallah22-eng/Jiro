@@ -39,12 +39,7 @@ func (a *Admin) checkApplicationDraft(w http.ResponseWriter, r *http.Request, va
 		problem(w, 400, "A change reason is required")
 		return
 	}
-	leaf := Defaults()
-	leaf.ApplicationID = request.ApplicationID
-	leaf.Name = request.Name
-	leaf.Upstream = request.Upstream
-	leaf.Mode = "detection"
-	c.Applications = append(c.Applications, ApplicationFromConfig(leaf, request.Hosts))
+	c.Applications = append(c.Applications, newDetectionApplication(request.ApplicationID, request.Name, request.Upstream, request.Hosts))
 	updated, err := a.gateway.ApplyWithMetadata(c, validateOnly, a.actor(r), request.Reason)
 	if err != nil {
 		policyProblem(w, err)
@@ -55,6 +50,12 @@ func (a *Admin) checkApplicationDraft(w http.ResponseWriter, r *http.Request, va
 		return
 	}
 	reply(w, 200, updated)
+}
+
+func newDetectionApplication(id, name, upstream string, hosts []string) Application {
+	leaf := Defaults()
+	leaf.ApplicationID, leaf.Name, leaf.Upstream, leaf.Mode = id, name, upstream, "detection"
+	return ApplicationFromConfig(leaf, hosts)
 }
 
 func (a *Admin) deleteApplication(w http.ResponseWriter, r *http.Request) {

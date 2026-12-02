@@ -32,6 +32,7 @@ func main() {
 	reputationPoll := flag.Duration("crowdsec-poll", 30*time.Second, "CrowdSec Local API polling interval")
 	reputationAge := flag.Duration("crowdsec-max-age", 2*time.Minute, "Maximum usable age of the last successful CrowdSec update")
 	config := flag.String("config", "config/policy.json", "Persistent policy file")
+	discoveryProject := flag.String("docker-discovery-project", os.Getenv("OPENWAF_DOCKER_DISCOVERY_PROJECT"), "Allow importing reviewed route snapshots for this Compose project")
 	auditFile := flag.String("audit-file", "", "Administration journal (default: policy path + .audit.jsonl)")
 	auditExportURL := flag.String("audit-export-url", os.Getenv("OPENWAF_AUDIT_EXPORT_URL"), "Independent audit collector URL, HTTPS or explicit loopback HTTP")
 	auditExportTokenFile := flag.String("audit-export-token-file", os.Getenv("OPENWAF_AUDIT_EXPORT_TOKEN_FILE"), "Restricted audit collector credential file; alternatively OPENWAF_AUDIT_EXPORT_TOKEN")
@@ -137,6 +138,20 @@ func main() {
 		}
 	}
 	reputation := gateway.ReputationOptions{LAPI: *reputationLAPI, Key: reputationKey, Applications: reputationIDs, Poll: *reputationPoll, MaxAge: *reputationAge}
+	discovery := gateway.DockerDiscoveryOptions{Project: *discoveryProject}
+	if discovery.Project != "" {
+		for i, address := range []string{*admin, *listen} {
+			_, port, err := net.SplitHostPort(address)
+			if err != nil {
+				log.Fatal("Docker discovery requires explicit listener ports")
+			}
+			number, err := net.LookupPort("tcp", port)
+			if err != nil || number == 0 {
+				log.Fatal("Docker discovery requires fixed listener ports")
+			}
+			discovery.ListenerPorts[i] = uint16(number)
+		}
+	}
 	if (*cert == "") != (*key == "") {
 		log.Fatal("tls-cert and tls-key must be provided together")
 	}
@@ -166,7 +181,7 @@ func main() {
 			log.Fatal("OPENWAF_TRAFFIC_TRACE_ROWS must be an integer")
 		}
 	}
-	g, err := gateway.NewWithOptions(*config, gateway.Options{Reputation: reputation, TrafficTraceRows: trafficTraceRows, TrustedProxies: proxyNetworks, AuditPath: *auditFile, AuditExport: eventstore.ExportOptions{URL: *auditExportURL, Token: auditToken}, Resources: gateway.ResourceLimits{MaxConcurrent: *maxConcurrent, MaxConnections: *maxConnections, BufferBytes: *bufferMiB << 20, BodyReadTimeout: *bodyTimeout, RequestTimeout: *requestTimeout}, EventStore: eventstore.Options{Path: *eventDB, MaxBytes: *eventMiB << 20, MaxRows: *eventRows, MaxAge: time.Duration(*eventDays) * 24 * time.Hour, CommitTimeout: *commitTimeout, StartupTimeout: *startupTimeout, Export: eventstore.ExportOptions{URL: *exportURL, Token: exportToken, MaxRows: *exportRows}}})
+	g, err := gateway.NewWithOptions(*config, gateway.Options{DockerDiscovery: discovery, Reputation: reputation, TrafficTraceRows: trafficTraceRows, TrustedProxies: proxyNetworks, AuditPath: *auditFile, AuditExport: eventstore.ExportOptions{URL: *auditExportURL, Token: auditToken}, Resources: gateway.ResourceLimits{MaxConcurrent: *maxConcurrent, MaxConnections: *maxConnections, BufferBytes: *bufferMiB << 20, BodyReadTimeout: *bodyTimeout, RequestTimeout: *requestTimeout}, EventStore: eventstore.Options{Path: *eventDB, MaxBytes: *eventMiB << 20, MaxRows: *eventRows, MaxAge: time.Duration(*eventDays) * 24 * time.Hour, CommitTimeout: *commitTimeout, StartupTimeout: *startupTimeout, Export: eventstore.ExportOptions{URL: *exportURL, Token: exportToken, MaxRows: *exportRows}}})
 	if err != nil {
 		log.Fatal(err)
 	}
