@@ -35,6 +35,7 @@ troubleshooting and a verified backup.
 - Scoped rule exceptions, policy validation, revision history and rollback.
 - Local roles, scoped automation tokens, MFA, passkeys and optional OIDC sign-in.
 - Durable security events, acknowledged export and administration auditing.
+- Optional [webhook notifications for blocked requests](docs/NOTIFICATIONS.md).
 - Linux service packaging, certificate reloads, backups and recovery tooling.
 
 ## Other installation and development paths

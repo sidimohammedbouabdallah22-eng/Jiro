@@ -46,7 +46,7 @@ type Capabilities struct {
 }
 
 func CurrentCapabilities() Capabilities {
-	c := Capabilities{Protocol: 1, Product: "OpenWAF", OS: runtime.GOOS, Arch: runtime.GOARCH, Go: runtime.Version(), PolicySchemas: []int{1, 2}, SenderMin: 1, SenderMax: 2, CollectorMin: 1, CollectorMax: 1, HistoryFormat: 1, CRS: crs.Version}
+	c := Capabilities{Protocol: 1, Product: "OpenWAF", OS: runtime.GOOS, Arch: runtime.GOARCH, Go: runtime.Version(), PolicySchemas: []int{1, 2}, SenderMin: 1, SenderMax: 2, CollectorMin: 1, CollectorMax: 2, HistoryFormat: 1, CRS: crs.Version}
 	c.ResourceLimitsProbe = 1
 	c.AuditFormat = 1
 	c.AuditExport = 1
@@ -157,6 +157,9 @@ func preserved(before, after State) error {
 		a, b := before.Collector, after.Collector
 		if b == nil || a.Digest != b.Digest || a.Rows != b.Rows || a.Records != b.Records || a.Occurrences != b.Occurrences {
 			return errors.New("candidate changed collector receipts")
+		}
+		if a.NotificationDigest != b.NotificationDigest {
+			return errors.New("candidate changed the collector's notification queue or accounting")
 		}
 	}
 	return nil

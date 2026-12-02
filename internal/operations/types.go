@@ -64,6 +64,7 @@ type Database struct {
 	Digest              string `json:"record_digest"`
 	OutboxRows          int64  `json:"outbox_rows,omitempty"`
 	OutboxDigest        string `json:"outbox_digest,omitempty"`
+	NotificationDigest  string `json:"notification_digest,omitempty"`
 	Source              string `json:"source_id,omitempty"`
 	Destination         string `json:"destination,omitempty"`
 	Records             uint64 `json:"committed_records,omitempty"`

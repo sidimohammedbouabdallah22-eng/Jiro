@@ -24,6 +24,9 @@ func main() {
 	budget := flag.Int64("db-mib", 256, "Maximum main database size in MiB (4..1024); no automatic event deletion")
 	cert := flag.String("tls-cert", "", "TLS certificate PEM")
 	key := flag.String("tls-key", "", "TLS private-key PEM")
+	notifyURL := flag.String("notify-url", "", "Deliver blocked-event notices to this HTTPS webhook, or loopback HTTP for testing")
+	notifyFile := flag.String("notify-token-file", "", "Restricted file holding the webhook bearer token")
+	notifyLimit := flag.Int("notify-max-pending", 1000, "Maximum pending webhook notices (1..10000)")
 	flag.Parse()
 	if *budget < 4 || *budget > 1024 || (*cert == "") != (*key == "") {
 		log.Fatal("invalid collector disk/TLS settings")
@@ -39,7 +42,18 @@ func main() {
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(signals)
-	collector, err := eventcollector.Open(eventcollector.Options{Path: *path, Token: token, MaxBytes: *budget << 20, StartupTimeout: *startupTimeout})
+	var notifications eventcollector.NotificationOptions
+	if *notifyURL != "" || *notifyFile != "" {
+		if *notifyFile == "" {
+			log.Fatal("set -notify-token-file with -notify-url")
+		}
+		destinationToken, err := credentials.Value("", *notifyFile)
+		if err != nil {
+			log.Fatal(err)
+		}
+		notifications = eventcollector.NotificationOptions{URL: *notifyURL, Token: destinationToken, MaxPending: *notifyLimit}
+	}
+	collector, err := eventcollector.Open(eventcollector.Options{Path: *path, Token: token, MaxBytes: *budget << 20, StartupTimeout: *startupTimeout, Notifications: notifications})
 	if err != nil {
 		log.Fatal(err)
 	}

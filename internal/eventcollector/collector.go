@@ -30,6 +30,7 @@ type Options struct {
 	Path, Token    string
 	MaxBytes       int64
 	StartupTimeout time.Duration
+	Notifications  NotificationOptions
 }
 type Collector struct {
 	lease      *flock.Flock
@@ -41,6 +42,7 @@ type Collector struct {
 	lifecycle  sync.RWMutex
 	closed     bool
 	requests   sync.WaitGroup
+	notifier   *notifier
 }
 type Totals struct {
 	Records     uint64 `json:"records"`
@@ -66,6 +68,9 @@ func Open(o Options) (_ *Collector, resultErr error) {
 	}
 	if o.Path == "" || len(o.Token) < 32 || len(o.Token) > 4096 || strings.ContainsAny(o.Token, "\r\n") || o.MaxBytes < 4<<20 || o.MaxBytes > 1<<30 {
 		return nil, errors.New("invalid collector path, token or disk budget")
+	}
+	if err := o.Notifications.validate(o.Token); err != nil {
+		return nil, err
 	}
 	if err := os.MkdirAll(filepath.Dir(o.Path), 0700); err != nil {
 		return nil, err
@@ -121,7 +126,7 @@ func Open(o Options) (_ *Collector, resultErr error) {
 	if err = db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		return nil, err
 	}
-	if version > 1 {
+	if version > 2 {
 		return nil, errors.New("collector database uses a newer schema")
 	}
 	for _, pragma := range []string{"PRAGMA busy_timeout=100", "PRAGMA journal_mode=DELETE", "PRAGMA synchronous=EXTRA", "PRAGMA cache_size=-2048", fmt.Sprintf("PRAGMA max_page_count=%d", o.MaxBytes/4096)} {
@@ -161,12 +166,19 @@ func Open(o Options) (_ *Collector, resultErr error) {
 		return nil, errors.New("collector database integrity check failed")
 	}
 	stage = "schema transaction"
-	if _, err = db.ExecContext(ctx, fmt.Sprintf(`BEGIN; CREATE TABLE IF NOT EXISTS collected_events(source_id TEXT NOT NULL,id TEXT NOT NULL,sequence INTEGER NOT NULL,occurrences INTEGER NOT NULL,data BLOB NOT NULL,digest TEXT NOT NULL,PRIMARY KEY(source_id,id)); CREATE TABLE IF NOT EXISTS collector_totals(singleton INTEGER PRIMARY KEY CHECK(singleton=1),records INTEGER NOT NULL,occurrences INTEGER NOT NULL); INSERT OR IGNORE INTO collector_totals VALUES(1,0,0); PRAGMA application_id=%d; PRAGMA user_version=1; COMMIT;`, applicationID)); err != nil {
+	if version == 0 {
+		if _, err = db.ExecContext(ctx, fmt.Sprintf(`BEGIN; CREATE TABLE IF NOT EXISTS collected_events(source_id TEXT NOT NULL,id TEXT NOT NULL,sequence INTEGER NOT NULL,occurrences INTEGER NOT NULL,data BLOB NOT NULL,digest TEXT NOT NULL,PRIMARY KEY(source_id,id)); CREATE TABLE IF NOT EXISTS collector_totals(singleton INTEGER PRIMARY KEY CHECK(singleton=1),records INTEGER NOT NULL,occurrences INTEGER NOT NULL); INSERT OR IGNORE INTO collector_totals VALUES(1,0,0); PRAGMA application_id=%d; PRAGMA user_version=1; COMMIT;`, applicationID)); err != nil {
+			return nil, err
+		}
+	}
+	stage = "notification queue"
+	n, err := openNotifier(ctx, db, version, o.Notifications)
+	if err != nil {
 		return nil, err
 	}
 	success = true
 	leaseOwned = true
-	return &Collector{db: db, lease: lease, token: sha256.Sum256([]byte(o.Token)), admission: make(chan struct{}, 8)}, nil
+	return &Collector{db: db, lease: lease, token: sha256.Sum256([]byte(o.Token)), admission: make(chan struct{}, 8), notifier: n}, nil
 }
 func (c *Collector) Close() error {
 	c.closeOnce.Do(func() {
@@ -174,6 +186,10 @@ func (c *Collector) Close() error {
 		c.closed = true
 		c.lifecycle.Unlock()
 		c.requests.Wait()
+		if c.notifier != nil && c.notifier.cancel != nil {
+			c.notifier.cancel()
+			<-c.notifier.done
+		}
 		c.closeError = c.db.Close()
 		_ = c.lease.Close()
 	})
@@ -206,7 +222,8 @@ func (c *Collector) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer c.requests.Done()
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	if r.Method != "POST" || r.URL.Path != "/v1/events" {
+	statusRequest := r.Method == "GET" && r.URL.Path == "/v1/notifications/status"
+	if !statusRequest && (r.Method != "POST" || r.URL.Path != "/v1/events") {
 		http.NotFound(w, r)
 		return
 	}
@@ -222,6 +239,10 @@ func (c *Collector) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		w.Header().Set("Retry-After", "1")
 		http.Error(w, "Collector busy", 503)
+		return
+	}
+	if statusRequest {
+		c.serveNotificationStatus(w, r)
 		return
 	}
 	if strings.Split(r.Header.Get("Content-Type"), ";")[0] != "application/json" {
@@ -306,6 +327,8 @@ func (c *Collector) commit(ctx context.Context, b eventstore.ExportBatch) error 
 	}
 	defer tx.Rollback()
 	var records, occurrences uint64
+	var skipped int
+	slots := -1
 	for _, e := range b.Events {
 		hash := sha256.New()
 		hash.Write(e.Event)
@@ -327,9 +350,46 @@ func (c *Collector) commit(ctx context.Context, b eventstore.ExportBatch) error 
 		}
 		records++
 		occurrences += e.Occurrences
+		if c.notifier != nil {
+			var event struct {
+				Action string `json:"action"`
+			}
+			if json.Unmarshal(e.Event, &event) == nil && event.Action == "blocked" {
+				if slots < 0 {
+					var pending int
+					if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM notification_outbox").Scan(&pending); err != nil {
+						return err
+					}
+					slots = c.notifier.limit - pending
+				}
+				if slots == 0 {
+					skipped++
+				} else {
+					id := sha256.Sum256([]byte(b.SourceID + "\x00" + e.ID))
+					if _, err := tx.ExecContext(ctx, "INSERT INTO notification_outbox(id,occurrences) VALUES(?,?)", hex.EncodeToString(id[:]), e.Occurrences); err != nil {
+						return err
+					}
+					slots--
+				}
+			}
+		}
+	}
+	if skipped > 0 {
+		if _, err := tx.ExecContext(ctx, "UPDATE notification_settings SET skipped=skipped+? WHERE singleton=1", skipped); err != nil {
+			return err
+		}
 	}
 	if _, err = tx.ExecContext(ctx, "UPDATE collector_totals SET records=records+?,occurrences=occurrences+? WHERE singleton=1", records, occurrences); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if slots >= 0 {
+		select {
+		case c.notifier.wake <- struct{}{}:
+		default:
+		}
+	}
+	return nil
 }

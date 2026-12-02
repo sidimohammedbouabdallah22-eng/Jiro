@@ -10,6 +10,8 @@
 !cmd/waf-server/**
 !cmd/waf-admin/
 !cmd/waf-admin/**
+!cmd/event-collector/
+!cmd/event-collector/**
 !internal/
 !internal/**
 !third_party/

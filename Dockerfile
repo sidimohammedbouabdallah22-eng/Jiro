@@ -8,7 +8,8 @@ COPY cmd/ cmd/
 COPY internal/ internal/
 COPY ui/ ui/
 RUN go build -trimpath -o /out/waf-server ./cmd/waf-server && \
-    go build -trimpath -o /out/waf-admin ./cmd/waf-admin
+    go build -trimpath -o /out/waf-admin ./cmd/waf-admin && \
+    go build -trimpath -o /out/event-collector ./cmd/event-collector
 
 FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 LABEL org.opencontainers.image.title="Jiro" \

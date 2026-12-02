@@ -19,6 +19,8 @@
   dependency checks and replayable drafts.
 - Added installed policy pack inventory, reviewed upgrades and disablement,
   and restoration of pack state through policy history.
+- Added a standalone collector webhook adapter with a bounded durable
+  notification queue, retry and saturation accounting.
 
 ## 2.0.0-preview.2
 

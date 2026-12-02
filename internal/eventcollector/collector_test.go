@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
@@ -98,6 +99,45 @@ func send(t *testing.T, c *Collector, b eventstore.ExportBatch, token string) *h
 	c.ServeHTTP(w, r)
 	return w
 }
+
+func TestNotificationQueueSharesCollectorDeduplicationAndRollback(t *testing.T) {
+	destination := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer destination.Close()
+	c, err := Open(Options{Path: filepath.Join(t.TempDir(), "collector.db"), Token: testToken,
+		Notifications: NotificationOptions{URL: destination.URL, Token: strings.Repeat("n", 40), MaxPending: 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	blocked := batchFor("blocked")
+	blocked.Events[0].Event = json.RawMessage(`{"id":"blocked","action":"blocked","occurrences":3}`)
+	for range 2 {
+		if w := send(t, c, blocked, testToken); w.Code != http.StatusOK {
+			t.Fatalf("identical event export failed: %d %s", w.Code, w.Body.String())
+		}
+	}
+	rollback := batchFor("new", "blocked")
+	rollback.Events[0].Event = json.RawMessage(`{"id":"new","action":"blocked","occurrences":3}`)
+	if w := send(t, c, rollback, testToken); w.Code != http.StatusConflict {
+		t.Fatalf("conflicting batch accepted: %d %s", w.Code, w.Body.String())
+	}
+	r := httptest.NewRequest("GET", "/v1/notifications/status", nil)
+	r.Header.Set("Authorization", "Bearer "+testToken)
+	w := httptest.NewRecorder()
+	c.ServeHTTP(w, r)
+	var status NotificationStatus
+	if err := json.Unmarshal(w.Body.Bytes(), &status); err != nil || w.Code != http.StatusOK ||
+		status.Pending != 1 || status.Delivered != 0 || status.Skipped != 0 {
+		t.Fatalf("retry or rollback changed notification accounting: %+v %v", status, err)
+	}
+	totals, err := c.Totals(context.Background())
+	if err != nil || totals.Records != 1 || totals.Occurrences != 3 {
+		t.Fatalf("conflicting batch changed receipts: %+v %v", totals, err)
+	}
+}
+
 func TestDurableDeduplicationAndImmutableIdentity(t *testing.T) {
 	o := Options{Path: filepath.Join(t.TempDir(), "collector.db"), Token: testToken}
 	c, err := Open(o)

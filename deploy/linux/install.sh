@@ -8,7 +8,7 @@ elif [ "$(id -u)" != 0 ]; then
     echo 'Run the installer as root, or set DESTDIR for staging.' >&2
     exit 1
 fi
-for target in usr/lib/openwaf/waf-server usr/lib/openwaf/waf-admin usr/lib/openwaf/event-collector usr/lib/openwaf/publish-acme-certificate usr/lib/openwaf/check-certbot-renewal usr/lib/systemd/system/openwaf.service usr/lib/systemd/system/openwaf-certbot.socket usr/lib/systemd/system/openwaf-certbot@.service; do
+for target in usr/lib/openwaf/waf-server usr/lib/openwaf/waf-admin usr/lib/openwaf/event-collector usr/lib/openwaf/publish-acme-certificate usr/lib/openwaf/check-certbot-renewal usr/lib/systemd/system/openwaf.service usr/lib/systemd/system/openwaf-certbot.socket usr/lib/systemd/system/openwaf-certbot@.service usr/lib/systemd/system/openwaf-notifications.service; do
     if [ -e "$destination/$target" ] || [ -L "$destination/$target" ]; then
         echo 'An installation exists. Follow the backup and upgrade procedure before replacing files.' >&2
         exit 1
@@ -23,6 +23,7 @@ install -m 0755 "$package/usr/lib/openwaf/check-certbot-renewal" "$destination/u
 install -m 0644 "$package/usr/lib/systemd/system/openwaf-certbot.socket" "$destination/usr/lib/systemd/system/openwaf-certbot.socket"
 install -m 0644 "$package/usr/lib/systemd/system/openwaf-certbot@.service" "$destination/usr/lib/systemd/system/openwaf-certbot@.service"
 install -m 0644 "$package/usr/lib/systemd/system/openwaf.service" "$destination/usr/lib/systemd/system/openwaf.service"
+install -m 0644 "$package/usr/lib/systemd/system/openwaf-notifications.service" "$destination/usr/lib/systemd/system/openwaf-notifications.service"
 install -m 0644 "$package/usr/lib/sysusers.d/openwaf.conf" "$destination/usr/lib/sysusers.d/openwaf.conf"
 if [ ! -e "$destination/etc/openwaf/openwaf.env" ] && [ ! -L "$destination/etc/openwaf/openwaf.env" ]; then
     install -m 0644 "$package/etc/openwaf/openwaf.env" "$destination/etc/openwaf/openwaf.env"

@@ -1,0 +1,29 @@
+[Unit]
+Description=Jiro security-event collector and notification adapter
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=exec
+DynamicUser=yes
+StateDirectory=openwaf-notifications
+StateDirectoryMode=0700
+EnvironmentFile=/etc/openwaf/notifications.env
+LoadCredential=ingest-token:/etc/openwaf/notification-ingest-token
+LoadCredential=webhook-token:/etc/openwaf/notification-webhook-token
+ExecStart=/usr/lib/openwaf/event-collector -listen=127.0.0.1:9095 -db=/var/lib/openwaf-notifications/collector.db -token-file=${CREDENTIALS_DIRECTORY}/ingest-token -notify-url=${JIRO_NOTIFY_URL} -notify-token-file=${CREDENTIALS_DIRECTORY}/webhook-token -notify-max-pending=${JIRO_NOTIFY_MAX_PENDING} -db-mib=${JIRO_COLLECTOR_DB_MIB}
+Restart=on-failure
+RestartSec=3s
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+TasksMax=32
+MemoryMax=128M
+
+[Install]
+WantedBy=multi-user.target

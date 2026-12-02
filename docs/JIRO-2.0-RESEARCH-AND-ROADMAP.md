@@ -169,10 +169,13 @@ that lack pack support. The first Linux package verified and replayed
 the test-signed storefront pack with networking disabled.
 [Policy pack guide](POLICY-PACKS.md)
 
-Use the existing durable export to build a separate notification adapter
-with bounded queues and destination-scoped credentials. Keep executable
-integrations outside the gateway process. After the notification adapter,
-evaluate one opt-in reputation feed with expiring decisions, source
+The standalone collector now has a durable, bounded webhook outbox
+with a separate destination credential. An outage and saturation drill
+verified gateway responses, original event acknowledgements, and
+delivery of pending notices after backup and restore.
+[Notification operator guide](NOTIFICATIONS.md)
+
+Evaluate one opt-in reputation feed with expiring decisions, source
 provenance, cached reads and defined stale-feed behavior. Add optional
 Docker label discovery only once explicit Compose configuration works.
 

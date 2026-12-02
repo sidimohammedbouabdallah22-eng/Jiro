@@ -163,7 +163,7 @@ func openRead(ctx context.Context, path, kind string) (*dbRead, error) {
 			}
 		}
 	} else {
-		if version != 1 || appID != 0x4f574543 {
+		if (version != 1 && version != 2) || appID != 0x4f574543 {
 			return nil, errors.New("unsupported reference collector schema/identity")
 		}
 		if err = tx.QueryRowContext(ctx, "SELECT count(*) FROM collected_events WHERE length(data)>16384 OR length(id)>128 OR length(source_id)!=32 OR occurrences<1").Scan(&tables); err != nil || tables != 0 {
@@ -183,6 +183,12 @@ func openRead(ctx context.Context, path, kind string) (*dbRead, error) {
 		if count != result.info.Records || occ != result.info.Occurrences {
 			return nil, errors.New("collector totals do not match receipts")
 		}
+		if version == 2 {
+			result.info.NotificationDigest, err = notificationDigest(ctx, tx, count)
+			if err != nil {
+				return nil, err
+			}
+		}
 	}
 	if err = cleanSidecars(path); err != nil {
 		return nil, err
@@ -190,6 +196,46 @@ func openRead(ctx context.Context, path, kind string) (*dbRead, error) {
 	good = true
 	return result, nil
 }
+func notificationDigest(ctx context.Context, tx *sql.Tx, recorded uint64) (string, error) {
+	var destination string
+	var limit, pending int
+	var delivered, skipped uint64
+	err := tx.QueryRowContext(ctx, "SELECT destination,max_pending,delivered,skipped,(SELECT count(*) FROM notification_outbox) FROM notification_settings WHERE singleton=1").Scan(&destination, &limit, &delivered, &skipped, &pending)
+	if err != nil {
+		return "", err
+	}
+	validDigest := func(value string) bool {
+		b, err := hex.DecodeString(value)
+		return err == nil && len(b) == sha256.Size
+	}
+	if !validDigest(destination) || limit < 1 || limit > 10000 || pending > limit ||
+		delivered > recorded || skipped > recorded-delivered || uint64(pending) > recorded-delivered-skipped {
+		return "", errors.New("invalid notification destination, bounds or accounting")
+	}
+	h := sha256.New()
+	fmt.Fprintf(h, "%s/%d/%d/%d/%d\n", destination, limit, delivered, skipped, pending)
+	rows, err := tx.QueryContext(ctx, "SELECT seq,id,occurrences FROM notification_outbox ORDER BY seq")
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var sequence, occurrences int64
+		var id string
+		if err := rows.Scan(&sequence, &id, &occurrences); err != nil {
+			return "", err
+		}
+		if sequence < 1 || !validDigest(id) || occurrences < 1 || occurrences > 1<<62 {
+			return "", errors.New("invalid pending notice")
+		}
+		fmt.Fprintf(h, "%d/%s/%d\n", sequence, id, occurrences)
+	}
+	if err := rows.Err(); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
 func digestQuery(ctx context.Context, tx *sql.Tx, query string, limit int64) (int64, string, error) {
 	rows, err := tx.QueryContext(ctx, query)
 	if err != nil {
