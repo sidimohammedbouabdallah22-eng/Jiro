@@ -162,8 +162,11 @@ For a rollback, stop the candidate, take a new checkpoint and use the prior
 image to rehearse compatibility against that current checkpoint. When the
 check passes, start the prior bundle and image with the same project name.
 This retains recent state. If the prior image cannot read current state,
-prepare a restore from the pre-upgrade checkpoint into a new destination.
-Review any account changes and revocations before activating restored state.
+use the current image's `waf-admin` to prepare a restore from the
+pre-upgrade checkpoint into a new destination. Keep the newer checkpoint
+for recovery and verify the restored route and console access with the
+prior image before cutover. Review any account changes and revocations
+before activating restored state.
 
 The bundled profile uses HTTP over loopback and a sample origin. Use the
 [Linux operations guide](LINUX-OPERATIONS.md) for deployed TLS, private

@@ -212,6 +212,13 @@ rollbacks, event delivery, certificate renewal and rule updates. Measure
 latency, CPU, memory, body sizes and per-app fairness under representative
 peak workflows. Keep lab findings tied to the exact build and profile.
 
+The local Linux amd64 Compose `2.0.0-preview.3` candidate passed clean
+install, upgrade from `2.0.0-preview.2`, same-volume rollback and
+recovery from a pre-upgrade checkpoint after a collector schema change.
+Continue qualification on the same image with named administration,
+scoped access and credential recovery.
+[Candidate evidence](JIRO-2.0-LINUX-CANDIDATE.md)
+
 The independent review covers the connector, policy transforms, extension
 permissions, identity and recovery. A supported release requires resolution
 of blocking findings and the deployment-bound pilot. A tagged development
