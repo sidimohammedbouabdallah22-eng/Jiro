@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/netip"
@@ -99,8 +100,28 @@ func buildRuntime(c Config, factory func(Config) (coraza.WAF, error)) (*runtime,
 		return &runtime{config: c, waf: waf, target: target, pathAccess: compilePathAccessRules(c.PathAccessRules)}, nil
 	}
 	deployment := &runtime{config: c, applications: map[string]*runtime{}, hosts: map[string]*runtime{}}
+	var compatibility *PolicyPackCompatibility
 	for _, app := range c.Applications {
-		leaf, err := buildRuntime(app.config(c.Revision), factory)
+		for _, pack := range app.PolicyPacks {
+			if !pack.Enabled {
+				continue
+			}
+			if compatibility == nil {
+				current, err := CurrentPolicyPackCompatibility()
+				if err != nil {
+					closeRuntime(deployment)
+					return nil, err
+				}
+				compatibility = &current
+			}
+			if pack.Manifest.Requires != *compatibility {
+				closeRuntime(deployment)
+				return nil, fmt.Errorf("enabled policy pack %s requires a different Coraza build or CRS", pack.Manifest.ID)
+			}
+		}
+		config := app.config(c.Revision)
+		config.PathAccessRules = app.effectivePathAccess()
+		leaf, err := buildRuntime(config, factory)
 		if err != nil {
 			closeRuntime(deployment)
 			return nil, err

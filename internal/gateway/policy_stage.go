@@ -14,10 +14,11 @@ import (
 )
 
 type policyStageSubmission struct {
-	Config       Config              `json:"config"`
-	Binding      policyReplayBinding `json:"binding"`
-	ReportSHA256 string              `json:"report_sha256"`
-	Reason       string              `json:"approval_reason"`
+	Config          Config              `json:"config"`
+	Binding         policyReplayBinding `json:"binding"`
+	ReportSHA256    string              `json:"report_sha256"`
+	Reason          string              `json:"approval_reason"`
+	PackDraftRecord uint64              `json:"pack_draft_record,omitempty"`
 }
 
 type approvedPolicyStage struct {
@@ -40,12 +41,13 @@ const stageApprovalOperation = "policy.stage.approved"
 func (s approvedPolicyStage) evidenceDigest() string {
 	// The binding separately commits the normalized candidate policy.
 	data, _ := json.Marshal(struct {
-		Binding  policyReplayBinding
-		Report   string
-		Reason   string
-		Approver string
-		Version  uint64
-	}{s.Binding, s.ReportSHA256, s.Reason, s.Approver, s.ApproverVersion})
+		Binding         policyReplayBinding
+		Report          string
+		Reason          string
+		Approver        string
+		Version         uint64
+		PackDraftRecord uint64 `json:",omitempty"`
+	}{s.Binding, s.ReportSHA256, s.Reason, s.Approver, s.ApproverVersion, s.PackDraftRecord})
 	return fmt.Sprintf("%x", sha256.Sum256(data))
 }
 
@@ -82,6 +84,9 @@ func (g *Gateway) checkPolicyStage(stage *approvedPolicyStage) (int, error) {
 	}
 	if approver, ok := g.accounts.Current(stage.Approver, stage.ApproverVersion); !ok || approver.Role != "administrator" {
 		return http.StatusConflict, errors.New("The approving administrator account changed. Review and approve the draft again.")
+	}
+	if stage.PackDraftRecord != 0 && !g.hasPolicyPackDraftRecord(stage.PackDraftRecord, stage.Binding.Candidate) {
+		return http.StatusConflict, errors.New("The verified pack draft is unavailable. Preview and approve the pack change again.")
 	}
 	return checkPolicyReplayBinding(g.Config(), stage.Config, stage.Binding)
 }
@@ -153,7 +158,8 @@ func (a *Admin) stagePolicy(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusConflict, "The staged policy changed. Reload it before approving a replacement.")
 		return
 	}
-	if status, err := checkPolicyReplayBinding(g.Config(), request.Config, request.Binding); err != nil {
+	active := g.Config()
+	if status, err := checkPolicyReplayBinding(active, request.Config, request.Binding); err != nil {
 		problem(w, status, err.Error())
 		return
 	}
@@ -161,8 +167,13 @@ func (a *Admin) stagePolicy(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusBadRequest, "The draft has no policy changes")
 		return
 	}
+	if changed := policyPackRegistryChanged(active, request.Config); changed != (request.PackDraftRecord != 0) ||
+		changed && !g.hasPolicyPackDraftRecord(request.PackDraftRecord, request.Binding.Candidate) {
+		problem(w, http.StatusConflict, "Policy pack changes require the verified preview of this exact draft")
+		return
+	}
 	actor := "account " + p.Username
-	candidate, err := g.applyLocked(request.Config, true, actor, request.Reason, 0)
+	candidate, err := g.applyLocked(request.Config, true, actor, request.Reason, 0, false)
 	if err != nil {
 		policyProblem(w, err)
 		return
@@ -222,7 +233,7 @@ func (a *Admin) activatePolicyStage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reason := fmt.Sprintf("Stage %s approved by %s · %s · Activation reason %s", stage.ID, stage.Approver, stage.Reason, request.Reason)
-	committed, err := g.applyLocked(stage.Config, false, "account "+p.Username, reason, 0)
+	committed, err := g.applyLocked(stage.Config, false, "account "+p.Username, reason, 0, stage.PackDraftRecord != 0)
 	if err != nil {
 		policyProblem(w, err)
 		return

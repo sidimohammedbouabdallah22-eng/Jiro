@@ -1,4 +1,4 @@
-# Signed policy pack preview
+# Signed policy packs
 
 A format-1 policy pack proposes typed path denies for one named application
 in a hostname-routed deployment. It declares the `path-access:deny`
@@ -30,12 +30,42 @@ methods in replay before activating a pack draft.
    preceding revision in **Policy history**.
 
 Verification records the pack digest in the administration journal.
-Approval and activation use the existing reviewed-draft workflow. The
-console pre-fills the approval reason with the pack digest so you can
-keep it with your reason. Keep the signed pack, original replay corpus,
-and report as review artifacts. The preview has no installed pack
-registry. An approved pack becomes ordinary application policy, so
-replacement or removal needs a new reviewed draft or a history rollback.
+Jiro also records the operation and candidate fingerprint. Approval
+and activation check that the exact candidate matches the recorded
+draft. The console pre-fills the approval reason with the pack digest.
+Keep the signed pack, original replay corpus and report as review artifacts.
+
+## Upgrade, disable and recover
+
+**Review draft → Preview a signed policy pack** shows each installed
+pack's application, ID, version and enabled state. Hover over the row
+label to see its signing-key fingerprint.
+
+- To upgrade, preview the higher-version signed pack with the same ID,
+  application and signing key. Activation replaces that pack's old
+  rules with the new ones. Replay paths covered by both versions.
+- To disable, select **Review disable** next to the pack. Download the
+  draft and replay it against the active policy. Approval and activation
+  follow the same steps. Include cases that previously depended on the
+  disabled rules. The version remains visible in the inventory.
+- To re-enable, preview the exact signed file for the disabled version.
+  Apply it through replay, approval and activation. A higher-version
+  upgrade also enables the replacement.
+- To roll back, restore the appropriate revision in **Policy history**.
+  Rollback restores the entire revision, including other policy changes,
+  pack versions and their enabled states.
+
+Packs from the earlier preview may already have been copied into
+ordinary path access rules. Review those rules before adopting the
+tracked pack because duplicated or overlapping rules fail validation.
+
+The gateway checks an enabled pack's exact engine and CRS dependencies
+when activating a policy or loading it at startup. Use the upgrade
+check before changing Coraza, CRS or the Jiro binary. A disabled pack
+permits the active policy to load without its dependencies. A
+historical revision with that pack still enabled requires a compatible
+binary for rollback or full history compilation. Both active and
+historical pack data require a pack-aware Jiro binary.
 
 [Offline replay, approval and rollback](POLICY-REPLAY.md)
 
@@ -50,6 +80,11 @@ waf-admin policy-pack draft -pack storefront.pack.json -trust-key publisher.pem 
 waf-admin policy-replay -baseline openwaf-policy.json -candidate pack-draft.json \
   -corpus examples/policy-packs/prestashop-preview.fixtures.json > replay.json
 ```
+
+To stage a CLI-generated install or upgrade draft, open the same signed
+pack in the console against the same active revision. The console
+obtains the journal record needed for approval. Attach the replay report
+after previewing the pack.
 
 The included PrestaShop example targets the fictional `/staff-preview`
 route in a test storefront. The fixture assumes application ID

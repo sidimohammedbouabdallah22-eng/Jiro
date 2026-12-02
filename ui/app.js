@@ -854,7 +854,7 @@ function readForm() {
     ...config,
     applications: config.applications.map((app) =>
       app.application_id === selectedApplicationID
-        ? applicationFromForm(c, hosts)
+        ? { ...applicationFromForm(c, hosts), ...(app.policy_packs?.length ? { policy_packs: app.policy_packs } : {}) }
         : app,
     ),
   };
@@ -1529,14 +1529,15 @@ $("#review-draft").addEventListener("click", () => {
       const select = $("#pack-application");
       select.replaceChildren(...config.applications.map(app => new Option(app.application_id, app.application_id)));
       select.value = selectedApplicationID || config.applications[0].application_id;
+      renderInstalledPolicyPacks();
     }
     $("#draft-review-dialog").showModal();
   } catch (error) {
     notice(error.message, true);
   }
 });
-function setReviewedDraft(candidate, pack = null) {
-  activeDraftReview = { candidate, pack, request: 0 };
+function setReviewedDraft(candidate, pack = null, packDraftRecord = 0) {
+  activeDraftReview = { candidate, pack, packDraftRecord, request: 0 };
   $("#draft-review-title").textContent = `Review draft against revision ${config.revision}`;
   $("#draft-policy-diff").textContent = draftPolicyDiff(config, candidate).join("\n\n") || "No policy settings changed.";
   $("#draft-replay-file").value = "";
@@ -1570,7 +1571,7 @@ $("#pack-preview-form").addEventListener("submit", async event => {
       revision, application, pack: await pack.text(), trusted_key: trustedKey,
     });
     if (activeDraftReview !== review || !$("#draft-review-dialog").open) return;
-    setReviewedDraft(result.draft, result.pack);
+    setReviewedDraft(result.draft, result.pack, result.pack_draft_record);
     const manifest = result.pack.manifest;
     summary.textContent = [
       `${manifest.id} · version ${manifest.version} · application ${manifest.application}`,
@@ -1583,13 +1584,60 @@ $("#pack-preview-form").addEventListener("submit", async event => {
       "Path rules use Jiro’s canonical path checks. Include normal storefront paths in replay.",
     ].join("\n");
     summary.hidden = exportDraft.hidden = false;
-    status.textContent = "Signature matched the selected key. Download the draft and run offline replay before approval.";
+    status.textContent = `Signature matched the selected key. Review the ${result.operation} draft in offline replay before approval.`;
   } catch (error) {
     if (activeDraftReview === review) status.textContent = error.message;
   } finally {
     fieldset.disabled = false;
   }
 });
+function renderInstalledPolicyPacks() {
+  const inventory = $("#installed-policy-packs");
+  const rows = config.applications.flatMap(app => (app.policy_packs || []).map(pack => {
+    const row = document.createElement("div");
+    const label = document.createElement("p");
+    label.textContent = `${app.application_id} · ${pack.manifest.id} · v${pack.manifest.version} · ${pack.enabled ? "Enabled" : "Disabled"}`;
+    label.title = `Signer SHA-256 ${pack.signer_sha256}`;
+    row.append(label);
+    if (pack.enabled) {
+      const disable = document.createElement("button");
+      disable.type = "button";
+      disable.className = "secondary";
+      disable.textContent = "Review disable";
+      disable.addEventListener("click", () => reviewPolicyPackDisable(app.application_id, pack, disable));
+      row.append(disable);
+    }
+    return row;
+  }));
+  if (!rows.length) inventory.textContent = "No packs installed in the active revision.";
+  else inventory.replaceChildren(...rows);
+}
+async function reviewPolicyPackDisable(application, pack, button) {
+  const status = $("#pack-preview-status");
+  const summary = $("#pack-preview-summary");
+  const exportDraft = $("#export-pack-draft");
+  const approval = $("#stage-approval-form fieldset");
+  if (!activeDraftReview || approval.disabled || $("#pack-preview-form fieldset").disabled) return;
+  setReviewedDraft(config);
+  const review = activeDraftReview;
+  summary.hidden = exportDraft.hidden = true;
+  button.disabled = true;
+  status.textContent = "Preparing a disable draft…";
+  try {
+    const result = await api("config/pack/disable", "POST", {
+      revision: config.revision, application, id: pack.manifest.id,
+    });
+    if (activeDraftReview !== review || !$("#draft-review-dialog").open) return;
+    setReviewedDraft(result.draft, pack, result.pack_draft_record);
+    summary.textContent = `Disable ${pack.manifest.id} v${pack.manifest.version} on ${application}. The pack’s rules will stop applying after activation.`;
+    summary.hidden = exportDraft.hidden = false;
+    status.textContent = "Download the disable draft and replay it before approval.";
+  } catch (error) {
+    if (activeDraftReview === review) status.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
 $("#export-pack-draft").addEventListener("click", () => {
   if (activeDraftReview?.pack) {
     download(`jiro-pack-draft-revision-${activeDraftReview.candidate.revision}.json`, activeDraftReview.candidate);
@@ -1704,6 +1752,7 @@ $("#stage-approval-form").addEventListener("submit", async (event) => {
     await api("config/stage", "POST", {
       ...review.approval,
       config: review.candidate,
+      ...(review.packDraftRecord ? { pack_draft_record: review.packDraftRecord } : {}),
       approved: $("#stage-approval-confirm").checked,
       approval_reason: $("#stage-approval-reason").value.trim(),
     });

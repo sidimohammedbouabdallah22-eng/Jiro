@@ -27,13 +27,14 @@ type SecurityPolicy struct {
 }
 
 type Application struct {
-	Pool            *UpstreamPool    `json:"upstream_pool,omitempty"`
-	TrafficControls *TrafficControls `json:"traffic_controls,omitempty"`
-	ApplicationID   string           `json:"application_id"`
-	Name            string           `json:"name"`
-	Hosts           []string         `json:"hosts"`
-	Upstream        string           `json:"upstream"`
-	Policy          SecurityPolicy   `json:"policy"`
+	PolicyPacks     []InstalledPolicyPack `json:"policy_packs,omitempty"`
+	Pool            *UpstreamPool         `json:"upstream_pool,omitempty"`
+	TrafficControls *TrafficControls      `json:"traffic_controls,omitempty"`
+	ApplicationID   string                `json:"application_id"`
+	Name            string                `json:"name"`
+	Hosts           []string              `json:"hosts"`
+	Upstream        string                `json:"upstream"`
+	Policy          SecurityPolicy        `json:"policy"`
 }
 
 type ApplicationSummary struct {
@@ -181,6 +182,9 @@ func validateApplications(c Config) error {
 		}
 		ids[app.ApplicationID] = true
 		if err := app.config(c.Revision).Validate(); err != nil {
+			return fmt.Errorf("application %s: %w", app.ApplicationID, err)
+		}
+		if err := app.validatePolicyPacks(); err != nil {
 			return fmt.Errorf("application %s: %w", app.ApplicationID, err)
 		}
 		if err := app.Pool.validate(app.Upstream); err != nil {

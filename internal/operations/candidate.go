@@ -22,6 +22,7 @@ import (
 )
 
 type Capabilities struct {
+	PolicyPacks         int    `json:"policy_packs,omitempty"`
 	ResourceLimitsProbe int    `json:"resource_limits_probe,omitempty"`
 	UpstreamPools       int    `json:"upstream_pools,omitempty"`
 	AuditExport         int    `json:"audit_export,omitempty"`
@@ -51,6 +52,7 @@ func CurrentCapabilities() Capabilities {
 	c.AuditExport = 1
 	c.TrafficControls = 1
 	c.UpstreamPools = 1
+	c.PolicyPacks = 1
 	c.AccountsFormat = 1
 	c.AccountSchemas = []int{1, 2, 3, 4}
 	c.Engine = engineinfo.Version()
@@ -68,6 +70,9 @@ type CheckReport struct {
 }
 
 func supports(s State, c Capabilities) error {
+	if s.Policy.PolicyPacks && c.PolicyPacks != 1 {
+		return errors.New("candidate does not support policy packs in committed history")
+	}
 	if s.Policy.UpstreamPools && c.UpstreamPools != 1 {
 		return errors.New("candidate does not support upstream pools in committed history")
 	}

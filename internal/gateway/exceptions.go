@@ -116,6 +116,7 @@ func (c Config) clone() Config {
 		c.Applications = append([]Application{}, c.Applications...)
 		for i, app := range c.Applications {
 			c.Applications[i] = ApplicationFromConfig(app.config(c.Revision), app.Hosts)
+			c.Applications[i].PolicyPacks = clonePolicyPacks(app.PolicyPacks)
 			if app.Pool != nil {
 				pool := *app.Pool
 				pool.Backends = append([]Backend{}, app.Pool.Backends...)

@@ -17,6 +17,8 @@
   activation step and a shortcut to review the previous revision for rollback.
 - Added a signed declarative policy pack preview with application scoping,
   dependency checks and replayable drafts.
+- Added installed policy pack inventory, reviewed upgrades and disablement,
+  and restoration of pack state through policy history.
 
 ## 2.0.0-preview.2
 

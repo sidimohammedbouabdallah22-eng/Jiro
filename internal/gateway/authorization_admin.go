@@ -90,7 +90,7 @@ func (a *Admin) applyVisibleConfig(r *http.Request, requested Config, validateOn
 			return Config{}, errors.New("application is unavailable")
 		}
 	}
-	updated, err := g.applyLocked(current, validateOnly, a.actor(r), reason, 0)
+	updated, err := g.applyLocked(current, validateOnly, a.actor(r), reason, 0, false)
 	if err != nil {
 		return Config{}, errors.New("assigned policy failed complete-deployment validation or activation")
 	}

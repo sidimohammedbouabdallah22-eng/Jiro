@@ -267,7 +267,7 @@ func (g *Gateway) Rollback(expected, target uint64, actor, reason string) (Confi
 	}
 	c := snapshot.Config.clone()
 	c.Revision = expected
-	return g.applyLocked(c, false, actor, reason, target)
+	return g.applyLocked(c, false, actor, reason, target, false)
 }
 
 func readHistoryBytes(path string) ([]byte, error) {

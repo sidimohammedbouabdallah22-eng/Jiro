@@ -125,7 +125,7 @@ func (a *Admin) applyTrafficReview(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 	}
-	committed, err := g.applyLocked(updated, false, review.Actor, auditReason, 0)
+	committed, err := g.applyLocked(updated, false, review.Actor, auditReason, 0, false)
 	if err != nil {
 		policyProblem(w, err)
 		return

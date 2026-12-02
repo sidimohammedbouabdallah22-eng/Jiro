@@ -307,9 +307,9 @@ func (g *Gateway) ApplyWithMetadata(c Config, validateOnly bool, actor, reason s
 		return Config{}, errors.New("another policy operation is in progress; retry")
 	}
 	defer g.update.Unlock()
-	return g.applyLocked(c, validateOnly, actor, reason, 0)
+	return g.applyLocked(c, validateOnly, actor, reason, 0, false)
 }
-func (g *Gateway) applyLocked(c Config, validateOnly bool, actor, reason string, restoredFrom uint64) (Config, error) {
+func (g *Gateway) applyLocked(c Config, validateOnly bool, actor, reason string, restoredFrom uint64, packApproved bool) (Config, error) {
 	if g.policyUncertain.Load() {
 		return Config{}, ErrPolicyPublicationUncertain
 	}
@@ -324,6 +324,9 @@ func (g *Gateway) applyLocked(c Config, validateOnly bool, actor, reason string,
 		return Config{}, err
 	}
 	current := g.active.Load()
+	if !validateOnly && restoredFrom == 0 && !packApproved && policyPackRegistryChanged(current.config, c) {
+		return Config{}, errors.New("policy pack changes require reviewed staged activation")
+	}
 	if err := validateAdmissionShares(c, g.budget.limits); err != nil {
 		return Config{}, err
 	}

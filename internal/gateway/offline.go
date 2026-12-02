@@ -12,6 +12,7 @@ import (
 )
 
 type PolicyState struct {
+	PolicyPacks     bool     `json:"policy_packs,omitempty"`
 	UpstreamPools   bool     `json:"upstream_pools,omitempty"`
 	TrafficControls bool     `json:"traffic_controls,omitempty"`
 	PolicySchemas   []int    `json:"policy_schemas,omitempty"`
@@ -50,6 +51,7 @@ func CheckStateContext(ctx context.Context, path string, compileHistory bool) (P
 	}
 	result.Config = c
 	result.UpstreamPools = hasUpstreamPools(c)
+	result.PolicyPacks = hasInstalledPolicyPacks(c)
 	result.TrafficControls = hasTrafficControls(c)
 	result.Schema = c.SchemaVersion
 	result.Revision = c.Revision
@@ -119,6 +121,7 @@ func CheckStateContext(ctx context.Context, path string, compileHistory bool) (P
 			return result, e
 		}
 		result.UpstreamPools = result.UpstreamPools || hasUpstreamPools(s.Config)
+		result.PolicyPacks = result.PolicyPacks || hasInstalledPolicyPacks(s.Config)
 		result.TrafficControls = result.TrafficControls || hasTrafficControls(s.Config)
 		if s.Config.SchemaVersion == 2 && len(result.PolicySchemas) == 0 {
 			result.PolicySchemas = []int{1, 2}

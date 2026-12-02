@@ -166,36 +166,49 @@ func DraftPolicyPack(packPath, trustPath, baselinePath, application string) (Con
 }
 
 func draftPolicyPack(baseline Config, pack VerifiedPolicyPack, application string) (Config, error) {
+	draft, _, err := changePolicyPack(baseline, pack, application)
+	return draft, err
+}
+
+func changePolicyPack(baseline Config, pack VerifiedPolicyPack, application string) (Config, string, error) {
 	if pack.Manifest.Application != application {
-		return Config{}, errors.New("policy pack is signed for a different application ID")
+		return Config{}, "", errors.New("policy pack is signed for a different application ID")
 	}
 	draft := baseline.clone()
 	if draft.SchemaVersion != 2 {
-		return Config{}, errors.New("policy packs require a hostname-routed deployment")
+		return Config{}, "", errors.New("policy packs require a hostname-routed deployment")
 	}
 	if err := draft.Validate(); err != nil {
-		return Config{}, err
+		return Config{}, "", err
 	}
 	for i := range draft.Applications {
 		app := &draft.Applications[i]
 		if app.ApplicationID != application {
 			continue
 		}
-		for _, rule := range pack.PathRules {
-			for _, current := range app.Policy.PathAccessRules {
-				if rule.ID == current.ID {
-					return Config{}, fmt.Errorf("policy pack rule ID %s already exists", rule.ID)
-				}
-				if packRulesOverlap(current, rule) {
-					return Config{}, fmt.Errorf("policy pack rule %s overlaps existing rule %s", rule.ID, current.ID)
-				}
+		next := InstalledPolicyPack{Manifest: pack.Manifest, SignerSHA256: pack.SignerSHA256, PackSHA256: pack.PackSHA256, Enabled: true}
+		for j, previous := range app.PolicyPacks {
+			if previous.Manifest.ID != next.Manifest.ID {
+				continue
 			}
+			if previous.SignerSHA256 != next.SignerSHA256 {
+				return Config{}, "", errors.New("policy pack upgrade requires the originally trusted signer")
+			}
+			operation := "upgrade"
+			switch {
+			case next.Manifest.Version > previous.Manifest.Version:
+			case !previous.Enabled && next.Manifest.Version == previous.Manifest.Version && next.PackSHA256 == previous.PackSHA256:
+				operation = "enable"
+			default:
+				return Config{}, "", errors.New("use a newer pack version, or re-enable the exact disabled pack")
+			}
+			app.PolicyPacks[j] = next
+			return draft, operation, draft.Validate()
 		}
-		app.Policy.PathAccessRules = append(app.Policy.PathAccessRules, pack.PathRules...)
-		draft.syncPrimary()
-		return draft, draft.Validate()
+		app.PolicyPacks = append(app.PolicyPacks, next)
+		return draft, "install", draft.Validate()
 	}
-	return Config{}, errors.New("the signed application ID is absent from the baseline")
+	return Config{}, "", errors.New("the signed application ID is absent from the baseline")
 }
 
 func (m policyPackManifest) rules() ([]PathAccessRule, error) {

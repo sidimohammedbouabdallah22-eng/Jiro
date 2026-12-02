@@ -128,6 +128,8 @@ func auditOperation(r *http.Request) string {
 		return "policy.review.replay_binding"
 	case "/api/v1/config/pack/preview":
 		return "policy.pack.preview"
+	case "/api/v1/config/pack/disable":
+		return "policy.pack.disable.preview"
 	case "/api/v1/config/stage":
 		return "policy.stage.request"
 	case "/api/v1/config/stage/activate":
