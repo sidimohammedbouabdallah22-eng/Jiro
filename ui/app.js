@@ -2044,6 +2044,12 @@ function showEventDetails(event) {
   ];
   if (event.action === "rate_limited")
     fields.push(["Rate-limit causes", rateLimitBreakdown(event)]);
+  if (event.reputation) fields.push(
+    ["Reputation source", event.reputation.source],
+    ["Decision origin", event.reputation.origin],
+    ["Feed decision ID", event.reputation.decision_id],
+    ["Decision expires", timestamp(event.reputation.expires_at)],
+  );
   if (event.access_rule_id) {
     fields.push(["Path access rule", event.access_rule_id], [
       "Path access decision", event.access_rule_action === "deny_log" ? "Deny and log" : "Allow and log",
@@ -2440,6 +2446,10 @@ async function telemetry() {
     : "Direct connection identity · forwarding headers are untrusted";
   $("#proxy-identity").title =
     `Startup trust configuration SHA-256 ${identity.config_sha256}`;
+  const reputation = status.reputation;
+  $("#reputation-status").textContent = reputation?.enabled
+    ? `Observe only · ${reputation.fresh ? "Current" : reputation.last_sync ? "Stale" : "Waiting for first sync"}${reputation.retrying ? " · Retrying" : ""} · ${reputation.matches} matches · ${reputation.suppressed_samples} samples suppressed`
+    : "Disabled";
   $("#uptime").textContent =
     Math.floor(s.uptime_seconds / 3600) +
     "h " +

@@ -46,6 +46,9 @@ func (g *Gateway) health(storage eventstore.Status) HealthReport {
 		report.Mode, report.Checks["inspection_enabled"] = active.config.inspectionState()
 		report.Revision = active.config.Revision
 	}
+	if reputation := g.ReputationStatus(); reputation.Enabled {
+		report.Checks["reputation_feed_fresh"] = reputation.Fresh
+	}
 	report.Healthy = report.Ready
 	for _, ok := range report.Checks {
 		report.Healthy = report.Healthy && ok
@@ -100,6 +103,12 @@ func (g *Gateway) metricsText() string {
 	metric("trusted_proxy_networks", "gauge", "Configured trusted proxy CIDR count.", len(g.proxyTrust.networks))
 	metric("forwarded_identity_requests_total", "counter", "Requests with validated forwarding identity, including later rejected requests.", g.proxyTrust.forwarded.Load())
 	metric("invalid_proxy_headers_total", "counter", "Requests with invalid forwarding headers from configured proxies.", g.proxyTrust.invalid.Load())
+	reputation := g.ReputationStatus()
+	metric("reputation_enabled", "gauge", "Observe-only reputation data is configured.", metricBool(reputation.Enabled))
+	metric("reputation_fresh", "gauge", "The active reputation cache is fresh enough to observe.", metricBool(reputation.Fresh))
+	metric("reputation_matches_total", "counter", "Admitted requests that matched a cached reputation decision.", reputation.Matches)
+	metric("reputation_suppressed_samples_total", "counter", "Otherwise passing reputation samples withheld by the logging budget.", reputation.Suppressed)
+	metric("reputation_sync_failures_total", "counter", "Failed attempts to synchronize the reputation cache.", reputation.Failures)
 	metric("audit_healthy", "gauge", "Administration journal is writable and open.", metricBool(audit.Healthy))
 	metric("audit_export_enabled", "gauge", "Independent audit delivery is configured.", metricBool(auditExport.Enabled))
 	metric("audit_export_healthy", "gauge", "Audit delivery is healthy or disabled.", metricBool(auditExport.Healthy))

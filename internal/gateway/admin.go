@@ -175,7 +175,7 @@ func newAdmin(g *Gateway, token string, authentication *authenticationRuntime, s
 	mux.HandleFunc("GET /api/v1/status", func(w http.ResponseWriter, r *http.Request) {
 		version := engineinfo.Version()
 		configuration := g.Config()
-		reply(w, 200, map[string]any{"engine": "Coraza", "engine_version": version, "crs_version": crs.Version, "revision": configuration.Revision, "applications": configuration.applicationSummaries(), "summary": g.Summary(), "resources": g.ResourceStatus(), "storage": g.StorageStatus(), "audit": g.AuditStatus(), "audit_export": g.AuditExportStatus(), "certificate": g.CertificateStatus(), "administration_certificate": g.AdministrationCertificateStatus(), "certificate_renewal": a.renewalStatus(), "client_identity": g.ProxyStatus()})
+		reply(w, 200, map[string]any{"engine": "Coraza", "engine_version": version, "crs_version": crs.Version, "revision": configuration.Revision, "applications": configuration.applicationSummaries(), "summary": g.Summary(), "resources": g.ResourceStatus(), "storage": g.StorageStatus(), "audit": g.AuditStatus(), "audit_export": g.AuditExportStatus(), "certificate": g.CertificateStatus(), "administration_certificate": g.AdministrationCertificateStatus(), "certificate_renewal": a.renewalStatus(), "client_identity": g.ProxyStatus(), "reputation": g.ReputationStatus()})
 	})
 	mux.HandleFunc("GET /api/v1/config", func(w http.ResponseWriter, r *http.Request) { reply(w, 200, a.visibleConfig(r, g.Config())) })
 	mux.HandleFunc("POST /api/v1/config/review", a.reviewPolicy)

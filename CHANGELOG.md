@@ -21,6 +21,8 @@
   and restoration of pack state through policy history.
 - Added a standalone collector webhook adapter with a bounded durable
   notification queue, retry and saturation accounting.
+- Added opt-in, observe-only CrowdSec IP reputation with application scoping,
+  expiring decisions, event provenance and stale-feed monitoring.
 
 ## 2.0.0-preview.2
 

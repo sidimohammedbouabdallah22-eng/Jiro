@@ -50,12 +50,13 @@ type Match struct {
 	Phase   int      `json:"phase"`
 }
 type Event struct {
-	ClientIPVerified      bool              `json:"client_ip_verified,omitempty"`
-	TemporaryBlockID      string            `json:"temporary_block_id,omitempty"`
-	TemporaryBlockTrigger string            `json:"temporary_block_trigger,omitempty"`
-	AccessRuleID          string            `json:"access_rule_id,omitempty"`
-	AccessRuleAction      string            `json:"access_rule_action,omitempty"`
-	RateLimitBreakdown    map[string]uint64 `json:"rate_limit_breakdown,omitempty"`
+	Reputation            *ReputationObservation `json:"reputation,omitempty"`
+	ClientIPVerified      bool                   `json:"client_ip_verified,omitempty"`
+	TemporaryBlockID      string                 `json:"temporary_block_id,omitempty"`
+	TemporaryBlockTrigger string                 `json:"temporary_block_trigger,omitempty"`
+	AccessRuleID          string                 `json:"access_rule_id,omitempty"`
+	AccessRuleAction      string                 `json:"access_rule_action,omitempty"`
+	RateLimitBreakdown    map[string]uint64      `json:"rate_limit_breakdown,omitempty"`
 
 	UpstreamErrorClass string    `json:"upstream_error_class,omitempty"`
 	UpstreamBackend    string    `json:"upstream_backend,omitempty"`
@@ -90,6 +91,7 @@ type Bucket struct {
 	Blocked  uint64 `json:"blocked"`
 }
 type Gateway struct {
+	reputation                               *reputationFeed
 	auditExporter                            *adminaudit.Exporter
 	accounts                                 *accounts.Store
 	proxyTrust                               *proxyTrust
@@ -136,6 +138,7 @@ type Gateway struct {
 // Options supplies trusted in-process dependencies. EngineFactory is a test-lab
 // seam; it is never populated from an API request, policy file or CLI flag.
 type Options struct {
+	Reputation        ReputationOptions
 	AuditExport       eventstore.ExportOptions
 	TrustedProxies    []string
 	AuditPath         string
@@ -189,6 +192,10 @@ func NewWithOptions(path string, options Options) (*Gateway, error) {
 	_, statErr := os.Stat(path)
 	missing := errors.Is(statErr, os.ErrNotExist)
 	c, err := load(path)
+	if err != nil {
+		return nil, err
+	}
+	reputation, err := newReputationFeed(options.Reputation, c)
 	if err != nil {
 		return nil, err
 	}
@@ -291,6 +298,10 @@ func NewWithOptions(path string, options Options) (*Gateway, error) {
 	}
 	success = true
 	g.startOverloadWorker()
+	g.reputation = reputation
+	if reputation != nil {
+		go reputation.run(g.shutdown)
+	}
 	return g, nil
 }
 
@@ -558,6 +569,9 @@ func (g *Gateway) serveRequest(w http.ResponseWriter, r *http.Request, replay *o
 	}
 	clientIP := identity.verifiedAddress()
 	evt.ClientIPVerified = clientIP.IsValid()
+	if replay == nil {
+		evt.Reputation = g.reputation.observe(evt.ApplicationID, clientIP, time.Now())
+	}
 	block := rt.blocks.match(clientIP, time.Now())
 	var pathStatus int
 	var pathReason string
@@ -636,6 +650,9 @@ func (g *Gateway) serveRequest(w http.ResponseWriter, r *http.Request, replay *o
 		if evt.Action == "pass" && evt.AccessRuleAction == pathAllowLog {
 			evt.Action = "access_allowed"
 			evt.Reason = "Request allowed by path access rule"
+		}
+		if evt.Action == "pass" && evt.Reputation != nil {
+			g.reputation.sample(&evt)
 		}
 		if evt.Action != "pass" {
 			recordRequestLocation(&evt, r, authority, legacyRouting)
@@ -1018,6 +1035,9 @@ func (g *Gateway) Close(ctx context.Context) {
 		// deadline could declare shutdown finished with queued events unwritten.
 		go func() {
 			g.requests.Wait()
+			if g.reputation != nil {
+				<-g.reputation.done
+			}
 			close(g.rollupStop)
 			<-g.rollupDone
 			defer close(g.closeDone)

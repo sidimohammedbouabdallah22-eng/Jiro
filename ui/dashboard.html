@@ -604,6 +604,7 @@
                   <option value="overloaded">Capacity exceeded</option>
 		<option value="rate_limited">Rate limited</option>
                 <option value="access_allowed">Path allowed</option>
+                <option value="reputation_observed">Reputation observed</option>
                   <option value="unrouted">Hostname rejected</option>
                   <option value="cancelled">Client cancelled</option></select
                 ><input id="event-application" list="application-filter-options" maxlength="64" placeholder="Application ID (optional)" aria-label="Filter application ID" /><datalist id="application-filter-options"></datalist>
@@ -728,6 +729,7 @@
                   <dd id="resource-health">—</dd>
                 </div>
                 <div><dt>Client identity</dt><dd id="proxy-identity">—</dd></div>
+                <div><dt>IP reputation</dt><dd id="reputation-status">—</dd></div>
                 <div>
                   <dt>Administration</dt>
                   <dd>Loopback only · authenticated eight-hour sessions</dd>

@@ -26,6 +26,11 @@ func main() {
 	listen := flag.String("listen", "127.0.0.1:8080", "Protected application listener")
 	admin := flag.String("admin", "127.0.0.1:8081", "Loopback management listener")
 	trustedProxies := flag.String("trusted-proxies", "", "Comma-separated trusted proxy CIDRs using the xff-v1 header profile")
+	reputationLAPI := flag.String("crowdsec-lapi", os.Getenv("OPENWAF_CROWDSEC_LAPI"), "Optional CrowdSec Local API base URL for reputation observation")
+	reputationKeyFile := flag.String("crowdsec-key-file", os.Getenv("OPENWAF_CROWDSEC_KEY_FILE"), "Restricted file containing the CrowdSec Local API key")
+	reputationApps := flag.String("crowdsec-applications", os.Getenv("OPENWAF_CROWDSEC_APPLICATIONS"), "Application IDs to observe, separated by commas")
+	reputationPoll := flag.Duration("crowdsec-poll", 30*time.Second, "CrowdSec Local API polling interval")
+	reputationAge := flag.Duration("crowdsec-max-age", 2*time.Minute, "Maximum usable age of the last successful CrowdSec update")
 	config := flag.String("config", "config/policy.json", "Persistent policy file")
 	auditFile := flag.String("audit-file", "", "Administration journal (default: policy path + .audit.jsonl)")
 	auditExportURL := flag.String("audit-export-url", os.Getenv("OPENWAF_AUDIT_EXPORT_URL"), "Independent audit collector URL, HTTPS or explicit loopback HTTP")
@@ -120,6 +125,18 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	reputationKey, err := secretValue("", *reputationKeyFile)
+	if err != nil {
+		log.Fatal(err)
+	}
+	var reputationIDs []string
+	if *reputationApps != "" {
+		reputationIDs = strings.Split(*reputationApps, ",")
+		for i := range reputationIDs {
+			reputationIDs[i] = strings.TrimSpace(reputationIDs[i])
+		}
+	}
+	reputation := gateway.ReputationOptions{LAPI: *reputationLAPI, Key: reputationKey, Applications: reputationIDs, Poll: *reputationPoll, MaxAge: *reputationAge}
 	if (*cert == "") != (*key == "") {
 		log.Fatal("tls-cert and tls-key must be provided together")
 	}
@@ -149,7 +166,7 @@ func main() {
 			log.Fatal("OPENWAF_TRAFFIC_TRACE_ROWS must be an integer")
 		}
 	}
-	g, err := gateway.NewWithOptions(*config, gateway.Options{TrafficTraceRows: trafficTraceRows, TrustedProxies: proxyNetworks, AuditPath: *auditFile, AuditExport: eventstore.ExportOptions{URL: *auditExportURL, Token: auditToken}, Resources: gateway.ResourceLimits{MaxConcurrent: *maxConcurrent, MaxConnections: *maxConnections, BufferBytes: *bufferMiB << 20, BodyReadTimeout: *bodyTimeout, RequestTimeout: *requestTimeout}, EventStore: eventstore.Options{Path: *eventDB, MaxBytes: *eventMiB << 20, MaxRows: *eventRows, MaxAge: time.Duration(*eventDays) * 24 * time.Hour, CommitTimeout: *commitTimeout, StartupTimeout: *startupTimeout, Export: eventstore.ExportOptions{URL: *exportURL, Token: exportToken, MaxRows: *exportRows}}})
+	g, err := gateway.NewWithOptions(*config, gateway.Options{Reputation: reputation, TrafficTraceRows: trafficTraceRows, TrustedProxies: proxyNetworks, AuditPath: *auditFile, AuditExport: eventstore.ExportOptions{URL: *auditExportURL, Token: auditToken}, Resources: gateway.ResourceLimits{MaxConcurrent: *maxConcurrent, MaxConnections: *maxConnections, BufferBytes: *bufferMiB << 20, BodyReadTimeout: *bodyTimeout, RequestTimeout: *requestTimeout}, EventStore: eventstore.Options{Path: *eventDB, MaxBytes: *eventMiB << 20, MaxRows: *eventRows, MaxAge: time.Duration(*eventDays) * 24 * time.Hour, CommitTimeout: *commitTimeout, StartupTimeout: *startupTimeout, Export: eventstore.ExportOptions{URL: *exportURL, Token: exportToken, MaxRows: *exportRows}}})
 	if err != nil {
 		log.Fatal(err)
 	}

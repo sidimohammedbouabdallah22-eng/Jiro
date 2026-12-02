@@ -175,9 +175,19 @@ verified gateway responses, original event acknowledgements, and
 delivery of pending notices after backup and restore.
 [Notification operator guide](NOTIFICATIONS.md)
 
-Evaluate one opt-in reputation feed with expiring decisions, source
-provenance, cached reads and defined stale-feed behavior. Add optional
-Docker label discovery only once explicit Compose configuration works.
+CrowdSec Local API is the first opt-in reputation source. It keeps
+exact-IP decisions in a bounded background cache, records origin and
+expiry, and stops annotating requests when the feed becomes stale.
+Application scoping and observation-only behavior let operators evaluate
+shared addresses before considering enforcement.
+The packaged Linux gateway observed and removed a test decision from an
+isolated CrowdSec 1.7.8 Local API. The Chromium drill verified the event
+filter, provenance fields and stale status.
+[Reputation operator guide](IP-REPUTATION.md)
+
+Add optional Docker label discovery only once explicit Compose
+configuration works. Bring discovered routes into the existing review
+workflow before publishing them.
 
 **Gate.** Test fresh install, incompatible-version rejection, upgrade,
 disable, rollback, queue saturation and failed-adapter recovery. Gateway

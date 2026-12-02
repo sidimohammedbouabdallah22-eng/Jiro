@@ -55,6 +55,7 @@ func run() error {
 	files["usr/lib/systemd/system/openwaf-notifications.service"] = "deploy/linux/openwaf-notifications.service"
 	files["docs/notifications.env.example"] = "deploy/linux/notifications.env.example"
 	files["docs/NOTIFICATIONS.md"] = "docs/NOTIFICATIONS.md"
+	files["docs/IP-REPUTATION.md"] = "docs/IP-REPUTATION.md"
 	files["docs/EVENT-DELIVERY.md"] = "docs/EVENT-DELIVERY.md"
 	files["THIRD_PARTY_LICENSES/Coraza-OpenWAF/LICENSE"] = "third_party/coraza/LICENSE"
 	files["THIRD_PARTY_LICENSES/Coraza-OpenWAF/OPENWAF-UPSTREAM.json"] = "third_party/coraza/OPENWAF-UPSTREAM.json"
