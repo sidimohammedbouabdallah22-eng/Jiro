@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "fixtures": [
+    {"id": "private-preview", "host": "shop.example.test", "method": "GET", "target": "/staff-preview", "expected": "blocked"},
+    {"id": "storefront-catalog", "host": "shop.example.test", "method": "GET", "target": "/catalog", "expected": "allowed"},
+    {"id": "similar-path", "host": "shop.example.test", "method": "GET", "target": "/staff-preview-notes", "expected": "allowed"},
+    {"id": "other-application", "host": "erp.example.test", "method": "GET", "target": "/staff-preview", "expected": "allowed"}
+  ]
+}

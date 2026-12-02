@@ -159,6 +159,16 @@ package provenance. Show dependencies and requested permissions in the UI.
 Audit installation, activation, disable and rollback. Create one example
 application pack with a sanitized regression corpus.
 
+The first pack preview is implemented. It verifies Ed25519 signatures,
+declares the permitted path-deny capability, and checks the signed
+application ID, engine, CRS and rule overlap. The preview produces a
+draft for existing replay and staging. Installed-pack inventory,
+upgrade and disable flows remain open. The Linux package verified and
+replayed the test-signed storefront pack with networking disabled.
+The Chromium drill confirmed identical CLI and dashboard drafts,
+the intended storefront denial, ERP isolation and history rollback.
+[Policy pack guide](POLICY-PACKS.md)
+
 Use the existing durable export to build a separate notification adapter
 with bounded queues and destination-scoped credentials. Keep executable
 integrations outside the gateway process. After the notification adapter,

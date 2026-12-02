@@ -179,6 +179,7 @@ func newAdmin(g *Gateway, token string, authentication *authenticationRuntime, s
 	})
 	mux.HandleFunc("GET /api/v1/config", func(w http.ResponseWriter, r *http.Request) { reply(w, 200, a.visibleConfig(r, g.Config())) })
 	mux.HandleFunc("POST /api/v1/config/review", a.reviewPolicy)
+	mux.HandleFunc("POST /api/v1/config/pack/preview", a.previewPolicyPack)
 	mux.HandleFunc("GET /api/v1/config/stage", a.getPolicyStage)
 	mux.HandleFunc("POST /api/v1/config/stage", a.stagePolicy)
 	mux.HandleFunc("POST /api/v1/config/stage/activate", a.activatePolicyStage)

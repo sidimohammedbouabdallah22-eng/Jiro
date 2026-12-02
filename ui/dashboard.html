@@ -912,6 +912,21 @@
         <button id="close-draft-review" type="button" class="secondary">Close</button>
       </div>
       <div class="dialog-form">
+        <details id="pack-preview-section" hidden>
+          <summary>Preview a signed policy pack</summary>
+          <form id="pack-preview-form">
+            <fieldset>
+              <p class="muted">The pack starts a draft from the active policy. Select a public key you already trust.</p>
+              <label>Application<select id="pack-application" required></select></label>
+              <label>Signed pack JSON<input id="pack-envelope" type="file" accept=".json,application/json" required /></label>
+              <label>Trusted public key PEM<input id="pack-trust-key" type="file" accept=".pem" required /></label>
+              <div class="dialog-actions"><button type="submit" class="secondary">Verify and preview pack</button></div>
+            </fieldset>
+          </form>
+          <p id="pack-preview-status" role="status"></p>
+          <pre id="pack-preview-summary" hidden></pre>
+          <button id="export-pack-draft" type="button" class="secondary" hidden>Download pack draft</button>
+        </details>
         <h3>Policy changes</h3>
         <pre id="draft-policy-diff"></pre>
         <h3>Offline replay evidence</h3>

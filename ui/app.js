@@ -1518,17 +1518,81 @@ function draftPolicyDiff(active, draft, name = "") {
 $("#review-draft").addEventListener("click", () => {
   if (!config || $("#review-draft").disabled) return;
   try {
-    const candidate = readForm();
-    activeDraftReview = { candidate, request: 0 };
-    $("#draft-review-title").textContent = `Review draft against revision ${config.revision}`;
-    $("#draft-policy-diff").textContent = draftPolicyDiff(config, candidate).join("\n\n") || "No policy settings changed.";
-    $("#draft-replay-file").value = "";
-    $("#draft-review-status").textContent = "";
-    $("#draft-replay-results").hidden = true;
-    resetStageApproval();
+    setReviewedDraft(readForm());
+    $("#pack-preview-form").reset();
+    $("#pack-preview-status").textContent = "";
+    $("#pack-preview-summary").hidden = $("#export-pack-draft").hidden = true;
+    const section = $("#pack-preview-section");
+    section.open = false;
+    section.hidden = config.schema_version !== 2;
+    if (!section.hidden) {
+      const select = $("#pack-application");
+      select.replaceChildren(...config.applications.map(app => new Option(app.application_id, app.application_id)));
+      select.value = selectedApplicationID || config.applications[0].application_id;
+    }
     $("#draft-review-dialog").showModal();
   } catch (error) {
     notice(error.message, true);
+  }
+});
+function setReviewedDraft(candidate, pack = null) {
+  activeDraftReview = { candidate, pack, request: 0 };
+  $("#draft-review-title").textContent = `Review draft against revision ${config.revision}`;
+  $("#draft-policy-diff").textContent = draftPolicyDiff(config, candidate).join("\n\n") || "No policy settings changed.";
+  $("#draft-replay-file").value = "";
+  $("#draft-review-status").textContent = "";
+  $("#draft-replay-results").hidden = true;
+  resetStageApproval();
+}
+$("#pack-preview-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!activeDraftReview || !config || config.schema_version !== 2 || $("#stage-approval-form fieldset").disabled) return;
+  const fieldset = event.currentTarget.querySelector("fieldset");
+  const status = $("#pack-preview-status");
+  const summary = $("#pack-preview-summary");
+  const exportDraft = $("#export-pack-draft");
+  const pack = $("#pack-envelope").files[0];
+  const key = $("#pack-trust-key").files[0];
+  const revision = config.revision;
+  const application = $("#pack-application").value;
+  if (!pack || !key) return;
+  setReviewedDraft(config);
+  const review = activeDraftReview;
+  summary.hidden = exportDraft.hidden = true;
+  fieldset.disabled = true;
+  status.textContent = "Verifying signature and application scope…";
+  try {
+    if (pack.size > 32768 || key.size > 4096) throw new Error("Choose a pack up to 32 KiB and a public key up to 4 KiB.");
+    const trustedKey = (await key.text()).trim();
+    if (!trustedKey.startsWith("-----BEGIN PUBLIC KEY-----"))
+      throw new Error("Choose an Ed25519 public key PEM.");
+    const result = await api("config/pack/preview", "POST", {
+      revision, application, pack: await pack.text(), trusted_key: trustedKey,
+    });
+    if (activeDraftReview !== review || !$("#draft-review-dialog").open) return;
+    setReviewedDraft(result.draft, result.pack);
+    const manifest = result.pack.manifest;
+    summary.textContent = [
+      `${manifest.id} · version ${manifest.version} · application ${manifest.application}`,
+      manifest.summary,
+      `Permissions ${manifest.permissions.join(", ")}`,
+      `Coraza ${manifest.requires.engine} · CRS ${manifest.requires.crs_version}`,
+      `CRS SHA-256 ${manifest.requires.crs_sha256}`,
+      `Signer SHA-256 ${result.pack.signer_sha256}`,
+      `Pack SHA-256 ${result.pack.pack_sha256}`,
+      "Path rules use Jiro’s canonical path checks. Include normal storefront paths in replay.",
+    ].join("\n");
+    summary.hidden = exportDraft.hidden = false;
+    status.textContent = "Signature matched the selected key. Download the draft and run offline replay before approval.";
+  } catch (error) {
+    if (activeDraftReview === review) status.textContent = error.message;
+  } finally {
+    fieldset.disabled = false;
+  }
+});
+$("#export-pack-draft").addEventListener("click", () => {
+  if (activeDraftReview?.pack) {
+    download(`jiro-pack-draft-revision-${activeDraftReview.candidate.revision}.json`, activeDraftReview.candidate);
   }
 });
 $("#close-draft-review").addEventListener("click", () => $("#draft-review-dialog").close());
@@ -1608,6 +1672,7 @@ $("#draft-replay-file").addEventListener("change", async (event) => {
         };
         $("#stage-approval-note").textContent = view.stage ?
           "Approving replaces the currently staged policy." : "Approval saves the draft for later activation.";
+        if (review.pack) $("#stage-approval-reason").value = `Pack SHA-256 ${review.pack.pack_sha256} · `;
         $("#stage-approval-form").hidden = false;
       } catch (error) {
         if (current()) $("#stage-approval-status").textContent = error.message;

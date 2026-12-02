@@ -15,6 +15,8 @@
   policy diff and checks replay fingerprints before displaying results.
 - Added durable, audit-backed approval of a reviewed draft, a separate staged
   activation step and a shortcut to review the previous revision for rollback.
+- Added a signed declarative policy pack preview with application scoping,
+  dependency checks and replayable drafts.
 
 ## 2.0.0-preview.2
 

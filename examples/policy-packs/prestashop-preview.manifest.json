@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "id": "prestashop-preview",
+  "version": 1,
+  "application": "prestashop",
+  "summary": "Deny public access to the example staff preview path on the test storefront.",
+  "requires": {
+    "engine": "v3.8.2-0.20261029104012-08aa51147300+openwaf-ascii-presence-v1",
+    "crs_version": "v4.30.0",
+    "crs_sha256": "a08db112824c087b81f750174fe495c540650c00328c7cfda93b1768f36422ca"
+  },
+  "permissions": ["path-access:deny"],
+  "path_denies": [
+    {"name": "staff-preview", "match": "exact", "path": "/staff-preview", "method": "*"}
+  ]
+}
