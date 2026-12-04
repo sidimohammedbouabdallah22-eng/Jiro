@@ -1,6 +1,45 @@
 # Jiro 2.0 Linux amd64 candidate qualification
 
-## Build and lab
+The Go vulnerability scan superseded the `preview.3` archive for
+deployment. Its Go 1.27.3 toolchain was affected by GO-2026-6859.
+`preview.4` uses Go 1.27.4, which contains the fix. The older results
+below remain tied to their original archive.
+[Go advisory](https://pkg.go.dev/vuln/GO-2026-6859)
+
+## Patched build identity
+
+The local `2.0.0-preview.4` Compose candidate was built from commit
+`84d7e5c07923779b7da91fef21c43d4227fd74b6`. The Coraza, CRS and
+recommended-configuration pins stayed the same.
+
+| Item | Verified identity |
+| --- | --- |
+| Archive | `jiro-2.0.0-preview.4-linux-amd64.tar.gz` |
+| Archive SHA-256 | `ac6ec3ea5706f1d6d48ff84b46d79c51f7430bbde524894714f7aed300672fca` |
+| Image ID | `sha256:834ada739fe5faf16cfd4b06ad3ba30d02413819d87286438b6048ae4edc6432` |
+| Go toolchain | `go1.27.4` |
+
+The patched gateway and collector binaries passed `govulncheck`
+symbol scanning. The exact image repeated the two-hostname renewal
+drill with 32 successful TLS probes, passed the four offline rule
+fixtures, and restored all 15 event receipts after the acknowledgement
+loss and restart drill.
+
+The patched archive also passed a clean Compose install, named MFA
+and scoped access, restore with the replacement factor, and upgrade
+compatibility with the preceding preview. The same-volume rollback
+was a compatibility rehearsal with disposable state. A deployed
+recovery should use an executable with the security fix.
+
+The separate Go 1.27.4 pinned-rule qualification passed the unit and
+integration checks, vet, the dependency scan, and 48 connector
+comparison cases. It passed all 5,193 CRS cases using the reviewed
+platform profile, which adapts 16 fixture expectations. The run
+reported zero failures, skips, or errors and produced a checksummed
+Linux amd64 rule candidate package. Activation still requires a
+review manifest.
+
+## Original build and lab
 
 The local `2.0.0-preview.3` Compose candidate was built from commit
 `377bc53cd11ef81d3d08da8fc5dd4df530154b60` on December 2, 2026.
@@ -99,7 +138,46 @@ for MFA recovery and token revocation and served the fixture application.
 The first fixture run requested 200 audit records and reached the
 100-record API limit. The passing run used the supported default page.
 
-These results cover local Compose qualification with disposable
-accounts, a test authenticator and isolated application state.
-Independent review, deployment-specific qualification and the
-deployment-bound pilot remain release gates.
+## Certificate renewal
+
+The release-image gateway and administrator binaries ran with the
+Linux package's Certbot hooks in an isolated Ubuntu lab. The Pebble
+test CA issued a certificate for two application names. A timer-driven
+renewal rotated the key, and the running gateway served the new
+certificate with 28 successful HTTPS probes during cutover. The
+publication hook rejected a mismatched certificate and key, and the
+gateway served the prior and new certificates on explicit rollback and
+reselection. The dashboard API reported a certificate that was still
+current and then confirmed a second live renewal through the systemd
+socket. This drill used a private test CA.
+
+## Rule updates
+
+The release-image administrator reported the pinned Coraza build and
+CRS 4.30.0 digest. It accepted a matching Ed25519 policy pack and
+refused a pack signed by the same test key that specified a different
+CRS digest. Offline replay passed four fixtures, including the ERP
+route outside the pack scope. This validates the installed build's
+compatibility check. The release image retains its original rule pins.
+
+## Durable event delivery
+
+The release-image gateway, collector and administrator ran against a
+disposable application and a loopback relay. During the collector
+outage, 30 ordinary requests succeeded and the gateway recorded
+12 blocked events and three detection events. All 15 records remained
+pending after a gateway restart. The collector committed them, then
+the relay dropped the acknowledgement. The sender kept the entries
+pending and retried them after a collector restart. The sender and
+collector reconciled at 15 records and 15 occurrences, and the
+coordinated backup and restore preserved those counts and digests.
+
+The first delivery fixture assumed that all successful requests would
+be absent from security-event logging. Its numeric Host produced
+30 allowed detections. The passing run used a DNS hostname and added
+separate labeled detection requests so both record classes were checked.
+
+The operational drills used disposable accounts, a test authenticator
+and isolated application state. Independent review, representative
+peak capacity testing and the deployment-bound pilot remain release
+gates.

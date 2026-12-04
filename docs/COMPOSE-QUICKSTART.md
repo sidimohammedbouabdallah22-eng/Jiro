@@ -13,7 +13,7 @@ the extracted artifact directory. Set `version` to the version you downloaded
 and use an authenticated GitHub CLI for the provenance checks.
 
 ```sh
-version=2.0.0-preview.2
+version=2.0.0-preview.4
 bundle="jiro-$version-linux-amd64"
 sha256sum -c SHA256SUMS
 gh attestation verify "$bundle.tar.gz" \
@@ -34,6 +34,9 @@ docker compose -p jiro-preview up --wait
 The SPDX file inventories the gateway image. The sample backend uses a
 separate image, pinned in the Compose file. Local development bundles use
 checksums and are identified separately from workflow-attested builds.
+Select an image built with Go 1.27.4 or later. Earlier preview images
+built with Go 1.27.3 contain the affected standard library.
+[Go advisory GO-2026-6859](https://pkg.go.dev/vuln/GO-2026-6859)
 Run the remaining Compose examples with `-p jiro-preview` throughout
 when using the packaged preview.
 
@@ -147,7 +150,7 @@ offline compatibility check against that checkpoint. Replace the example
 bundle path, image, and project name with the actual values:
 
 ```sh
-JIRO_IMAGE=jiro:2.0.0-preview.2 docker compose -p jiro-demo -f /path/to/candidate/compose.yaml \
+JIRO_IMAGE=jiro:2.0.0-preview.4 docker compose -p jiro-demo -f /path/to/candidate/compose.yaml \
   run --no-deps --rm --pull never -T --entrypoint waf-admin jiro \
   upgrade-check -backup /var/lib/jiro/checkpoint-01 \
   -candidate /usr/local/bin/waf-server

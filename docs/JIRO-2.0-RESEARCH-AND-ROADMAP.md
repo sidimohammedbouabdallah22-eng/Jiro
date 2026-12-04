@@ -217,8 +217,11 @@ install, upgrade from `2.0.0-preview.2`, same-volume rollback and
 recovery from a pre-upgrade checkpoint after a collector schema change.
 The same image passed named administrator MFA, application-scoped
 account and token access, authenticator recovery and clean restore.
-Continue with certificate renewal, rule updates and event delivery on
-the exact candidate image.
+The operational drill found GO-2026-6859 in the Go 1.27.3 toolchain.
+`2.0.0-preview.4` replaces it with Go 1.27.4 and repeats certificate
+renewal, rule compatibility, event delivery and state recovery on
+the patched Linux image. Continue with representative peak
+workloads and capacity limits on this build.
 [Candidate evidence](JIRO-2.0-LINUX-CANDIDATE.md)
 
 The independent review covers the connector, policy transforms, extension
