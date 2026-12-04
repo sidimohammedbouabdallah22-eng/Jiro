@@ -61,9 +61,45 @@ Supply the two extracted bundles, and leave the demo listener ports free.
 bash scripts/qualify-compose.sh /path/to/preview.3
 bash scripts/qualify-compose-upgrade.sh /path/to/preview.2 /path/to/preview.3
 bash scripts/qualify-compose-checkpoint-rollback.sh /path/to/preview.2 /path/to/preview.3
+python3 scripts/qualify-compose-identity.py /path/to/preview.3
 ```
 
-This evidence covers the local Compose preview lifecycle on this Linux
-host profile. The next qualification runs should use the same image for
-named administrator MFA, scoped access and credential recovery. Independent
-review and the deployment-bound pilot remain release gates.
+## Named administrator MFA
+
+On December 4, 2026, the same archive passed identity qualification
+in an isolated Compose project. A named administrator enrolled TOTP,
+signed in, and supplied a fresh code to require MFA for administrators.
+Jiro refused password-only sign-in for the enrolled account and refused
+reuse of an accepted code. An existing password-only session and a new
+unenrolled administrator session both lacked configuration access.
+
+## Scoped access
+
+The assigned operator saw only the storefront configuration and
+storefront event. Jiro denied cross-application event queries and
+deployment-wide operations. A permitted edit changed only the
+storefront. An automation token inherited the assignment, could read
+the storefront event, and was refused ERP events and deployment
+health. The revoked token was refused on subsequent use.
+
+## Credential recovery and clean restore
+
+The bootstrap credential reset the test authenticator while administrator
+MFA enforcement stayed enabled. Recovery revoked the former named
+session and its automation token. The account received enrollment-only
+access, enrolled a replacement factor and regained access with a
+fresh code. The old factor was refused.
+
+A stopped-service backup restored into a separate directory and
+booted under the exact candidate image. The restored deployment
+accepted the replacement factor, preserved enforcement and the
+operator's application assignment, and refused both previously
+invalidated automation credentials. It retained the audit outcomes
+for MFA recovery and token revocation and served the fixture application.
+The first fixture run requested 200 audit records and reached the
+100-record API limit. The passing run used the supported default page.
+
+These results cover local Compose qualification with disposable
+accounts, a test authenticator and isolated application state.
+Independent review, deployment-specific qualification and the
+deployment-bound pilot remain release gates.

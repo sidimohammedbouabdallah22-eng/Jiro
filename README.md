@@ -102,13 +102,14 @@ results alone do not qualify physical power-loss recovery.
 - [Shared-NAT abuse and endurance](docs/M4-NAT-ABUSE.md)
 - [Linux operations](docs/LINUX-OPERATIONS.md)
 - [Backup and recovery](docs/BACKUP-RESTORE-UPGRADES.md)
+- [Linux amd64 candidate qualification](docs/JIRO-2.0-LINUX-CANDIDATE.md)
 - [Contributing](CONTRIBUTING.md) and [security reporting](SECURITY.md)
 
 ## Maintainer and licensing
 
 Maintained by [sidimohammedbouabdallah22-eng](https://github.com/sidimohammedbouabdallah22-eng).
-Development uses AI-assisted coding. Qualification records distinguish measured
-results from outstanding review and release gates.
+Qualification records distinguish measured outcomes from outstanding review
+and release gates.
 
 Jiro is licensed under [Apache-2.0](LICENSE). Upstream components retain
 their own licenses and notices.
