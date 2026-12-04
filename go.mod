@@ -1,6 +1,6 @@
 module github.com/sidimohammedbouabdallah22-eng/Jiro
 
-go 1.26.0
+go 1.27.4
 
 replace github.com/corazawaf/coraza/v3 => ./third_party/coraza
 

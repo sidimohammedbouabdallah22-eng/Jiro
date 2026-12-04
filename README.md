@@ -47,8 +47,8 @@ troubleshooting and a verified backup.
 
 ### Developer builds
 
-The currently qualified toolchain is Go 1.27.3. The module declares Go 1.26 as
-its minimum. Building and running the server requires Go.
+Source builds require Go 1.27.4 or later. Packaged builds use the pinned
+toolchain.
 
 On Windows, run the launcher from the repository root.
 

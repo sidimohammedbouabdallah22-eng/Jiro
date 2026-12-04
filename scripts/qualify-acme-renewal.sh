@@ -4,6 +4,8 @@ umask 077
 (( EUID == 0 )) || { echo 'Run this in an isolated Linux lab as root.' >&2; exit 2; }
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 archive=$(realpath -- "${1:?provide a Linux amd64 Jiro package}")
+image_binaries=${2:-}
+if [[ -n $image_binaries ]]; then image_binaries=$(realpath -- "$image_binaries"); fi
 for tool in certbot pebble pebble-challtestsrv openssl curl setpriv python3 systemd-run; do
     command -v "$tool" >/dev/null || { echo "Required tool: $tool" >&2; exit 2; }
 done
@@ -47,6 +49,14 @@ mkdir "$lab/package"
 tar -xzf "$archive" -C "$lab/package"
 DESTDIR="$lab/staged" sh "$lab/package/install.sh"
 bin="$lab/staged/usr/lib/openwaf"
+if [[ -n $image_binaries ]]; then
+    for executable in waf-server waf-admin; do
+        install -m 0755 "$image_binaries/$executable" "$bin/$executable"
+        cmp "$image_binaries/$executable" "$bin/$executable"
+    done
+    printf 'ACME gateway and administrator binary identities\n'
+    sha256sum "$bin/waf-server" "$bin/waf-admin"
+fi
 install -d -o root -g nogroup -m 0750 "$lab/tls"
 install -d -o nobody -g nogroup -m 0700 "$lab/state"
 mkdir -m 0700 "$lab/ca" "$lab/www"

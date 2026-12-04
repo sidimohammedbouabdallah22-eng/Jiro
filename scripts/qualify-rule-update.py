@@ -75,7 +75,8 @@ def run():
     try:
         # Copy source/build inputs only. Runtime configuration, credentials, reference
         # checkouts, node_modules, binaries and prior artifacts never enter the candidate.
-        roots = ["cmd", "internal", "ui", "deploy", "docs", "THIRD_PARTY_LICENSES", "third_party/coraza", "tools/crscheck", "tools/edgecheck", "tools/recoverycheck", "tools/transportcheck"]
+        roots = ["cmd", "internal", "ui", "deploy", "docs", "examples", "THIRD_PARTY_LICENSES", "third_party/coraza",
+                 "tools/crscheck", "tools/edgecheck", "tools/recoverycheck", "tools/transportcheck"]
         files = [repo / name for name in ["go.mod", "go.sum", "LICENSE", "NOTICE"]]
         for name in roots:
             root = repo / name

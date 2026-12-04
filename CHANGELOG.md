@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Updated the build toolchain to Go 1.27.4 for GO-2026-6859.
+
 - Added a Certbot deploy hook to the Linux package. It publishes renewed
   frontend certificates and keys atomically and retains earlier versions
   for rollback.

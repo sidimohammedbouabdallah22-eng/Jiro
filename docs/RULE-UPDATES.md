@@ -8,7 +8,7 @@ Run the following from the source root with explicit pins.
 python scripts/qualify-rule-update.py --engine v3.8.2-0.20261029104012-08aa51147300 --crs v4.30.0 --configuration v3.8.1
 ```
 
-The same script is available through the manually dispatched **Qualify pinned rule candidate** workflow. It pins the qualified Go 1.27.3 toolchain. Workflow inputs become environment values passed as quoted arguments. Branch names and floating versions are rejected by the script.
+The same script is available through the manually dispatched **Qualify pinned rule candidate** workflow. It selects the Go version from the root module. Workflow inputs become environment values passed as quoted arguments. Branch names and floating versions are rejected by the script.
 
 The script copies bounded source/build inputs to `artifacts/rule-candidate-<id>/source`. Runtime policy, credentials, backups, reference checkouts and prior artifacts are excluded. It updates the three pinned modules in that copy and pairs the CRS test corpus to the selected CRS version. The live source dependency files retain their existing pins.
 
