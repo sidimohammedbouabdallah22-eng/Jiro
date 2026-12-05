@@ -90,6 +90,39 @@ class BrowserProxyTests(unittest.TestCase):
 
 
 class ProxyTests(unittest.TestCase):
+    def test_tls_tunnel_relays_opaque_bytes_to_the_bound_origin(self):
+        class Backend(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header('Content-Length', '4')
+                self.end_headers()
+                self.wfile.write(b'live')
+
+        backend = ThreadingHTTPServer(('127.0.0.1',0),Backend)
+        thread = threading.Thread(target=backend.serve_forever,daemon=True)
+        thread.start()
+        lab = SimpleNamespace(ports={'proxy':43210},records=[],lock=threading.Lock(),
+            lanes={'upload':dict(port=backend.server_port,peer='127.0.0.2')})
+        proxy = BrowserProxy(lab,tunnel_tls=True)
+        proxy.start()
+        connection = http.client.HTTPConnection('127.0.0.1',proxy.server.server_port,timeout=5)
+        try:
+            connection.set_tunnel('erp.joint.test',43210)
+            connection.request('GET','/asset')
+            response = connection.getresponse()
+            self.assertEqual((response.status,response.read()),(200,b'live'))
+            self.assertEqual(proxy.tunnels,1)
+            self.assertEqual(lab.records,[])
+        finally:
+            connection.close()
+            proxy.close()
+            backend.shutdown()
+            backend.server_close()
+            thread.join(timeout=5)
+
     def test_http_connect_head_and_not_modified(self):
         content = b'owned asset'
 

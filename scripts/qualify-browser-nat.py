@@ -390,7 +390,8 @@ def main():
         lab.report['prior_file_manifests'] = prior_manifests
         if prior_files:
             lab.report['prior_files_verified'] = lab.guest('files',dict(files=prior_files))
-        proxies = [BrowserProxy(lab,lane) for lane in ['upload','storefront','attacker','second-attacker']]
+        proxies = [BrowserProxy(lab,lane,tunnel_tls=bool(args.business_https_minutes))
+                   for lane in ['upload','storefront','attacker','second-attacker']]
         urls = [proxy.start() for proxy in proxies]
         erp = scheme+'://erp.joint.test:'+str(lab.ports['proxy'])
         shop = scheme+'://shop.joint.test:'+str(lab.ports['proxy'])

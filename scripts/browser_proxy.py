@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 
 
 class BrowserProxy:
-    def __init__(self, lab, lane_name='upload'):
+    def __init__(self, lab, lane_name='upload', *, tunnel_tls=False):
         self.lab = lab
         self.profile = 'startup'
         assert lane_name in lab.lanes
@@ -45,7 +45,7 @@ class BrowserProxy:
                     owner.blocked.append(dict(profile=owner.profile, host=target.hostname))
                     self.deny(403)
                     return
-                if lab.fixture.get('proxy_tls'):
+                if tunnel_tls:
                     with owner.condition:
                         owner.tunnels += 1
                     try:
@@ -75,7 +75,7 @@ class BrowserProxy:
                 self.close_connection = False
 
             def forward(self):
-                if lab.fixture.get('proxy_tls'):
+                if tunnel_tls:
                     self.deny(403)
                     return
                 target = urlsplit(self.path)
