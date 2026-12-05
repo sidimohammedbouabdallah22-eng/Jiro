@@ -119,6 +119,12 @@ func TestAuditArchivePreservesBytesAndResumesGrowingSuccessor(t *testing.T) {
 		t.Fatal("replay inflated receipts", totals, e)
 	}
 }
+func sameArchiveTestDirectory(first, second string) bool {
+	a, errA := os.Stat(first)
+	b, errB := os.Stat(second)
+	return errA == nil && errB == nil && os.SameFile(a, b)
+}
+
 func TestAuditArchiveFailuresLeaveOriginalAndRequireFreshAcknowledgement(t *testing.T) {
 	for _, failure := range []string{"receiver-outage", "partial-ack", "source-live", "policy-live", "wrong-destination", "directory-sync", "archive-parent-sync", "ownership", "publish-visible-error", "replace-failed", "replace-visible-error", "active-sync"} {
 		t.Run(failure, func(t *testing.T) {
@@ -176,7 +182,7 @@ func TestAuditArchiveFailuresLeaveOriginalAndRequireFreshAcknowledgement(t *test
 			case "archive-parent-sync":
 				originalSync := disk.syncDir
 				disk.syncDir = func(pth string) error {
-					if pth == filepath.Dir(out) {
+					if sameArchiveTestDirectory(pth, filepath.Dir(out)) {
 						if _, e := os.Stat(out); e == nil {
 							return errors.New("injected archive parent sync failure")
 						}
@@ -195,7 +201,7 @@ func TestAuditArchiveFailuresLeaveOriginalAndRequireFreshAcknowledgement(t *test
 			case "active-sync":
 				originalSync := disk.syncDir
 				disk.syncDir = func(pth string) error {
-					if pth == filepath.Dir(path) {
+					if sameArchiveTestDirectory(pth, filepath.Dir(path)) {
 						if _, e := os.Stat(out); e == nil {
 							first, _ := auditFirst(path)
 							if first.Operation == "audit.archive.continued" {

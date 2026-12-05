@@ -34,12 +34,16 @@ def core_overlay(source, package, mode):
                       '\texperimentCommitStart := time.Now()\n\tif err = s.commit(tx); err != nil {')
         source = once(source, '\ts.rows.Store(count)',
                       '\ts.experimentCommits.observe(time.Since(experimentCommitStart))\n\ts.rows.Store(count)')
-    else:
+    elif '\treturn tx.Commit()\n' in source:
         source = once(source, '\treturn tx.Commit()', '''
  experimentCommitStart := time.Now()
  if err := tx.Commit(); err != nil { return err }
  c.experimentCommits.observe(time.Since(experimentCommitStart))
  return nil''')
+    else:
+        commit = '\tif err := tx.Commit(); err != nil {\n\t\treturn err\n\t}'
+        source = once(source, commit, '\texperimentCommitStart := time.Now()\n'+commit+
+                      '\n\tc.experimentCommits.observe(time.Since(experimentCommitStart))')
     return source
 
 

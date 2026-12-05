@@ -23,6 +23,9 @@ cd -- "$output/$bundle"
 sed 's/^    build: \.$/    pull_policy: never/' "$root/compose.yaml" >compose.yaml
 mkdir -p deploy/compose
 cp -R -- "$root/deploy/compose/sample" deploy/compose/
+# Docker bind-mounts this directory for the unprivileged sample server.
+chmod 0755 deploy/compose/sample
+chmod 0644 deploy/compose/sample/*.html
 cp -- "$root/LICENSE" "$root/NOTICE" .
 docker image save "$image" | gzip -n >jiro-image.tar.gz
 printf 'JIRO_IMAGE=%s\n' "$image" >.env
