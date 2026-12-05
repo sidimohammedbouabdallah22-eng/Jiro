@@ -10,8 +10,8 @@ from joint_business_lab import Lab,sha
 
 
 class FairLab(Lab):
-    def __init__(self,package,sources,vcpus=1,upstream_trace=False,lane_connections=16):
-        super().__init__(package,sources,vcpus=vcpus)
+    def __init__(self,package,sources,vcpus=1,upstream_trace=False,lane_connections=16,wsl_artifacts=None):
+        super().__init__(package,sources,vcpus=vcpus,wsl_artifacts=wsl_artifacts)
         self.lanes={};self.lane_tunnel=None
         self.upstream_trace=upstream_trace;self.trace_started=False
         assert lane_connections in [16,64]

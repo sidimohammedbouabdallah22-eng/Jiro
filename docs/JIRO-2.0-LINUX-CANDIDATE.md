@@ -39,6 +39,12 @@ reported zero failures, skips, or errors and produced a checksummed
 Linux amd64 rule candidate package. Activation still requires a
 review manifest.
 
+The exact patched gateway and collector binaries also completed the
+joint Dolibarr and PrestaShop capacity screen on the owned WSL2 lab.
+Latency, fixture tuning, and event reconciliation are recorded together
+with the capacity gates.
+[Joint business capacity](JIRO-2.0-BUSINESS-CAPACITY.md)
+
 ## Original build and lab
 
 The local `2.0.0-preview.3` Compose candidate was built from commit

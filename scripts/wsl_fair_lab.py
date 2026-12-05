@@ -35,7 +35,10 @@ class WSLFairLab(FairLab):
     def __init__(self,package,sources,manifest,vcpus=4,lane_connections=64):
         manifest=manifest.resolve(strict=True)
         repo=Path(__file__).resolve().parents[1]
-        assert manifest.parent.parent == repo/'artifacts'
+        allowed_artifacts = {repo/'artifacts'}
+        if repo.parent.name == 'artifacts':
+            allowed_artifacts.add(repo.parent)
+        assert manifest.parent.parent in allowed_artifacts
         assert re.fullmatch(r'm4-wsl-qualification-\d{8}',manifest.parent.name)
         assert manifest.name == 'fixture.private.json'
         config=json.loads(manifest.read_text())
@@ -50,7 +53,8 @@ class WSLFairLab(FairLab):
         assert Path(config['known_hosts']).resolve(strict=True) == manifest.parent/'known_hosts'
         assert config['resources'] == dict(cpus=4,memory_bytes=4<<30)
         assert vcpus == 4
-        super().__init__(package,[*sources,'lab_clock.py'],vcpus=vcpus,lane_connections=lane_connections)
+        super().__init__(package,[*sources,'lab_clock.py'],vcpus=vcpus,lane_connections=lane_connections,
+                         wsl_artifacts=manifest.parent.parent)
         self.wsl=config
         self.lease_path=manifest.parent/'qualification.lock'
         self.lease=None

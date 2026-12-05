@@ -124,6 +124,8 @@ def main():
             for name in ['waf-server','event-collector']:
                 path=root/name;path.write_bytes(tar.extractfile('usr/lib/openwaf/'+name).read());path.chmod(0o755)
         assert digest(root/'waf-server')==f['server_sha256']
+        if 'collector_sha256' in f:
+            assert digest(root/'event-collector')==f['collector_sha256']
         for name in ['admin-token','event-token']:
             (root/name).write_text(secrets.token_hex(32));(root/name).chmod(0o600)
         f['token']=(root/'admin-token').read_text()
@@ -259,7 +261,7 @@ def main():
                     row['gateway_cpu_control']=dict(cpu_max=(group/'cpu.max').read_text().strip(),
                         usage_usec=int(cpu['usage_usec']),nr_throttled=int(cpu.get('nr_throttled',0)),
                         throttled_usec=int(cpu.get('throttled_usec',0)))
-                if f.get('joint_io_screen'):
+                if f.get('joint_io_screen') or f.get('business_peak'):
                     from joint_io_probe import observe_status
                     row['storage_observation']=observe_status(f['ports']['admin'],f['token'])
                 row['collection_ms']=(time.monotonic()-row['monotonic'])*1000

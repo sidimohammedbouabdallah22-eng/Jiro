@@ -19,7 +19,7 @@ def sha(data):
 
 
 class Lab:
-    def __init__(self, package, sources, vcpus=1):
+    def __init__(self, package, sources, vcpus=1, wsl_artifacts=None):
         if not __debug__:
             raise RuntimeError('qualification requires Python assertions; do not use -O')
         self.repo = Path(__file__).resolve().parents[1]
@@ -45,16 +45,19 @@ class Lab:
             data = (self.repo / 'scripts' / name).read_bytes()
             (source / name).write_bytes(data)
             hashes[name] = sha(data)
-        dol = json.loads((self.repo / 'artifacts/m4-business-2be162b6/fixture.private.json').read_text())
-        shop = json.loads((self.repo / 'artifacts/m4-business-77aadf7d/fixture.private.json').read_text())
+        self.fixture_artifacts = wsl_artifacts or self.repo / 'artifacts'
+        dol = json.loads((self.fixture_artifacts / 'm4-business-2be162b6/fixture.private.json').read_text())
+        shop = json.loads((self.fixture_artifacts / 'm4-business-77aadf7d/fixture.private.json').read_text())
         assert dol['vm_dir'] == shop['vm_dir'] and dol['package_sha256'] == shop['package_sha256']
-        self.vm = Path(dol['vm_dir']).resolve(strict=True)
-        assert self.vm.parent == (self.repo / 'artifacts/m2-vms').resolve()
-        assert re.fullmatch(r'openwaf-m2-24\.04-[a-f0-9]{8}', self.vm.name)
+        if wsl_artifacts is None:
+            self.vm = Path(dol['vm_dir']).resolve(strict=True)
+            assert self.vm.parent == (self.repo / 'artifacts/m2-vms').resolve()
+            assert re.fullmatch(r'openwaf-m2-24\.04-[a-f0-9]{8}', self.vm.name)
         self.vbox = r'C:\Program Files\Oracle\VirtualBox\VBoxManage.exe'
         self.root, self.remote = '/var/lib/owaf-joint-' + self.tag, '/tmp/owaf-joint-' + self.tag
         with tarfile.open(self.package) as archive:
             server_sha = sha(archive.extractfile('usr/lib/openwaf/waf-server').read())
+            collector_sha = sha(archive.extractfile('usr/lib/openwaf/event-collector').read())
         listeners = [socket.socket() for _ in range(3)]
         for listener in listeners:
             listener.bind(('127.0.0.1', 0))
@@ -63,8 +66,8 @@ class Lab:
             listener.close()
         self.fixture = dict(dolibarr=dol, prestashop=shop, ports=self.ports,
                             package=self.remote + '/candidate.tar.gz', package_sha256=self.package_sha,
-                            server_sha256=server_sha)
-        self.report = dict(passed=False, server_sha256=server_sha, package_sha256=self.package_sha,
+                            server_sha256=server_sha, collector_sha256=collector_sha)
+        self.report = dict(passed=False, server_sha256=server_sha, collector_sha256=collector_sha, package_sha256=self.package_sha,
                            vcpus=vcpus,
                            base_fixture_package_sha256=dol['package_sha256'],
                            sources=hashes, phases=[], cases=[], business_pilot_started=False,

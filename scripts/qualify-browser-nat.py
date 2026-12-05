@@ -62,13 +62,19 @@ def application_seed(lab, app, payload):
 
 
 def phase(lab, proxies, name, controls, shared, waves, sequential=False,
-          targets=(), seconds=0, attack_lane='attacker'):
+          targets=(), seconds=0, attack_lane='attacker', business_rate=0):
     config = lab.admin('config')
     for app in config['applications']:
         app['traffic_controls'] = dict(controls)
         reservation = lab.report.get('body_reservations',{}).get(app['application_id'])
         if reservation:
             app['traffic_controls']['client_body_reservation'] = reservation
+        if business_rate:
+            rules = app['policy'].setdefault('path_access_rules', [])
+            marker = dict(id='peak-marker', match='exact', path='/jiro-peak-marker',
+                          method='GET', action='deny_log')
+            if marker not in rules:
+                rules.append(marker)
     lab.admin('config/apply', dict(config=config,reason='Owned M4 browser and shared-NAT qualification'))
     applied = lab.admin('config')
     for proxy in proxies:
@@ -93,7 +99,7 @@ def phase(lab, proxies, name, controls, shared, waves, sequential=False,
     started = time.monotonic()
     stop = threading.Event()
     errors = []
-    heavy = fair.abuse.body_bytes(900 << 10,'unicode')
+    heavy = fair.abuse.body_bytes(900 << 10,'unicode') if targets else b''
     product = urlsplit(lab.fixture['prestashop']['routes']['product']).path
 
     def burner(app, worker):
@@ -121,6 +127,9 @@ def phase(lab, proxies, name, controls, shared, waves, sequential=False,
 
     threads = [threading.Thread(target=burner,args=(app,worker),daemon=True)
                for app in targets for worker in range(4)]
+    if business_rate:
+        from peak_business import business_workers
+        threads += business_workers(lab, stop, started + seconds, business_rate, errors)
     for thread in threads:
         thread.start()
     try:
@@ -212,6 +221,9 @@ def phase(lab, proxies, name, controls, shared, waves, sequential=False,
                      resource_evidence_passed=resource_valid,resource_windows=windows,
                      resource_budget_passed=resource_valid and measured['observed_cpu_percent'] <= 80 and
                          all(w['resources']['observed_cpu_percent'] <= 80 for w in windows))
+    if business_rate:
+        from peak_business import assess_business
+        facts['business'] = assess_business(rows, errors, business_rate, seconds)
     assert after['summary']['requests']-before['summary']['requests'] == len(rows)
     lab.report['phases'].append(facts)
     lab.report.pop('active_phase',None)
@@ -241,22 +253,26 @@ def main():
     parser.add_argument('--trace-sync',action='store_true',help='Trace only owned gateway sync syscalls; requires the I/O diagnostic')
     parser.add_argument('--joint-io-screen',action='store_true',help='Run the owned four-phase short I/O diagnostic; cannot qualify endurance')
     parser.add_argument('--extended-endurance',action='store_true',help='Allow bounded 30-minute external and 60-minute shared-source phases')
+    parser.add_argument('--business-peak',action='store_true',
+                        help='Run only legitimate browser/API traffic and controlled path-deny markers')
     args = parser.parse_args()
     assert not args.trace_sync or args.joint_io_screen,'sync trace requires I/O diagnostic mode'
     assert args.disposable_vm or args.wsl_fixture, 'select the disposable VM or an owned WSL2 fixture'
     assert 1 <= args.waves <= 20
     io_protocol=joint_io_protocol(args.abuse_seconds,args.shared_abuse_seconds,args.extended_endurance,args.wsl_fixture) if args.joint_io_screen else None
     schedule=None if io_protocol else endurance_schedule(args.abuse_seconds,args.shared_abuse_seconds,args.extended_endurance)
-    assert args.abuse_seconds or (args.gateway_cpu_quota == 0 and args.nat_client_buffer_mib == 12)
+    assert not args.business_peak or args.wsl_fixture and not args.abuse_seconds and not args.joint_io_screen
+    assert args.business_peak or args.abuse_seconds or (args.gateway_cpu_quota == 0 and args.nat_client_buffer_mib == 12)
     assert not args.reserve_upload_body or (args.nat_body_rate_kib,args.nat_body_burst_kib) in [(160,4096),(160,5120),(192,5120)]
     assert (args.nat_body_rate_kib,args.nat_body_burst_kib) in [(0,0),(160,2048),(160,3072),(160,4096),(160,5120),(192,5120)], 'unsupported body-rate qualification profile'
-    assert args.abuse_seconds or args.nat_body_rate_kib == 0
+    assert args.business_peak or args.abuse_seconds or args.nat_body_rate_kib == 0
 
     sources = ['qualify-browser-nat.py','browser_proxy.py','joint_fair_lab.py','joint_business_lab.py',
                'm4_joint_business_guest.py','m4_joint_fair_guest.py','m4_joint_domains.php','m4_joint_files.php',
                'm4_business_guest.py','m4_browser_seed.php','joint_upload_data.py','qualify-joint-fairness.py',
                'qualify-joint-abuse.py','m4_joint_abuse_state.php','m4_joint_store_state.php']
     if args.trace_sync:sources.append('sync_trace.py')
+    if args.business_peak:sources.extend(['peak_business.py','joint_io_probe.py'])
     if args.joint_io_screen:sources.extend(['joint_io_probe.py','joint_io_host.ps1'])
     if args.wsl_fixture:
         from wsl_fair_lab import WSLFairLab
@@ -268,6 +284,7 @@ def main():
     lab.report['sync_trace']=args.trace_sync
     lab.fixture['joint_io_screen']=args.joint_io_screen
     lab.report['joint_io_screen']=args.joint_io_screen
+    lab.fixture['business_peak']=args.business_peak
     if io_protocol is not None:
         lab.report['joint_io_protocol']=io_protocol
         lab.report['qualification_performed']=False
@@ -331,7 +348,7 @@ def main():
         shop = 'http://shop.joint.test:'+str(lab.ports['proxy'])
         routes = {key:shop+urlsplit(value).path+('?' +urlsplit(value).query if urlsplit(value).query else '')
                   for key,value in lab.fixture['prestashop']['routes'].items()}
-        workflow = json.loads((lab.repo/'artifacts/m4-business-2be162b6/results-19.json').read_text())
+        workflow = json.loads((lab.fixture_artifacts/'m4-business-2be162b6/results-19.json').read_text())
         invoice = next(case['invoice_id'] for case in workflow['cases'] if case['name']=='create, price and validate invoice')
         _,body = lab.send('dolibarr','control','GET','/api/index.php/invoices/'+str(invoice),
                          headers={'DOLAPIKEY':lab.fixture['dolibarr']['api_key']},validate=lambda status,data:status==200)
@@ -339,6 +356,7 @@ def main():
             erpUsers=users,erpPassword=lab.fixture['dolibarr']['password'],natEmail=email,
             shopPassword=lab.fixture['prestashop']['password'],apiKey=lab.fixture['dolibarr']['api_key'],
             invoiceRef=json.loads(body)['ref'],uploadFixture=str(content),outputDirectory=str(lab.out))
+        lab.business_invoice = (invoice, lab.browser_fixture['invoiceRef'])
         permissive = dict(max_concurrent=32,max_client_concurrent=0,client_requests_per_second=0,
                           client_burst=0,max_client_buffer_mib=0,admission_wait_ms=1000)
         strict = dict(max_concurrent=4,max_client_concurrent=3,client_requests_per_second=2,
@@ -351,7 +369,14 @@ def main():
         if args.nat_body_rate_kib:
             candidate.update(client_body_kib_per_second=args.nat_body_rate_kib,
                              client_body_burst_kib=args.nat_body_burst_kib)
-        if args.abuse_seconds:
+        if args.business_peak:
+            from peak_business import verify_delivery
+            lab.report['business_peak'] = True
+            for name, rate, shared in [('business-baseline', 2, False), ('business-peak', 6, False),
+                                       ('business-shared-source', 6, True)]:
+                phase(lab, proxies, name, candidate, shared, 4, seconds=60, business_rate=rate)
+            lab.report['candidate_browser_passed'] = all(p['browser_passed'] for p in lab.report['phases'])
+        elif args.abuse_seconds:
             lab.report['abuse_endurance'] = True
             lab.report['budgets'] = dict(navigation_p95_ms=5000,wave_p95_ms=20000,file_p95_ms=10000,cpu_percent=80)
             profiles = [('nat-baseline',[], 'attacker'),('nat-erp-abuse',['dolibarr'],'attacker'),
@@ -405,6 +430,11 @@ def main():
         if observer is not None:observer.stop()
         lab.report['completed'] = True
         lab.report['passed'] = all(p.get('resource_evidence_passed',True) for p in lab.report['phases'])
+        if args.business_peak:
+            lab.report['delivery_reconciled'] = verify_delivery(lab.out, lab.records, lab.report)
+            lab.report['passed'] = all(p['business']['passed'] and p['responsiveness_passed']
+                and p['coverage_passed'] and p['resource_budget_passed'] and p['proxy_errors'] == 0
+                and p['latency']['navigation_p95_ms'] <= 2000 for p in lab.report['phases'])
     finally:
         if observer is not None:
             try:observer.stop()

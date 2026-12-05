@@ -220,9 +220,16 @@ account and token access, authenticator recovery and clean restore.
 The operational drill found GO-2026-6859 in the Go 1.27.3 toolchain.
 `2.0.0-preview.4` replaces it with Go 1.27.4 and repeats certificate
 renewal, rule compatibility, event delivery and state recovery on
-the patched Linux image. Continue with representative peak
-workloads and capacity limits on this build.
+the patched Linux image. The joint Dolibarr and PrestaShop runs now
+measure capacity using that image's gateway and collector binaries.
+The first profile retained all security events and exposed both a
+storefront cold-start delay and legitimate upload refusals under
+the earlier body-rate budget. The subsequent 192 KiB/s fixture
+passed baseline, peak, and shared-source load with every upload
+verified and all security events reconciled. Continue with a
+sustained cold-to-warm profile on the intended Linux Compose host.
 [Candidate evidence](JIRO-2.0-LINUX-CANDIDATE.md)
+[Business capacity evidence](JIRO-2.0-BUSINESS-CAPACITY.md)
 
 The independent review covers the connector, policy transforms, extension
 permissions, identity and recovery. A supported release requires resolution
