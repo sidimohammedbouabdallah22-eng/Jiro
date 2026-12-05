@@ -89,7 +89,8 @@ users and 50 storefront visitors behind one client IP. It combined paced
 traffic with browser logins, ERP record updates, cart writes and uploads.
 The run handled 21,124 requests, measured 1.84 seconds for browser
 navigation p95, and reconciled all 360 security events after one recovered
-export failure.
+export failure. A separate one-minute repeat with more frequent browser
+waves measured 2.11 seconds for navigation p95.
 
 The one-minute 300 ERP / 150 storefront step missed its latency and CPU
 targets on the shared four-CPU budget. It passed with separate gateway CPU

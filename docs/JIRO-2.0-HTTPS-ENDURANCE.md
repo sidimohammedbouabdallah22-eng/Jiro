@@ -69,6 +69,14 @@ The test restored the fixture customer note, storefront configuration
 and policy, preserved the order data, and stopped the owned lab.
 Restricted evidence is retained under `m4-business-abuse-89f00d48`.
 
+The pre-publication check repeated the 100/50 workload for one minute,
+with four browser waves spaced 15 seconds apart. All 606 paced operations,
+browser workflows, ten uploads, and twelve security events passed their
+functional checks. The busiest minute reached 46.8% CPU, and browser
+navigation p95 was 2.110 seconds against the two-second target. This
+denser browser schedule missed the latency objective. Evidence is retained
+under `m4-business-abuse-6648ccc9`.
+
 ## 300 ERP and 150 storefront comparison
 
 The shared-budget 60-second midpoint completed all 1,812 paced
