@@ -226,10 +226,15 @@ The first profile retained all security events and exposed both a
 storefront cold-start delay and legitimate upload refusals under
 the earlier body-rate budget. The subsequent 192 KiB/s fixture
 passed baseline, peak, and shared-source load with every upload
-verified and all security events reconciled. Continue with a
-sustained cold-to-warm profile on the intended Linux Compose host.
+verified and all security events reconciled. A subsequent user-scale
+screen passed the modeled 100 ERP and 50 storefront target, including
+one shared address, and passed the 200/100 step. The 400/200 step
+exceeded the CPU and responsiveness budgets and hit PrestaShop's
+admission limit. Continue with a sustained cold-to-warm profile on
+the intended Linux Compose host.
 [Candidate evidence](JIRO-2.0-LINUX-CANDIDATE.md)
 [Business capacity evidence](JIRO-2.0-BUSINESS-CAPACITY.md)
+[Small-business scale evidence](JIRO-2.0-SMALL-BUSINESS-SCALE.md)
 
 The independent review covers the connector, policy transforms, extension
 permissions, identity and recovery. A supported release requires resolution

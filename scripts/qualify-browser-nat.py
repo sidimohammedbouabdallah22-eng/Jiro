@@ -62,14 +62,14 @@ def application_seed(lab, app, payload):
 
 
 def phase(lab, proxies, name, controls, shared, waves, sequential=False,
-          targets=(), seconds=0, attack_lane='attacker', business_rate=0):
+          targets=(), seconds=0, attack_lane='attacker', business_rate=0, user_mix=None):
     config = lab.admin('config')
     for app in config['applications']:
         app['traffic_controls'] = dict(controls)
         reservation = lab.report.get('body_reservations',{}).get(app['application_id'])
         if reservation:
             app['traffic_controls']['client_body_reservation'] = reservation
-        if business_rate:
+        if business_rate or user_mix:
             rules = app['policy'].setdefault('path_access_rules', [])
             marker = dict(id='peak-marker', match='exact', path='/jiro-peak-marker',
                           method='GET', action='deny_log')
@@ -130,6 +130,9 @@ def phase(lab, proxies, name, controls, shared, waves, sequential=False,
     if business_rate:
         from peak_business import business_workers
         threads += business_workers(lab, stop, started + seconds, business_rate, errors)
+    if user_mix:
+        from business_user_load import phase_workers
+        threads += phase_workers(lab, stop, name, *user_mix, seconds, shared, errors)
     for thread in threads:
         thread.start()
     try:
@@ -224,6 +227,10 @@ def phase(lab, proxies, name, controls, shared, waves, sequential=False,
     if business_rate:
         from peak_business import assess_business
         facts['business'] = assess_business(rows, errors, business_rate, seconds)
+    if user_mix:
+        from business_user_load import summary
+        user_rows = (lab.out / (name + '-users.json')).read_bytes()
+        facts.update(user_mix=user_mix, users_sha256=sha(user_rows), users=summary(json.loads(user_rows)))
     assert after['summary']['requests']-before['summary']['requests'] == len(rows)
     lab.report['phases'].append(facts)
     lab.report.pop('active_phase',None)
@@ -255,24 +262,29 @@ def main():
     parser.add_argument('--extended-endurance',action='store_true',help='Allow bounded 30-minute external and 60-minute shared-source phases')
     parser.add_argument('--business-peak',action='store_true',
                         help='Run only legitimate browser/API traffic and controlled path-deny markers')
+    parser.add_argument('--business-scale', action='store_true',
+                        help='Replay a ramp of modeled ERP and storefront users with browser canaries')
     args = parser.parse_args()
+    assert not (args.business_peak and args.business_scale)
+    business = args.business_peak or args.business_scale
     assert not args.trace_sync or args.joint_io_screen,'sync trace requires I/O diagnostic mode'
     assert args.disposable_vm or args.wsl_fixture, 'select the disposable VM or an owned WSL2 fixture'
     assert 1 <= args.waves <= 20
     io_protocol=joint_io_protocol(args.abuse_seconds,args.shared_abuse_seconds,args.extended_endurance,args.wsl_fixture) if args.joint_io_screen else None
     schedule=None if io_protocol else endurance_schedule(args.abuse_seconds,args.shared_abuse_seconds,args.extended_endurance)
-    assert not args.business_peak or args.wsl_fixture and not args.abuse_seconds and not args.joint_io_screen
-    assert args.business_peak or args.abuse_seconds or (args.gateway_cpu_quota == 0 and args.nat_client_buffer_mib == 12)
+    assert not business or args.wsl_fixture and not args.abuse_seconds and not args.joint_io_screen
+    assert business or args.abuse_seconds or (args.gateway_cpu_quota == 0 and args.nat_client_buffer_mib == 12)
     assert not args.reserve_upload_body or (args.nat_body_rate_kib,args.nat_body_burst_kib) in [(160,4096),(160,5120),(192,5120)]
     assert (args.nat_body_rate_kib,args.nat_body_burst_kib) in [(0,0),(160,2048),(160,3072),(160,4096),(160,5120),(192,5120)], 'unsupported body-rate qualification profile'
-    assert args.business_peak or args.abuse_seconds or args.nat_body_rate_kib == 0
+    assert business or args.abuse_seconds or args.nat_body_rate_kib == 0
 
     sources = ['qualify-browser-nat.py','browser_proxy.py','joint_fair_lab.py','joint_business_lab.py',
                'm4_joint_business_guest.py','m4_joint_fair_guest.py','m4_joint_domains.php','m4_joint_files.php',
                'm4_business_guest.py','m4_browser_seed.php','joint_upload_data.py','qualify-joint-fairness.py',
                'qualify-joint-abuse.py','m4_joint_abuse_state.php','m4_joint_store_state.php']
     if args.trace_sync:sources.append('sync_trace.py')
-    if args.business_peak:sources.extend(['peak_business.py','joint_io_probe.py'])
+    if business:sources.extend(['peak_business.py','joint_io_probe.py'])
+    if args.business_scale:sources.append('business_user_load.py')
     if args.joint_io_screen:sources.extend(['joint_io_probe.py','joint_io_host.ps1'])
     if args.wsl_fixture:
         from wsl_fair_lab import WSLFairLab
@@ -284,7 +296,7 @@ def main():
     lab.report['sync_trace']=args.trace_sync
     lab.fixture['joint_io_screen']=args.joint_io_screen
     lab.report['joint_io_screen']=args.joint_io_screen
-    lab.fixture['business_peak']=args.business_peak
+    lab.fixture['business_peak']=business
     if io_protocol is not None:
         lab.report['joint_io_protocol']=io_protocol
         lab.report['qualification_performed']=False
@@ -369,7 +381,14 @@ def main():
         if args.nat_body_rate_kib:
             candidate.update(client_body_kib_per_second=args.nat_body_rate_kib,
                              client_body_burst_kib=args.nat_body_burst_kib)
-        if args.business_peak:
+        if args.business_scale:
+            from business_user_load import controlled_warmup, scale
+            lab.report['business_scale'] = True
+            lab.business_customer = int(next(case['customer_id'] for case in workflow['cases']
+                                    if case['name']=='create, read and edit Unicode customer'))
+            controlled_warmup(lab)
+            scale(lab, phase, proxies, candidate)
+        elif args.business_peak:
             from peak_business import verify_delivery
             lab.report['business_peak'] = True
             for name, rate, shared in [('business-baseline', 2, False), ('business-peak', 6, False),
@@ -430,11 +449,15 @@ def main():
         if observer is not None:observer.stop()
         lab.report['completed'] = True
         lab.report['passed'] = all(p.get('resource_evidence_passed',True) for p in lab.report['phases'])
-        if args.business_peak:
+        if business:
+            from peak_business import verify_delivery
             lab.report['delivery_reconciled'] = verify_delivery(lab.out, lab.records, lab.report)
+        if args.business_peak:
             lab.report['passed'] = all(p['business']['passed'] and p['responsiveness_passed']
                 and p['coverage_passed'] and p['resource_budget_passed'] and p['proxy_errors'] == 0
                 and p['latency']['navigation_p95_ms'] <= 2000 for p in lab.report['phases'])
+        if args.business_scale:
+            lab.report['passed'] = lab.report['target_qualified']
     finally:
         if observer is not None:
             try:observer.stop()

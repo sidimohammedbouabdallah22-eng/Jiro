@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 from joint_business_lab import sha
 
 
-def business_workers(lab, stop, deadline, rate, errors):
+def business_workers(lab, stop, deadline, rate, errors, markers_only=False):
     """Schedule reads on fixed offsets so slow responses cannot inflate offered load."""
     product = urlsplit(lab.browser_fixture['routes']['product'])
     product_path = product.path + ('?' + product.query if product.query else '')
@@ -50,8 +50,9 @@ def business_workers(lab, stop, deadline, rate, errors):
             while due < time.monotonic():
                 due += spacing
 
+    workers = (worker_count,) if markers_only else range(worker_count + 1)
     return [threading.Thread(target=drive, args=(app, worker, worker == worker_count), daemon=True)
-            for app in apps for worker in range(worker_count + 1)]
+            for app in apps for worker in workers]
 
 
 def assess_business(rows, errors, rate, seconds):
