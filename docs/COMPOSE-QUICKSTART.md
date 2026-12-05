@@ -5,6 +5,10 @@ Engine with the Compose v2 plugin, plus curl for the checks below. Building
 from a checkout also requires Docker Buildx. The three demo listeners are
 loopback only, and the gateway runs under UID 10001.
 
+Before choosing a CPU or memory budget for a pilot, review the tested
+mix of application traffic, proxy load and upstream resource use.
+[Business workload and sizing evidence](JIRO-2.0-HTTPS-ENDURANCE.md)
+
 ## Verify and install a packaged preview
 
 For a preview built by the **Package Compose preview** GitHub Actions

@@ -81,6 +81,23 @@ Windows and Linux full checks include 5,193 CRS cases each. Resource pressure,
 latency tails, VM scheduling gaps and same-source contention remain explicit
 findings. Select an operating envelope using representative application traffic.
 
+### Measured business workloads
+
+Jiro `2.0.0-preview.4` passed a 30-minute HTTPS run with Dolibarr and
+PrestaShop in a four-CPU, 4 GiB WSL2 lab. The workload modeled 100 ERP
+users and 50 storefront visitors behind one client IP. It combined paced
+traffic with browser logins, ERP record updates, cart writes and uploads.
+The run handled 21,124 requests, measured 1.84 seconds for browser
+navigation p95, and reconciled all 360 security events after one recovered
+export failure.
+
+The one-minute 300 ERP / 150 storefront step missed its latency and CPU
+targets on the shared four-CPU budget. It passed with separate gateway CPU
+capacity and the same gateway quota, with browser navigation p95 at 1.99
+seconds against a two-second target. Production sizing still requires
+qualification on the intended deployment.
+[HTTPS endurance and CPU comparison](docs/JIRO-2.0-HTTPS-ENDURANCE.md)
+
 The bundled Coraza source contains a documented downstream ASCII-presence
 performance patch. [Patch provenance](third_party/coraza/OPENWAF-UPSTREAM.json)
 and [third-party notices](NOTICE) identify its origin and licensing.
@@ -103,6 +120,8 @@ results alone do not qualify physical power-loss recovery.
 - [Linux operations](docs/LINUX-OPERATIONS.md)
 - [Backup and recovery](docs/BACKUP-RESTORE-UPGRADES.md)
 - [Linux amd64 candidate qualification](docs/JIRO-2.0-LINUX-CANDIDATE.md)
+- [Mixed ERP and storefront load](docs/JIRO-2.0-SMALL-BUSINESS-SCALE.md)
+- [HTTPS endurance and CPU isolation](docs/JIRO-2.0-HTTPS-ENDURANCE.md)
 - [Contributing](CONTRIBUTING.md) and [security reporting](SECURITY.md)
 
 ## Maintainer and licensing

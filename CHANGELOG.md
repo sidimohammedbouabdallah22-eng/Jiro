@@ -3,6 +3,10 @@
 ## Unreleased
 
 - Updated the build toolchain to Go 1.27.4 for GO-2026-6859.
+- Added a reproducible HTTPS business workload and evidence checker. The
+  30-minute 100 ERP / 50 storefront test passed with 21,124 requests.
+  The 300/150 comparison records the shared CPU limit and the isolated
+  gateway result. [Qualification report](docs/JIRO-2.0-HTTPS-ENDURANCE.md)
 
 - Added a Certbot deploy hook to the Linux package. It publishes renewed
   frontend certificates and keys atomically and retains earlier versions
