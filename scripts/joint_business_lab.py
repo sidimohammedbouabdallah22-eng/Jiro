@@ -332,7 +332,15 @@ def resources(raw, begin, end, vcpus=1):
         allocation_cpu = 100*(values[-1]['cpu_usage_usec']-values[0]['cpu_usage_usec'])/1e6/span/vcpus
         result['allocation_cpu_percent'] = allocation_cpu
         result['allocation_memory_peak_bytes'] = max(v['memory_current'] for v in values)
-        result['observed_cpu_percent'] = max(component/vcpus, allocation_cpu)
+        if 'gateway_isolated_cpus' in selected[0]:
+            assert all(s['gateway_isolated_cpus']=='4-6' and s['gateway_cpu_control']['cpu_max']=='250000 100000'
+                       for s in selected)
+            gateway_pool_cpu = sum(result['processes'][name]['cpu_percent'] for name in ('gateway','collector')) / 2.5
+            result['gateway_isolated_cpus'] = '4-6'
+            result['gateway_pool_cpu_percent'] = gateway_pool_cpu
+            result['observed_cpu_percent'] = max(allocation_cpu, gateway_pool_cpu)
+        else:
+            result['observed_cpu_percent'] = max(component/vcpus, allocation_cpu)
     else:
         result['observed_cpu_percent'] = max(component/vcpus, result['guest_busy_percent'])
     result['min_available_kib'] = min(s['host_available_kib'] for s in selected)

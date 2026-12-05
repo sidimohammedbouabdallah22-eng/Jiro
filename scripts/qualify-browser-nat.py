@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import re
 import shlex
+import ssl
 import subprocess
 import threading
 import time
@@ -62,7 +63,8 @@ def application_seed(lab, app, payload):
 
 
 def phase(lab, proxies, name, controls, shared, waves, sequential=False,
-          targets=(), seconds=0, attack_lane='attacker', business_rate=0, user_mix=None):
+          targets=(), seconds=0, attack_lane='attacker', business_rate=0, user_mix=None,
+          browser_interval=15000):
     config = lab.admin('config')
     for app in config['applications']:
         app['traffic_controls'] = dict(controls)
@@ -90,7 +92,7 @@ def phase(lab, proxies, name, controls, shared, waves, sequential=False,
                                      targets=list(targets),seconds=seconds,attack_lane=attack_lane)
     lab.save()
     private = dict(lab.browser_fixture, profile=name, sharedNat=shared, waves=waves,
-                   sequential=sequential, uploads=True, intervalMs=15000)
+                   sequential=sequential, uploads=True, intervalMs=browser_interval)
     private_path = lab.out/(name+'.private.json')
     result_path = lab.out/(name+'-browser.json')
     private_path.write_text(json.dumps(private))
@@ -133,11 +135,18 @@ def phase(lab, proxies, name, controls, shared, waves, sequential=False,
     if user_mix:
         from business_user_load import phase_workers
         threads += phase_workers(lab, stop, name, *user_mix, seconds, shared, errors)
+    if lab.fixture.get('proxy_tls'):
+        from business_user_load import business_writes
+        threads.append(threading.Thread(target=business_writes, args=(lab,stop,name,seconds,errors),daemon=True))
     for thread in threads:
         thread.start()
     try:
+        environment = None
+        if lab.fixture.get('proxy_tls'):
+            import os
+            environment = dict(os.environ, NODE_EXTRA_CA_CERTS=str(lab.out/'proxy-ca.pem'))
         process = subprocess.run(['node',str(source),str(private_path),str(result_path)],
-                                 capture_output=True,text=True,timeout=browser_deadline(seconds))
+                                 capture_output=True,text=True,timeout=browser_deadline(seconds),env=environment)
         browser_seconds = time.monotonic()-started
         time.sleep(max(0,seconds-browser_seconds))
     finally:
@@ -231,7 +240,16 @@ def phase(lab, proxies, name, controls, shared, waves, sequential=False,
         from business_user_load import summary
         user_rows = (lab.out / (name + '-users.json')).read_bytes()
         facts.update(user_mix=user_mix, users_sha256=sha(user_rows), users=summary(json.loads(user_rows)))
-    assert after['summary']['requests']-before['summary']['requests'] == len(rows)
+    delta=after['summary']['requests']-before['summary']['requests']
+    if lab.fixture.get('proxy_tls'):
+        write_rows=(lab.out/(name+'-writes.json')).read_bytes()
+        assert delta>len(rows) and browser['https']
+        carts=sum(bool(session.get('cart_roundtrip')) for wave in browser['waves'] for session in wave['sessions'])
+        facts.update(https=True,proxy_tunnels=sum(proxy.tunnels for proxy in proxies),
+                     gateway_request_delta=delta,unattributed_browser_requests=delta-len(rows),
+                     writes=json.loads(write_rows),writes_sha256=sha(write_rows),storefront_cart_roundtrips=carts)
+    else:
+        assert delta == len(rows)
     lab.report['phases'].append(facts)
     lab.report.pop('active_phase',None)
     lab.save()
@@ -264,9 +282,14 @@ def main():
                         help='Run only legitimate browser/API traffic and controlled path-deny markers')
     parser.add_argument('--business-scale', action='store_true',
                         help='Replay a ramp of modeled ERP and storefront users with browser canaries')
+    parser.add_argument('--business-https-minutes', type=int, choices=[1,30])
+    parser.add_argument('--business-https-midpoint', action='store_true')
+    parser.add_argument('--isolated-gateway', action='store_true')
     args = parser.parse_args()
-    assert not (args.business_peak and args.business_scale)
-    business = args.business_peak or args.business_scale
+    assert sum(bool(option) for option in (args.business_peak,args.business_scale,args.business_https_minutes)) <= 1
+    assert not args.business_https_midpoint or args.business_https_minutes == 1
+    assert not args.isolated_gateway or args.business_https_midpoint and args.gateway_cpu_quota == 250
+    business = args.business_peak or args.business_scale or bool(args.business_https_minutes)
     assert not args.trace_sync or args.joint_io_screen,'sync trace requires I/O diagnostic mode'
     assert args.disposable_vm or args.wsl_fixture, 'select the disposable VM or an owned WSL2 fixture'
     assert 1 <= args.waves <= 20
@@ -284,7 +307,7 @@ def main():
                'qualify-joint-abuse.py','m4_joint_abuse_state.php','m4_joint_store_state.php']
     if args.trace_sync:sources.append('sync_trace.py')
     if business:sources.extend(['peak_business.py','joint_io_probe.py'])
-    if args.business_scale:sources.append('business_user_load.py')
+    if args.business_scale or args.business_https_minutes:sources.append('business_user_load.py')
     if args.joint_io_screen:sources.extend(['joint_io_probe.py','joint_io_host.ps1'])
     if args.wsl_fixture:
         from wsl_fair_lab import WSLFairLab
@@ -297,6 +320,8 @@ def main():
     lab.fixture['joint_io_screen']=args.joint_io_screen
     lab.report['joint_io_screen']=args.joint_io_screen
     lab.fixture['business_peak']=business
+    lab.fixture['proxy_tls']=bool(args.business_https_minutes)
+    lab.fixture['isolated_gateway']=args.isolated_gateway
     if io_protocol is not None:
         lab.report['joint_io_protocol']=io_protocol
         lab.report['qualification_performed']=False
@@ -323,6 +348,12 @@ def main():
             lab.run([lab.vbox,'modifyvm',lab.vm.name,'--cpus','4'])
             cpu_changed = True
         lab.start()
+        scheme='https' if args.business_https_minutes else 'http'
+        if args.business_https_minutes:
+            tls=lab.fixture['tls_public']
+            ca=lab.out/'proxy-ca.pem'
+            ca.write_text(tls['ca'],encoding='ascii')
+            lab.tls_context=ssl.create_default_context(cafile=str(ca))
         if args.joint_io_screen:
             from joint_io_probe import HostObserver
             observer=HostObserver(lab);observer.start()
@@ -341,8 +372,13 @@ def main():
         email = 'nat-'+lab.tag+'@example.invalid'
         seeded = application_seed(lab,'prestashop',dict(email=email,password=lab.fixture['prestashop']['password']))
         lab.report['seeded_nat_customer_id'] = seeded['customer_id']
+        workflow = json.loads((lab.fixture_artifacts/'m4-business-2be162b6/results-19.json').read_text())
+        if args.business_scale or args.business_https_minutes:
+            lab.business_customer = int(next(case['customer_id'] for case in workflow['cases']
+                                    if case['name']=='create, read and edit Unicode customer'))
+        edited = lab.business_customer if args.business_https_minutes else None
         lab.report['store_before'] = fair.store_state(lab)
-        lab.report['customers_before'] = fair.abuse.customer_state(lab)
+        lab.report['customers_before'] = fair.abuse.customer_state(lab, edited)
         prior_files = []
         prior_manifests = {}
         for manifest in args.prior_files:
@@ -356,11 +392,10 @@ def main():
             lab.report['prior_files_verified'] = lab.guest('files',dict(files=prior_files))
         proxies = [BrowserProxy(lab,lane) for lane in ['upload','storefront','attacker','second-attacker']]
         urls = [proxy.start() for proxy in proxies]
-        erp = 'http://erp.joint.test:'+str(lab.ports['proxy'])
-        shop = 'http://shop.joint.test:'+str(lab.ports['proxy'])
+        erp = scheme+'://erp.joint.test:'+str(lab.ports['proxy'])
+        shop = scheme+'://shop.joint.test:'+str(lab.ports['proxy'])
         routes = {key:shop+urlsplit(value).path+('?' +urlsplit(value).query if urlsplit(value).query else '')
                   for key,value in lab.fixture['prestashop']['routes'].items()}
-        workflow = json.loads((lab.fixture_artifacts/'m4-business-2be162b6/results-19.json').read_text())
         invoice = next(case['invoice_id'] for case in workflow['cases'] if case['name']=='create, price and validate invoice')
         _,body = lab.send('dolibarr','control','GET','/api/index.php/invoices/'+str(invoice),
                          headers={'DOLAPIKEY':lab.fixture['dolibarr']['api_key']},validate=lambda status,data:status==200)
@@ -381,11 +416,35 @@ def main():
         if args.nat_body_rate_kib:
             candidate.update(client_body_kib_per_second=args.nat_body_rate_kib,
                              client_body_burst_kib=args.nat_body_burst_kib)
-        if args.business_scale:
+        if args.business_https_minutes:
+            from business_user_load import controlled_warmup, run_replay, summary
+            lab.browser_fixture['certificatePin']=tls['spki']
+            lab.report.update(https_minutes=args.business_https_minutes,tls_ca_sha256=sha(ca.read_bytes()),
+                              isolated_gateway=args.isolated_gateway)
+            controlled_warmup(lab)
+            users=(300,150) if args.business_https_midpoint else (100,50)
+            seconds=60*args.business_https_minutes
+            phase(lab,proxies,'https-business',candidate,True,15 if seconds==1800 else 4,
+                  seconds=seconds,user_mix=users,browser_interval=120000 if seconds==1800 else 15000)
+            facts=lab.report['phases'][-1]
+            if args.business_https_minutes==30:
+                opening=[(i/15,'dolibarr' if i%3 else 'prestashop',i,0) for i in range(150)]
+                errors=[]
+                replay=run_replay(lab,opening,True,'https-opening-wave',threading.Event(),errors,opening_wave=True)
+                data=json.dumps(replay).encode()
+                (lab.out/'https-opening-wave.json').write_bytes(data)
+                lab.report['opening_wave']=dict(users=summary(replay),errors=errors,sha256=sha(data))
+            lab.report['target_qualified']=(all(app['passed'] for app in facts['users'].values())
+                and facts['responsiveness_passed'] and facts['coverage_passed']
+                and facts['resource_budget_passed'] and not facts['errors']
+                and facts['latency']['navigation_p95_ms'] <= 2000 and facts['writes']['restored']
+                and len(facts['writes']['writes'])==args.business_https_minutes
+                and facts['storefront_cart_roundtrips']==facts['waves']
+                and all(app['passed'] for app in lab.report.get('opening_wave',{}).get('users',{}).values()))
+            lab.report['candidate_browser_passed']=facts['browser_passed']
+        elif args.business_scale:
             from business_user_load import controlled_warmup, scale
             lab.report['business_scale'] = True
-            lab.business_customer = int(next(case['customer_id'] for case in workflow['cases']
-                                    if case['name']=='create, read and edit Unicode customer'))
             controlled_warmup(lab)
             scale(lab, phase, proxies, candidate)
         elif args.business_peak:
@@ -433,7 +492,7 @@ def main():
             lab.report['candidate_browser_passed'] = phase(lab,proxies,'nat-candidate',candidate,True,args.waves)
         lab.report['files_verified'] = lab.guest('files',dict(files=lab.files))
         lab.report['store_after'] = fair.store_state(lab)
-        lab.report['customers_after'] = fair.abuse.customer_state(lab)
+        lab.report['customers_after'] = fair.abuse.customer_state(lab,edited)
         assert lab.report['customers_before'] == lab.report['customers_after']
         for key in ['orders','order_detail']:
             assert lab.report['store_before'][key] == lab.report['store_after'][key]
@@ -441,7 +500,8 @@ def main():
         lab.admin('config/apply',dict(config=restore,reason='Restore owned policy after browser/NAT qualification'))
         lab.report['restored_policy'] = lab.admin('config')
         lab.report['final_status'] = lab.drain()
-        assert lab.report['final_status']['summary']['requests'] == len(lab.records)
+        browser_requests=sum(facts.get('unattributed_browser_requests',0) for facts in lab.report['phases'])
+        assert lab.report['final_status']['summary']['requests'] == len(lab.records) + browser_requests
         lab.report['spool_after'] = lab.guest('spool')
         lab.capture()
         for name,digest in lab.report['sources'].items():
@@ -456,7 +516,7 @@ def main():
             lab.report['passed'] = all(p['business']['passed'] and p['responsiveness_passed']
                 and p['coverage_passed'] and p['resource_budget_passed'] and p['proxy_errors'] == 0
                 and p['latency']['navigation_p95_ms'] <= 2000 for p in lab.report['phases'])
-        if args.business_scale:
+        if args.business_scale or args.business_https_minutes:
             lab.report['passed'] = lab.report['target_qualified']
     finally:
         if observer is not None:

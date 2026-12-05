@@ -1,8 +1,12 @@
 """Check modeled-user coverage and loss-aware latency qualification."""
 from collections import Counter
+import json
+from pathlib import Path
+import tempfile
+from types import SimpleNamespace
 import unittest
 
-from business_user_load import schedule, summary
+from business_user_load import business_writes, schedule, summary
 
 
 class BusinessUserLoadTests(unittest.TestCase):
@@ -23,6 +27,30 @@ class BusinessUserLoadTests(unittest.TestCase):
         replay['skipped']['dolibarr'] = 0
         replay['rows'] += [action] * 2
         self.assertTrue(summary(replay)['dolibarr']['passed'])
+
+    def test_customer_note_is_restored_after_a_readback_failure(self):
+        note = 'original note'
+        hide_update = True
+
+        def send(app, label, method, path, body=None, headers=None):
+            nonlocal note
+            self.assertEqual((app, path), ('dolibarr', '/api/index.php/thirdparties/28'))
+            if method == 'PUT':
+                note = json.loads(body)['note_public']
+            observed = 'unexpected' if hide_update and note != 'original note' else note
+            return 200, json.dumps(dict(id=28, note_public=observed)).encode()
+
+        with tempfile.TemporaryDirectory() as output:
+            lab = SimpleNamespace(business_customer=28, browser_fixture={'apiKey': 'mock'},
+                                  tag='test', timing=SimpleNamespace(), out=Path(output), send=send)
+            stop = SimpleNamespace(wait=lambda delay: False)
+            errors = []
+            business_writes(lab, stop, 'unexpected', 60, errors)
+            result = json.loads((lab.out/'unexpected-writes.json').read_bytes())
+            self.assertTrue(result['restored'])
+            self.assertEqual(result['writes'], [])
+            self.assertEqual(errors, ['AssertionError'])
+            self.assertEqual(note, 'original note')
 
 
 if __name__ == '__main__':

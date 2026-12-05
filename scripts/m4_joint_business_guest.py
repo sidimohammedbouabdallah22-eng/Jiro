@@ -1,5 +1,6 @@
 """One gateway, two real owned PHP products, private URLs and reversible setup."""
 import argparse
+import base64
 import hashlib
 import importlib.util
 import io
@@ -94,6 +95,8 @@ def main():
         assert resources in [dict(max_concurrent=16,max_connections=64),dict(max_concurrent=64,max_connections=128)]
         quota=f.get('gateway_cpu_quota_percent',0);assert quota in [0,200,250]
         parallelism=f.get('gateway_gomaxprocs',0);assert parallelism in [0,2,3]
+        isolated=f.get('isolated_gateway',False)
+        assert not isolated or environment_kind=='wsl2' and f.get('proxy_tls') and quota==250 and os.cpu_count()>=7
         root.mkdir(mode=0o755);save(root/'fixture.private.json',f)
         spec=importlib.util.spec_from_file_location('business',args.sources/'m4_business_guest.py');h=importlib.util.module_from_spec(spec);spec.loader.exec_module(h)
         for name in ['dolibarr','prestashop']:
@@ -126,16 +129,40 @@ def main():
         assert digest(root/'waf-server')==f['server_sha256']
         if 'collector_sha256' in f:
             assert digest(root/'event-collector')==f['collector_sha256']
+        scheme = 'https' if f.get('proxy_tls') else 'http'
+        if scheme == 'https':
+            assert environment_kind == 'wsl2'
+            with os.fdopen(os.open(root/'tls-ext.cnf', os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), 'w') as config:
+                config.write('subjectAltName=DNS:erp.joint.test,DNS:shop.joint.test\n'
+                             'basicConstraints=critical,CA:FALSE\nextendedKeyUsage=serverAuth\n'
+                             'keyUsage=critical,digitalSignature,keyEncipherment\n'
+                             'subjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid,issuer\n')
+            ca, cert, key = (root/name for name in ('lab-ca.pem', 'proxy.pem', 'proxy.key'))
+            command(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-days','45',
+                     '-subj','/CN=Jiro isolated workload CA','-addext','keyUsage=critical,keyCertSign,cRLSign',
+                     '-keyout',root/'ca.key','-out',ca])
+            command(['openssl','req','-new','-newkey','rsa:2048','-nodes','-subj','/CN=erp.joint.test',
+                     '-keyout',key,'-out',root/'proxy.csr'])
+            command(['openssl','x509','-req','-in',root/'proxy.csr','-CA',ca,'-CAkey',root/'ca.key',
+                     '-CAcreateserial','-out',cert,'-days','45','-extfile',root/'tls-ext.cnf'])
+            for path in (root/'ca.key',root/'proxy.csr'):
+                path.unlink()
+            key.chmod(0o400)
+            os.chown(key,identity.pw_uid,identity.pw_gid)
+            public_key=command(['openssl','x509','-in',cert,'-pubkey','-noout'])
+            der=subprocess.run(['openssl','pkey','-pubin','-outform','DER'],
+                               input=public_key.encode(),capture_output=True,check=True).stdout
+            f['tls_public']=dict(ca=ca.read_text(),spki=base64.b64encode(hashlib.sha256(der).digest()).decode())
         for name in ['admin-token','event-token']:
             (root/name).write_text(secrets.token_hex(32));(root/name).chmod(0o600)
         f['token']=(root/'admin-token').read_text()
         original=docker_file(f['dolibarr']['containers']['app'],'/var/www/html/conf/conf.php')
         (root/'dolibarr-conf.private.php').write_bytes(original);(root/'dolibarr-conf.private.php').chmod(0o600)
-        new,n=re.subn(r"^\$dolibarr_main_url_root\s*=.*?;",lambda _:"$dolibarr_main_url_root='http://erp.joint.test:"+str(f['ports']['proxy'])+"';",original.decode(),flags=re.M);assert n==1
+        new,n=re.subn(r"^\$dolibarr_main_url_root\s*=.*?;",lambda _:"$dolibarr_main_url_root='"+scheme+"://erp.joint.test:"+str(f['ports']['proxy'])+"';",original.decode(),flags=re.M);assert n==1
         command(['docker','exec','-i',f['dolibarr']['containers']['app'],'php','-r',"file_put_contents('/var/www/html/conf/conf.php',stream_get_contents(STDIN));"],new)
         ps=f['prestashop']['containers']['app'];command(['docker','cp',args.sources/'m4_joint_domains.php',ps+':/tmp/openwaf-joint-domains.php'])
         snapshot=json.loads(command(['docker','exec','-i','-u','www-data',ps,'php','/tmp/openwaf-joint-domains.php'],json.dumps(dict(operation='snapshot'))));save(root/'shop-original.private.json',snapshot)
-        command(['docker','exec','-i','-u','www-data',ps,'php','/tmp/openwaf-joint-domains.php'],json.dumps(dict(operation='set',domain='shop.joint.test:'+str(f['ports']['proxy']))))
+        command(['docker','exec','-i','-u','www-data',ps,'php','/tmp/openwaf-joint-domains.php'],json.dumps(dict(operation='set',domain='shop.joint.test:'+str(f['ports']['proxy']),https=scheme=='https')))
         policies=[]
         for name,host in [('dolibarr','erp.joint.test'),('prestashop','shop.joint.test')]:
             old=json.loads((Path(f[name]['root'])/'state/policy.json').read_text())['applications'][0]
@@ -145,11 +172,16 @@ def main():
             if name=='gateway':
                 argv=argv.replace('-max-concurrent=16 -max-connections=64',
                                   f"-max-concurrent={resources['max_concurrent']} -max-connections={resources['max_connections']}")
+                if scheme == 'https':
+                    argv += f' -tls-cert={cert} -tls-key={key} -tls-hostnames=erp.joint.test,shop.joint.test'
             cpu_limit=f'CPUQuota={quota}%\nCPUQuotaPeriodSec=100ms\n' if name=='gateway' and quota else ''
             if name=='gateway' and parallelism:
                 cpu_limit+='Environment=GOMAXPROCS='+str(parallelism)+'\n'
             if environment_kind=='wsl2':
-                cpu_limit+='Slice=jiro-m4.slice\n'
+                if isolated:
+                    cpu_limit+=f'Slice=jiro-isolated-{tag}.slice\nAllowedCPUs=4-6\n'
+                else:
+                    cpu_limit+='Slice=jiro-m4.slice\n'
             # Type=exec makes start wait for the intended executable. With
             # Type=simple, the environment proof below can observe systemd's
             # child before exec has installed the requested Go parallelism.
@@ -166,6 +198,12 @@ def main():
         assert actual==([f'GOMAXPROCS={parallelism}'.encode()] if parallelism else [])
         f['gateway_cpu_control']['gomaxprocs']=parallelism
         assert f['gateway_cpu_control']['cpu_max']==(f'{quota*1000} 100000' if quota else 'max 100000')
+        if isolated:
+            measurement['isolated_gateway']=True
+            for name in ['gateway','collector']:
+                group=command(['systemctl','show',f['units'][name],'-p','ControlGroup','--value'])
+                assert group.startswith(f'/jiro.slice/jiro-isolated.slice/jiro-isolated-{tag}.slice/')
+                assert Path('/sys/fs/cgroup'+group+'/cpuset.cpus.effective').read_text().strip()=='4-6'
         save(root/'fixture.private.json',f)
         for app in ['dolibarr','prestashop']:
             for kind,container in f[app]['containers'].items():
@@ -261,6 +299,8 @@ def main():
                     row['gateway_cpu_control']=dict(cpu_max=(group/'cpu.max').read_text().strip(),
                         usage_usec=int(cpu['usage_usec']),nr_throttled=int(cpu.get('nr_throttled',0)),
                         throttled_usec=int(cpu.get('throttled_usec',0)))
+                    if m.get('isolated_gateway'):
+                        row['gateway_isolated_cpus']=(group/'cpuset.cpus.effective').read_text().strip()
                 if f.get('joint_io_screen') or f.get('business_peak'):
                     from joint_io_probe import observe_status
                     row['storage_observation']=observe_status(f['ports']['admin'],f['token'])

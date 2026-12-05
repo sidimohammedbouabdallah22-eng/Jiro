@@ -52,11 +52,15 @@ def policy(lab, slots=8, limit=1 << 20, rate=0):
     return actual
 
 
-def customer_state(lab):
+def customer_state(lab, edited_customer=None):
     container = lab.fixture['dolibarr']['containers']['app']
     path = '/tmp/openwaf-abuse-state.php'
     lab.run([*lab.ssh, shlex.join(['sudo', 'docker', 'cp', lab.remote+'/m4_joint_abuse_state.php', container+':'+path])])
-    output = lab.run([*lab.ssh, shlex.join(['sudo', 'docker', 'exec', '-u', 'www-data', container, 'php', path])]).stdout
+    command=['sudo', 'docker', 'exec', '-u', 'www-data', container, 'php', path]
+    if edited_customer is not None:
+        assert type(edited_customer) is int and edited_customer > 0
+        command.append(str(edited_customer))
+    output = lab.run([*lab.ssh, shlex.join(command)]).stdout
     return json.loads(output.split('OPENWAF_ABUSE_STATE:')[1])
 
 

@@ -184,6 +184,55 @@ def phase_workers(lab, stop, name, erp_users, shop_users, seconds, shared, error
     return workers
 
 
+def business_writes(lab, stop, name, seconds, errors):
+    """Update one disposable customer note and verify it through a separate read."""
+    path = f'/api/index.php/thirdparties/{lab.business_customer}'
+    headers = {'DOLAPIKEY': lab.browser_fixture['apiKey']}
+    lab.timing.role = 'erp-write'
+    evidence = []
+
+    def read(note):
+        status, body = lab.send('dolibarr', name, 'GET', path, headers=headers)
+        assert status == 200
+        customer = json.loads(body)
+        assert int(customer['id']) == lab.business_customer
+        value = customer.get('note_public') or ''
+        if note is not None:
+            assert note == value
+        return value
+
+    def write(note):
+        status, _ = lab.send('dolibarr', name, 'PUT', path,
+                             body=json.dumps(dict(note_public=note)).encode(), headers=headers)
+        assert status == 200
+
+    original = None
+    try:
+        original = read(None)
+        epoch = time.monotonic()
+        for index in range(0, seconds, 60):
+            if stop.wait(max(0, epoch + index + 10 - time.monotonic())):
+                break
+            start = time.perf_counter()
+            note = f'Isolated Jiro capacity check {lab.tag} {index}'
+            write(note)
+            read(note)
+            evidence.append(dict(index=index // 60, readback_verified=True,
+                                 elapsed_ms=(time.perf_counter() - start) * 1000))
+    except Exception as error:
+        errors.append(type(error).__name__)
+    finally:
+        restored = False
+        if original is not None:
+            try:
+                write(original)
+                read(original)
+                restored = True
+            except Exception as error:
+                errors.append(type(error).__name__)
+        (lab.out / (name + '-writes.json')).write_text(json.dumps(dict(writes=evidence, restored=restored)))
+
+
 def scale(lab, phase, proxies, controls):
     profiles = [
         ('scale-half', 50, 25, False),

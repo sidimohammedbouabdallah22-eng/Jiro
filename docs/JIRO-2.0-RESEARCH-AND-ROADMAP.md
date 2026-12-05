@@ -230,11 +230,15 @@ verified and all security events reconciled. A subsequent user-scale
 screen passed the modeled 100 ERP and 50 storefront target, including
 one shared address, and passed the 200/100 step. The 400/200 step
 exceeded the CPU and responsiveness budgets and hit PrestaShop's
-admission limit. Continue with a sustained cold-to-warm profile on
-the intended Linux Compose host.
+admission limit. The 100/50 HTTPS workload then passed a 30-minute
+WSL2 run with authenticated browser, write and upload workflows.
+The 300/150 HTTPS step passed for one minute with an independent
+gateway CPU allocation and a narrow navigation-latency margin.
+Repeat both profiles on the intended Linux Compose host.
 [Candidate evidence](JIRO-2.0-LINUX-CANDIDATE.md)
 [Business capacity evidence](JIRO-2.0-BUSINESS-CAPACITY.md)
 [Small-business scale evidence](JIRO-2.0-SMALL-BUSINESS-SCALE.md)
+[HTTPS endurance evidence](JIRO-2.0-HTTPS-ENDURANCE.md)
 
 The independent review covers the connector, policy transforms, extension
 permissions, identity and recovery. A supported release requires resolution

@@ -2,6 +2,8 @@
 import hashlib
 import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import select
+import socket
 import threading
 import time
 from urllib.parse import urlsplit
@@ -17,6 +19,7 @@ class BrowserProxy:
         self.slots = threading.BoundedSemaphore(64)
         self.condition = threading.Condition()
         self.active = 0
+        self.tunnels = 0
         self.saturated = 0
         owner = self
 
@@ -42,12 +45,39 @@ class BrowserProxy:
                     owner.blocked.append(dict(profile=owner.profile, host=target.hostname))
                     self.deny(403)
                     return
+                if lab.fixture.get('proxy_tls'):
+                    with owner.condition:
+                        owner.tunnels += 1
+                    try:
+                        with socket.create_connection(('127.0.0.1', lab.lanes[owner.lane_name]['port']), 10) as upstream:
+                            upstream.settimeout(30)
+                            self.send_response(200, 'Connection established')
+                            self.end_headers()
+                            self.wfile.flush()
+                            while True:
+                                ready, _, _ = select.select([self.connection, upstream], [], [], 30)
+                                if not ready:
+                                    break
+                                for source in ready:
+                                    data = source.recv(65536)
+                                    if not data:
+                                        return
+                                    destination = upstream if source == self.connection else self.connection
+                                    destination.sendall(data)
+                    except OSError:
+                        pass
+                    finally:
+                        self.close_connection = True
+                    return
                 self.tunnel_origin = 'http://' + self.path
                 self.send_response(200,'Connection established')
                 self.end_headers()
                 self.close_connection = False
 
             def forward(self):
+                if lab.fixture.get('proxy_tls'):
+                    self.deny(403)
+                    return
                 target = urlsplit(self.path)
                 if not target.scheme and hasattr(self,'tunnel_origin'):
                     target = urlsplit(self.tunnel_origin + self.path)

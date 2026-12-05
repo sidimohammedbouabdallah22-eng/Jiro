@@ -42,9 +42,15 @@ async function main() {
   const secrets = [f.erpPassword, f.shopPassword, f.apiKey];
   const clean = value => secrets.reduce((text, secret) => text.split(secret).join('[REDACTED]'), String(value));
   const allowed = new Set(['erp.joint.test', 'shop.joint.test']);
+  const browserArgs = ['--disable-background-networking', '--proxy-bypass-list=<-loopback>'];
+  if (f.certificatePin) {
+    assert.match(f.certificatePin, /^[A-Za-z0-9+/]{43}=$/);
+    browserArgs.push('--ignore-certificate-errors-spki-list=' + f.certificatePin);
+    report.https = true;
+  }
   const browser = await chromium.launch({
     executablePath: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', headless: true,
-    args: ['--disable-background-networking', '--proxy-bypass-list=<-loopback>'],
+    args: browserArgs,
   });
   report.browser_version = browser.version();
   const bytes = await fs.readFile(f.uploadFixture);
@@ -156,6 +162,21 @@ async function main() {
         await navigate(f.routes.product, 'product');
         assert.ok((await page.locator('body').innerText()).includes('OpenWAF Qualification Product'));
         await navigate(f.routes.product, 'warm-product');
+        if (f.certificatePin && user.login === f.natEmail) {
+          await navigate(f.routes.cart, 'cart-before');
+          const quantity = page.locator('input.js-cart-line-product-quantity');
+          assert.equal(await quantity.count(), 0);
+          await navigate(f.routes.product, 'cart-product');
+          await page.locator('[data-button-action="add-to-cart"]').first().click();
+          await page.locator('#blockcart-modal').waitFor({ state: 'visible' });
+          await navigate(f.routes.cart, 'cart-after-add');
+          assert.equal(await quantity.first().inputValue(), '1');
+          await page.locator('a[data-link-action="delete-from-cart"]').first().click();
+          await quantity.first().waitFor({ state: 'detached' });
+          await navigate(f.routes.cart, 'cart-after-delete');
+          assert.equal(await quantity.count(), 0);
+          facts.cart_roundtrip = true;
+        }
       }
       const cookies = await context.cookies(origin);
       facts.cookie_fingerprints = cookies.map(cookie => ({ name: cookie.name, sha256: hash(Buffer.from(cookie.value)) }));

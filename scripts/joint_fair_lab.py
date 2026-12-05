@@ -70,9 +70,15 @@ class FairLab(Lab):
         row=dict(app=app,label=label,sequence=getattr(self.timing,'sequence',None),lane=lane_name,peer=lane['peer'],
                  role=getattr(self.timing,'role','control'),start_delay_ms=(start-due)*1000,
                  request_bytes=len(body or b''),request_sha256=sha(body or b''),status=0,valid=False)
-        c=http.client.HTTPConnection('127.0.0.1',lane['port'],timeout=45)
+        host = ('erp' if app == 'dolibarr' else 'shop') + '.joint.test'
+        if self.fixture.get('proxy_tls'):
+            c = http.client.HTTPSConnection(host, lane['port'], timeout=45, context=self.tls_context)
+            c._create_connection = lambda address, timeout, source_address: socket.create_connection(
+                ('127.0.0.1', address[1]), timeout, source_address)
+        else:
+            c = http.client.HTTPConnection('127.0.0.1', lane['port'], timeout=45)
         try:
-            c.request(method,path,body,{'Host':('erp' if app=='dolibarr' else 'shop')+'.joint.test:'+str(self.ports['proxy']),
+            c.request(method,path,body,{'Host':host+':'+str(self.ports['proxy']),
                       'Content-Type':'application/json','User-Agent':'OpenWAF owned sustained fairness qualification',**(headers or {})})
             r=c.getresponse();data=r.read((2<<20)+1);assert len(data)<=2<<20
             row.update(status=r.status,response_bytes=len(data),response_sha256=sha(data),request_id=r.getheader('X-OpenWAF-Request-ID'))
