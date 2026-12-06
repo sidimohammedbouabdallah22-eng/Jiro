@@ -32,6 +32,19 @@ identify the downstream patch. The update tool refuses a different engine pin
 until the patch is rebased and reviewed. This is a maintenance obligation and a
 proposed ADR awaiting independent/maintainer review, not an upstream release.
 
+## Guard regression coverage
+
+The Linux Verify workflow runs the guard's deterministic checks with the
+optimization disabled, then checks the enabled build and runs a 30-second
+differential fuzz check against Go's original matcher. The guard may allow
+extra values through to the original matcher. The test fails if the guard
+rejects a value that the original matcher would accept. CI runs these checks
+inside the Coraza module with `GOWORK=off` because the vendored workspace
+references upstream example and test modules outside the shipped snapshot.
+
+These checks protect the matching invariant. The CPU and latency limits still
+need measurement on the selected pilot host, including the Unicode fallback.
+
 ## Isolated inspection measurements
 
 Native Ubuntu 24.04 amd64, one vCPU, 4 GiB, AMD Ryzen 5 5600G exposed by VirtualBox;
@@ -61,6 +74,38 @@ GOMAXPROCS=1 ./gateway.test -test.run='^$' \
   -test.bench=BenchmarkJSONInspection -test.benchtime=3x \
   -test.cpuprofile=inspection.cpu
 ```
+
+### Localized document metadata
+
+The 5 December follow-up compared ASCII and directly encoded UTF-8 document
+metadata within same-sized JSON bodies. This used full CRS, Go 1.27.4 on
+Windows amd64 on a Ryzen 5 5600G, and three timed iterations per case with
+`GOMAXPROCS=1`. It measured inspection in-process without a browser, network,
+origin or database. The fixtures passed inspection in both builds.
+
+| JSON body | ASCII, guard on / off | UTF-8, guard on / off |
+|---|---:|---:|
+| 64 KiB | 0.203 s / 0.364 s | 0.325 s / 0.361 s |
+| 256 KiB | 0.777 s / 1.569 s | 1.272 s / 1.459 s |
+| 900 KiB | 2.754 s / 4.928 s | 4.611 s / 5.018 s |
+
+At 900 KiB the localized fixture took 67% longer with the guard enabled than
+the same-sized ASCII fixture. The guard still helped other regex evaluations
+within the localized transaction. The 4.611 s measurement is for a synthetic
+large JSON body. It cannot predict browser p95 or the capacity of a Linux
+deployment. The existing Dolibarr file upload encodes its CSV as base64. The
+business workload also sends a short localized customer note as direct UTF-8
+and verifies the application readback and restoration.
+
+The same 900 KiB pair was repeated with Linux amd64 binaries in the owned
+WSL2 guest on the same desktop. Both builds used Go 1.27.4, `GOMAXPROCS=1`,
+guest CPU 4 and three timed iterations. With the guard enabled, ASCII took
+2.751 s/op and UTF-8 took 4.526 s/op. With the guard disabled, they took
+4.936 and 5.099 s/op respectively. Both builds passed inspection. The result
+confirms the gap in this Linux guest and leaves native pilot sizing open.
+
+Run `go test ./internal/gateway -run '^$' -bench '^BenchmarkDocumentMetadataInspection$' -benchtime 3x`
+with `GOMAXPROCS=1`, then repeat with `-tags openwaf.no_ascii_guard`.
 
 ## CPU-heavy application competition
 

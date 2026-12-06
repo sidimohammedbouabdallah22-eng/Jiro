@@ -100,6 +100,7 @@ type Gateway struct {
 	administrationCertificates               atomic.Pointer[certificates.Manager]
 	audit                                    *adminaudit.Journal
 	eventStore                               *eventstore.Store
+	feedback                                 *feedbackCollector
 	budget                                   *resourceBudget
 	engineFactory                            func(Config) (coraza.WAF, error)
 	trafficTraceRows                         int
@@ -149,6 +150,8 @@ type Options struct {
 	Resources         ResourceLimits
 	EventStore        eventstore.Options
 	DisableEventStore bool
+	Feedback          bool
+	ReleaseVersion    string
 	TrafficTraceRows  int
 }
 
@@ -300,6 +303,14 @@ func NewWithOptions(path string, options Options) (*Gateway, error) {
 			_ = g.eventStore.Close(context.Background())
 		}
 		return nil, errors.New("audit export requires administration auditing")
+	}
+	if options.Feedback {
+		g.feedback, err = openFeedback(path+".feedback.json", options.ReleaseVersion)
+		if err != nil {
+			log.Print("Jiro feedback collection is unavailable; check local feedback state")
+		} else {
+			go g.feedback.run(g)
+		}
 	}
 	success = true
 	g.startOverloadWorker()
@@ -968,6 +979,9 @@ func (g *Gateway) recordDecision(e Event, replay *offlineReplayRequest) {
 
 func (g *Gateway) record(e Event) {
 	g.mu.Lock()
+	if g.feedback != nil {
+		g.feedback.pending.observe(e)
+	}
 	g.total++
 	minute := time.Now().Unix() / 60
 	b := &g.buckets[minute%60]
@@ -1046,6 +1060,10 @@ func (g *Gateway) Close(ctx context.Context) {
 			}
 			close(g.rollupStop)
 			<-g.rollupDone
+			if g.feedback != nil {
+				close(g.feedback.stop)
+				<-g.feedback.done
+			}
 			defer close(g.closeDone)
 			flushContext, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added [local feedback collection](docs/LOCAL-FEEDBACK.md) for 7-day and
+  30-day aggregate reports, with administrator preview and download.
+- Included checksummed pilot preflight tools in Compose preview bundles.
 - Updated the build toolchain to Go 1.27.4 for GO-2026-6859.
 - Added a reproducible HTTPS business workload and evidence checker. The
   30-minute 100 ERP / 50 storefront test passed with 21,124 requests.

@@ -35,6 +35,7 @@ troubleshooting and a verified backup.
 - Scoped rule exceptions, policy validation, revision history and rollback.
 - Local roles, scoped automation tokens, MFA, passkeys and optional OIDC sign-in.
 - Durable security events, acknowledged export and administration auditing.
+- Optional [local feedback reports](docs/LOCAL-FEEDBACK.md) with administrator preview and download.
 - Optional [webhook notifications for blocked requests](docs/NOTIFICATIONS.md).
 - Optional [observe-only CrowdSec IP reputation](docs/IP-REPUTATION.md).
 - Optional [review of routes discovered from Docker Compose labels](docs/DOCKER-DISCOVERY.md).

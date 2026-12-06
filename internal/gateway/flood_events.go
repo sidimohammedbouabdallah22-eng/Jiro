@@ -44,6 +44,9 @@ type rejectionKey struct {
 func (g *Gateway) recordOverload(e Event, refusal rateRefusal) {
 	e = boundedEvent(e)
 	g.mu.Lock()
+	if g.feedback != nil {
+		g.feedback.pending.observe(e)
+	}
 	g.total++
 	g.securitySeen++
 	if e.Action == "unrouted" {

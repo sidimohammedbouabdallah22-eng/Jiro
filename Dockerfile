@@ -7,7 +7,8 @@ RUN go mod download
 COPY cmd/ cmd/
 COPY internal/ internal/
 COPY ui/ ui/
-RUN go build -trimpath -o /out/waf-server ./cmd/waf-server && \
+ARG JIRO_VERSION=development
+RUN go build -trimpath -ldflags "-X main.releaseVersion=${JIRO_VERSION}" -o /out/waf-server ./cmd/waf-server && \
     go build -trimpath -o /out/waf-admin ./cmd/waf-admin && \
     go build -trimpath -o /out/event-collector ./cmd/event-collector
 

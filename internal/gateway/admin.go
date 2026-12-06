@@ -163,6 +163,8 @@ func newAdmin(g *Gateway, token string, authentication *authenticationRuntime, s
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 		_, _ = io.WriteString(w, g.metricsText())
 	})
+	mux.HandleFunc("GET /api/v1/feedback", a.feedbackReport)
+	mux.HandleFunc("POST /api/v1/feedback/confirm", a.confirmFeedback)
 	mux.HandleFunc("POST /api/v1/login", a.login)
 	mux.HandleFunc("POST /api/v1/logout", func(w http.ResponseWriter, r *http.Request) {
 		a.mu.Lock()

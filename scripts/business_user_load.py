@@ -184,6 +184,10 @@ def phase_workers(lab, stop, name, erp_users, shop_users, seconds, shared, error
     return workers
 
 
+def localized_customer_note(tag, elapsed_seconds):
+    return f'Bon de livraison pour Société Érable {tag} {elapsed_seconds}'
+
+
 def business_writes(lab, stop, name, seconds, errors):
     """Update one disposable customer note and verify it through a separate read."""
     path = f'/api/index.php/thirdparties/{lab.business_customer}'
@@ -202,8 +206,11 @@ def business_writes(lab, stop, name, seconds, errors):
         return value
 
     def write(note):
+        # Send direct UTF-8 so the WAF inspects the same international text
+        # that the application stores and returns.
+        body = json.dumps(dict(note_public=note), ensure_ascii=False).encode('utf-8')
         status, _ = lab.send('dolibarr', name, 'PUT', path,
-                             body=json.dumps(dict(note_public=note)).encode(), headers=headers)
+                             body=body, headers=headers)
         assert status == 200
 
     original = None
@@ -214,7 +221,7 @@ def business_writes(lab, stop, name, seconds, errors):
             if stop.wait(max(0, epoch + index + 10 - time.monotonic())):
                 break
             start = time.perf_counter()
-            note = f'Isolated Jiro capacity check {lab.tag} {index}'
+            note = localized_customer_note(lab.tag, index)
             write(note)
             read(note)
             evidence.append(dict(index=index // 60, readback_verified=True,

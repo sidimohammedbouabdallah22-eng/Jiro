@@ -97,6 +97,8 @@ def main():
         parallelism=f.get('gateway_gomaxprocs',0);assert parallelism in [0,2,3]
         isolated=f.get('isolated_gateway',False)
         assert not isolated or environment_kind=='wsl2' and f.get('proxy_tls') and quota==250 and os.cpu_count()>=7
+        compose_image=f.get('compose_image')
+        assert not compose_image or environment_kind=='wsl2' and f.get('proxy_tls') and quota==250 and parallelism==3
         root.mkdir(mode=0o755);save(root/'fixture.private.json',f)
         spec=importlib.util.spec_from_file_location('business',args.sources/'m4_business_guest.py');h=importlib.util.module_from_spec(spec);spec.loader.exec_module(h)
         for name in ['dolibarr','prestashop']:
@@ -168,12 +170,16 @@ def main():
             old=json.loads((Path(f[name]['root'])/'state/policy.json').read_text())['applications'][0]
             old.update(hosts=[host],traffic_controls=dict(max_concurrent=8));policies.append(old)
         save(state/'policy.json',dict(schema_version=2,revision=1,applications=policies));os.chown(state/'policy.json',identity.pw_uid,identity.pw_gid)
+        compose_commands={}
         for name,argv,mem in [('collector',f"{root}/event-collector -listen=127.0.0.1:{f['ports']['collector']} -db={state}/collector.db -db-mib=128 -token-file=${{CREDENTIALS_DIRECTORY}}/event-token",192),('gateway',f"{root}/waf-server -config={state}/policy.json -event-db={state}/events.db -event-db-mib=128 -event-rows=10000 -event-export-rows=10000 -event-export-url=http://127.0.0.1:{f['ports']['collector']}/v1/events -event-export-token-file=${{CREDENTIALS_DIRECTORY}}/event-token -admin-token-file=${{CREDENTIALS_DIRECTORY}}/admin-token -listen=127.0.0.1:{f['ports']['proxy']} -admin=127.0.0.1:{f['ports']['admin']} -max-concurrent=16 -max-connections=64 -buffer-mib=64 -request-timeout=30s",512)]:
             if name=='gateway':
                 argv=argv.replace('-max-concurrent=16 -max-connections=64',
                                   f"-max-concurrent={resources['max_concurrent']} -max-connections={resources['max_connections']}")
                 if scheme == 'https':
                     argv += f' -tls-cert={cert} -tls-key={key} -tls-hostnames=erp.joint.test,shop.joint.test'
+            if compose_image:
+                compose_commands[name]=(argv,mem)
+                continue
             cpu_limit=f'CPUQuota={quota}%\nCPUQuotaPeriodSec=100ms\n' if name=='gateway' and quota else ''
             if name=='gateway' and parallelism:
                 cpu_limit+='Environment=GOMAXPROCS='+str(parallelism)+'\n'
@@ -186,14 +192,24 @@ def main():
             # Type=simple, the environment proof below can observe systemd's
             # child before exec has installed the requested Go parallelism.
             Path('/etc/systemd/system/'+f['units'][name]).write_text(f'[Service]\nType=exec\nUser=openwaf\nGroup=openwaf\nLoadCredential=admin-token:{root}/admin-token\nLoadCredential=event-token:{root}/event-token\nExecStart={argv}\nProtectSystem=strict\nPrivateTmp=yes\nNoNewPrivileges=yes\nReadWritePaths={state}\nMemoryMax={mem}M\nTasksMax=256\n{cpu_limit}')
-        save(root/'fixture.private.json',f);command(['systemctl','daemon-reload']);command(['systemctl','start',f['units']['collector'],f['units']['gateway']])
-        for name in ['gateway','collector']:
-            assert command(['systemctl','show',f['units'][name],'-p','Type','--value'])=='exec'
+        save(root/'fixture.private.json',f)
         measurement=dict(cgroups={},units={name:f['units'][name] for name in ['gateway','collector']})
-        group=command(['systemctl','show',f['units']['gateway'],'-p','ControlGroup','--value'])
+        if compose_image:
+            assert Path(compose_image['path'])==args.sources/'compose-image.tar.gz'
+            assert digest(Path(compose_image['path']))==compose_image['sha256']
+            import owned_compose_business
+            f['compose_proof']=owned_compose_business.start(root,f,compose_commands,compose_image,command)
+            pids={name:record['pid'] for name,record in f['compose_proof'].items()}
+            measurement['pids']=pids
+        else:
+            command(['systemctl','daemon-reload']);command(['systemctl','start',f['units']['collector'],f['units']['gateway']])
+            for name in ['gateway','collector']:
+                assert command(['systemctl','show',f['units'][name],'-p','Type','--value'])=='exec'
+            pids={name:int(command(['systemctl','show',f['units'][name],'-p','MainPID','--value'])) for name in ['gateway','collector']}
+        group=Path(f"/proc/{pids['gateway']}/cgroup").read_text().strip().split('::')[1]
         measurement['gateway_cgroup']='/sys/fs/cgroup'+group
         f['gateway_cpu_control']=dict(quota_percent=quota,cpu_max=Path(measurement['gateway_cgroup']+'/cpu.max').read_text().strip())
-        pid=int(command(['systemctl','show',f['units']['gateway'],'-p','MainPID','--value']))
+        pid=pids['gateway']
         actual=[value for value in Path(f'/proc/{pid}/environ').read_bytes().split(b'\0') if value.startswith(b'GOMAXPROCS=')]
         assert actual==([f'GOMAXPROCS={parallelism}'.encode()] if parallelism else [])
         f['gateway_cpu_control']['gomaxprocs']=parallelism
@@ -201,7 +217,7 @@ def main():
         if isolated:
             measurement['isolated_gateway']=True
             for name in ['gateway','collector']:
-                group=command(['systemctl','show',f['units'][name],'-p','ControlGroup','--value'])
+                group=Path(f"/proc/{pids[name]}/cgroup").read_text().strip().split('::')[1]
                 assert group.startswith(f'/jiro.slice/jiro-isolated.slice/jiro-isolated-{tag}.slice/')
                 assert Path('/sys/fs/cgroup'+group+'/cpuset.cpus.effective').read_text().strip()=='4-6'
         save(root/'fixture.private.json',f)
@@ -245,12 +261,13 @@ def main():
         assert result['completed'] and result['file_verified'] and result['stopped_by']=='request'
         print(json.dumps(dict(result=result,unit_stopped=True)));return
     if args.operation=='spool':
-        pid=int(command(['systemctl','show',f['units']['gateway'],'-p','MainPID','--value']));tmp=Path(f'/proc/{pid}/root/tmp')
+        pid=f['compose_proof']['gateway']['pid'] if f.get('compose_image') else int(command(['systemctl','show',f['units']['gateway'],'-p','MainPID','--value']))
+        tmp=Path(f'/proc/{pid}/root/tmp')
         paths=[path for pattern in ['body*','crzmp*'] for path in tmp.glob(pattern) if path.is_file()]
         print(json.dumps(dict(files=len(paths),bytes=sum(p.stat().st_size for p in paths),open_fds=len(list(Path(f'/proc/{pid}/fd').iterdir())))))
     elif args.operation=='monitor':
         os.umask(0o077);m=json.loads((root/'measurement.json').read_text());ticks=os.sysconf('SC_CLK_TCK')
-        pids={name:int(command(['systemctl','show',unit,'-p','MainPID','--value'])) for name,unit in m['units'].items()}
+        pids=m.get('pids') or {name:int(command(['systemctl','show',unit,'-p','MainPID','--value'])) for name,unit in m['units'].items()}
         image_key=None
         image_sha=None
         with (root/'resources.jsonl').open('a',buffering=1) as stream:
@@ -321,7 +338,12 @@ def main():
         if f.get('sync_trace_start'):
             import sync_trace
             traced=sync_trace.stop(root,f,command)
-        command(['systemctl','stop',f['units']['monitor'],f['units']['gateway'],f['units']['collector']])
+        if f.get('compose_image'):
+            from owned_compose_business import compose
+            command(['systemctl','stop',f['units']['monitor']])
+            compose(root,command,'stop','gateway','collector')
+        else:
+            command(['systemctl','stop',f['units']['monitor'],f['units']['gateway'],f['units']['collector']])
         for name in ['events.db','collector.db']:require_cold_database(root/'state'/name)
         archive=root/'databases.tar';assert not archive.exists()
         with tarfile.open(archive,'w') as tar:
@@ -343,7 +365,13 @@ def main():
         print(json.dumps(capture))
     else:
         for unit in f.get('units',{}).values():command(['systemctl','stop',unit],check=False)
+        if f.get('compose_image') and (root/'business-compose.json').exists():
+            from owned_compose_business import compose
+            compose(root,command,'down')
+            assert not compose(root,command,'ps','--all','--quiet')
         restored=restore(root,f)
+        if f.get('compose_image'):
+            restored['compose_removed']=True
         for app in ['dolibarr','prestashop']:
             for unit in f[app]['units'].values():command(['systemctl','stop',unit],check=False)
             command(['docker','stop',*f[app]['containers'].values()])

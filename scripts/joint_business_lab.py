@@ -183,6 +183,8 @@ class Lab:
         self.run([*self.ssh, 'mkdir -m 700 ' + self.remote])
         self.run([*self.scp, *(self.out/'source').iterdir(), 'qualifier@127.0.0.1:'+self.remote+'/'])
         self.run([*self.scp, self.package, 'qualifier@127.0.0.1:'+self.fixture['package']])
+        if self.fixture.get('compose_image'):
+            self.run([*self.scp,self.compose_archive,'qualifier@127.0.0.1:'+self.fixture['compose_image']['path']])
         self.attempted = True
         self.fixture = self.guest('setup', self.fixture)
         self.report['backend_keepalive_directives']=self.fixture.get('backend_keepalive_directives',{})
@@ -191,6 +193,8 @@ class Lab:
         if 'sync_trace_start' in self.fixture:self.report['sync_trace_start']=self.fixture['sync_trace_start']
         self.report['guest_clocksource']=self.fixture['guest_clocksource']
         self.report['guest_kernel']=self.fixture['guest_kernel']
+        if 'compose_proof' in self.fixture:
+            self.report['compose_proof']=self.fixture['compose_proof']
         if 'allocation_profile' in self.fixture:
             self.report['allocation_profile']=self.fixture['allocation_profile']
         self.private.write_text(json.dumps(self.fixture))

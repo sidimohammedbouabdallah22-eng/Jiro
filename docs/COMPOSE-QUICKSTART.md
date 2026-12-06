@@ -44,6 +44,9 @@ built with Go 1.27.3 contain the affected standard library.
 Run the remaining Compose examples with `-p jiro-preview` throughout
 when using the packaged preview.
 
+For an approved trial, see [local feedback reports](LOCAL-FEEDBACK.md)
+for opt-in collection and administrator preview/download.
+
 ## Start the demo
 
 If building the demo from a Jiro checkout on the Linux host:

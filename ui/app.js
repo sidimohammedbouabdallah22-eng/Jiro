@@ -1006,6 +1006,7 @@ function permissions() {
   $("#identity-label").textContent =
     `${currentUser.username || "Bootstrap"} · ${currentUser.role}`;
   $("#accounts-panel").hidden = currentUser.role !== "administrator" || currentUser.mfa_enrollment_required;
+  $("#feedback-panel").hidden = currentUser.role !== "administrator" || !!currentUser.access || currentUser.mfa_enrollment_required;
   $("#open-staged-policy").hidden = !canStagePolicy();
   $("#temporary-blocks-panel").hidden = !canManageTemporaryBlocks();
   $("#password-panel").hidden = currentUser.bootstrap || currentUser.mfa_enrollment_required;
@@ -2594,6 +2595,49 @@ $("#export-config").addEventListener("click", async () => {
     download("openwaf-policy.json", await api("config"));
   } catch (e) {
     notice(e.message, true);
+  }
+});
+function clearFeedbackPreview() {
+  $("#feedback-preview").value = "";
+  $("#feedback-preview").hidden = true;
+  $("#download-feedback").disabled = true;
+}
+$("#feedback-days").addEventListener("change", clearFeedbackPreview);
+$("#preview-feedback").addEventListener("click", async (event) => {
+  const button = event.currentTarget;
+  const days = $("#feedback-days").value;
+  clearFeedbackPreview();
+  button.disabled = true;
+  try {
+    const report = await api(`feedback?days=${days}`);
+    if ($("#feedback-days").value !== days || $("#feedback-panel").hidden) return;
+    $("#feedback-preview").value = JSON.stringify(report, null, 2);
+    $("#feedback-preview").hidden = false;
+    $("#download-feedback").disabled = false;
+    $("#feedback-status").textContent = `Report covers ${report.days_with_observations} observed days.`;
+  } catch (error) {
+    $("#feedback-status").textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+$("#download-feedback").addEventListener("click", () => {
+  const report = JSON.parse($("#feedback-preview").value);
+  download(`jiro-feedback-${report.window_days}d.json`, report);
+});
+$("#feedback-confirm-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = event.submitter;
+  button.disabled = true;
+  try {
+    await api("feedback/confirm", "POST", { rule_id: Number($("#feedback-rule-id").value) });
+    clearFeedbackPreview();
+    $("#feedback-rule-id").value = "";
+    $("#feedback-status").textContent = "False positive recorded. Preview the updated report before downloading.";
+  } catch (error) {
+    $("#feedback-status").textContent = error.message;
+  } finally {
+    button.disabled = false;
   }
 });
 async function loadAudit() {

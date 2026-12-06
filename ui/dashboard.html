@@ -742,6 +742,19 @@
               </button>
               <button id="open-staged-policy" type="button" class="secondary" hidden>Staged policy</button>
             </article>
+            <article id="feedback-panel" class="panel settings" hidden>
+              <h2>Local feedback report</h2>
+              <p class="muted">Preview aggregate measurements before sharing. Jiro keeps the report local. Enable collection with <code>JIRO_FEEDBACK=1</code> and restart.</p>
+              <label>Report window<select id="feedback-days"><option value="7">7 days</option><option value="30">30 days</option></select></label>
+              <button id="preview-feedback" type="button" class="secondary">Preview report</button>
+              <button id="download-feedback" type="button" class="secondary" disabled>Download report</button>
+              <textarea id="feedback-preview" aria-label="Feedback report contents" rows="12" readonly hidden></textarea>
+              <form id="feedback-confirm-form">
+                <label>Rule ID for a confirmed false positive<input id="feedback-rule-id" type="number" min="1" max="999999999" step="1" required /></label>
+                <button type="submit" class="secondary">Record false positive</button>
+              </form>
+              <p id="feedback-status" role="status"></p>
+            </article>
             <article class="panel settings">
               <h2>Certificates</h2>
               <dl>

@@ -234,11 +234,14 @@ admission limit. The 100/50 HTTPS workload then passed a 30-minute
 WSL2 run with authenticated browser, write and upload workflows.
 The 300/150 HTTPS step passed for one minute with an independent
 gateway CPU allocation and a narrow navigation-latency margin.
-Repeat both profiles on the intended Linux Compose host.
+A 30-minute Compose rehearsal using the exact image passed the
+100/50 target on the owned WSL host with independent gateway CPU.
+Repeat on the intended Linux pilot host.
 [Candidate evidence](JIRO-2.0-LINUX-CANDIDATE.md)
 [Business capacity evidence](JIRO-2.0-BUSINESS-CAPACITY.md)
 [Small-business scale evidence](JIRO-2.0-SMALL-BUSINESS-SCALE.md)
 [HTTPS endurance evidence](JIRO-2.0-HTTPS-ENDURANCE.md)
+[Compose rehearsal evidence](JIRO-2.0-COMPOSE-BUSINESS-REHEARSAL.md)
 
 The independent review covers the connector, policy transforms, extension
 permissions, identity and recovery. A supported release requires resolution

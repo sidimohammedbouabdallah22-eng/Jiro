@@ -14,6 +14,8 @@ jobs:
       - name: Verify the Linux Compose install
         run: bash scripts/qualify-compose.sh
       - name: Verify the packaged preview install
+        env:
+          JIRO_FEEDBACK: '1'
         run: |
           docker image tag jiro:2.0-dev jiro:2.0.0-preview.1
           bundle=$(bash scripts/package-compose-preview.sh 2.0.0-preview.1 "$RUNNER_TEMP/jiro-preview")

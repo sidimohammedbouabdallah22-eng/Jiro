@@ -29,6 +29,8 @@ sudo sh openwaf-package/install.sh
 
 The installer refuses an existing binary or unit. `DESTDIR=/absolute/staging/root sh install.sh` stages files for review and skips host user creation, credentials and systemd changes. An actual installation creates the `openwaf` service account through systemd-sysusers, creates a root-readable random administrator credential when absent, and reloads unit definitions. Starting and enabling the service are explicit operator steps after certificate and application configuration.
 
+The [local feedback guide](LOCAL-FEEDBACK.md) covers optional collection and administrator export for staging and trials.
+
 | Location | Purpose |
 |---|---|
 | `/usr/lib/openwaf/` | Server, recovery administrator and reference collector executables |

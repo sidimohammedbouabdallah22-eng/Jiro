@@ -84,6 +84,7 @@ func run() error {
 	files["docs/SSO-AND-PASSKEYS.md"] = "docs/SSO-AND-PASSKEYS.md"
 	files["docs/RULE-UPDATES.md"] = "docs/RULE-UPDATES.md"
 	files["docs/authentication.conf.example"] = "deploy/linux/authentication.conf.example"
+	files["docs/LOCAL-FEEDBACK.md"] = "docs/LOCAL-FEEDBACK.md"
 	files["docs/VALIDATION-TRAFFIC-ACCESS.md"] = "docs/VALIDATION-TRAFFIC-ACCESS.md"
 	if err = filepath.WalkDir("THIRD_PARTY_LICENSES", func(path string, entry os.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -114,7 +115,11 @@ func run() error {
 		if err = os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 			return err
 		}
-		cmd := exec.Command("go", "build", "-trimpath", "-o", path, "./cmd/"+name)
+		args := []string{"build", "-trimpath", "-o", path}
+		if name == "waf-server" {
+			args = append(args, "-ldflags", "-X main.releaseVersion="+*version)
+		}
+		cmd := exec.Command("go", append(args, "./cmd/"+name)...)
 		for _, value := range os.Environ() {
 			if !strings.HasPrefix(value, "GOOS=") && !strings.HasPrefix(value, "GOARCH=") && !strings.HasPrefix(value, "CGO_ENABLED=") {
 				cmd.Env = append(cmd.Env, value)

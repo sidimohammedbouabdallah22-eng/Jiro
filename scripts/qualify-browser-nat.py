@@ -285,10 +285,12 @@ def main():
     parser.add_argument('--business-https-minutes', type=int, choices=[1,30])
     parser.add_argument('--business-https-midpoint', action='store_true')
     parser.add_argument('--isolated-gateway', action='store_true')
+    parser.add_argument('--compose-preview',type=Path)
     args = parser.parse_args()
     assert sum(bool(option) for option in (args.business_peak,args.business_scale,args.business_https_minutes)) <= 1
     assert not args.business_https_midpoint or args.business_https_minutes == 1
-    assert not args.isolated_gateway or args.business_https_midpoint and args.gateway_cpu_quota == 250
+    assert not args.isolated_gateway or args.business_https_minutes and args.gateway_cpu_quota == 250
+    assert not args.compose_preview or args.business_https_minutes and args.wsl_fixture
     business = args.business_peak or args.business_scale or bool(args.business_https_minutes)
     assert not args.trace_sync or args.joint_io_screen,'sync trace requires I/O diagnostic mode'
     assert args.disposable_vm or args.wsl_fixture, 'select the disposable VM or an owned WSL2 fixture'
@@ -308,6 +310,7 @@ def main():
     if args.trace_sync:sources.append('sync_trace.py')
     if business:sources.extend(['peak_business.py','joint_io_probe.py'])
     if args.business_scale or args.business_https_minutes:sources.append('business_user_load.py')
+    if args.compose_preview:sources.append('owned_compose_business.py')
     if args.joint_io_screen:sources.extend(['joint_io_probe.py','joint_io_host.ps1'])
     if args.wsl_fixture:
         from wsl_fair_lab import WSLFairLab
@@ -322,6 +325,17 @@ def main():
     lab.fixture['business_peak']=business
     lab.fixture['proxy_tls']=bool(args.business_https_minutes)
     lab.fixture['isolated_gateway']=args.isolated_gateway
+    if args.compose_preview:
+        preview=args.compose_preview.resolve(strict=True)
+        lab.compose_archive=preview/'jiro-image.tar.gz'
+        image_sha=sha(lab.compose_archive.read_bytes())
+        checksums=dict(reversed(line.split()) for line in (preview/'SHA256SUMS').read_text().splitlines())
+        assert image_sha==checksums['jiro-image.tar.gz']
+        assert sha((preview/'image-id.txt').read_bytes())==checksums['image-id.txt']
+        assert sha((preview/'.env').read_bytes())==checksums['.env']
+        lab.fixture['compose_image']=dict(path=lab.remote+'/compose-image.tar.gz',sha256=image_sha,
+            tag=(preview/'.env').read_text().strip().removeprefix('JIRO_IMAGE='),
+            id=(preview/'image-id.txt').read_text().strip())
     if io_protocol is not None:
         lab.report['joint_io_protocol']=io_protocol
         lab.report['qualification_performed']=False

@@ -22,6 +22,8 @@ import (
 	"time"
 )
 
+var releaseVersion = "development"
+
 func main() {
 	listen := flag.String("listen", "127.0.0.1:8080", "Protected application listener")
 	admin := flag.String("admin", "127.0.0.1:8081", "Loopback management listener")
@@ -32,6 +34,7 @@ func main() {
 	reputationPoll := flag.Duration("crowdsec-poll", 30*time.Second, "CrowdSec Local API polling interval")
 	reputationAge := flag.Duration("crowdsec-max-age", 2*time.Minute, "Maximum usable age of the last successful CrowdSec update")
 	config := flag.String("config", "config/policy.json", "Persistent policy file")
+	feedback := flag.Bool("feedback", os.Getenv("JIRO_FEEDBACK") == "1", "Collect bounded local feedback aggregates without transmitting them")
 	discoveryProject := flag.String("docker-discovery-project", os.Getenv("OPENWAF_DOCKER_DISCOVERY_PROJECT"), "Allow importing reviewed route snapshots for this Compose project")
 	auditFile := flag.String("audit-file", "", "Administration journal (default: policy path + .audit.jsonl)")
 	auditExportURL := flag.String("audit-export-url", os.Getenv("OPENWAF_AUDIT_EXPORT_URL"), "Independent audit collector URL, HTTPS or explicit loopback HTTP")
@@ -181,7 +184,7 @@ func main() {
 			log.Fatal("OPENWAF_TRAFFIC_TRACE_ROWS must be an integer")
 		}
 	}
-	g, err := gateway.NewWithOptions(*config, gateway.Options{DockerDiscovery: discovery, Reputation: reputation, TrafficTraceRows: trafficTraceRows, TrustedProxies: proxyNetworks, AuditPath: *auditFile, AuditExport: eventstore.ExportOptions{URL: *auditExportURL, Token: auditToken}, Resources: gateway.ResourceLimits{MaxConcurrent: *maxConcurrent, MaxConnections: *maxConnections, BufferBytes: *bufferMiB << 20, BodyReadTimeout: *bodyTimeout, RequestTimeout: *requestTimeout}, EventStore: eventstore.Options{Path: *eventDB, MaxBytes: *eventMiB << 20, MaxRows: *eventRows, MaxAge: time.Duration(*eventDays) * 24 * time.Hour, CommitTimeout: *commitTimeout, StartupTimeout: *startupTimeout, Export: eventstore.ExportOptions{URL: *exportURL, Token: exportToken, MaxRows: *exportRows}}})
+	g, err := gateway.NewWithOptions(*config, gateway.Options{Feedback: *feedback, ReleaseVersion: releaseVersion, DockerDiscovery: discovery, Reputation: reputation, TrafficTraceRows: trafficTraceRows, TrustedProxies: proxyNetworks, AuditPath: *auditFile, AuditExport: eventstore.ExportOptions{URL: *auditExportURL, Token: auditToken}, Resources: gateway.ResourceLimits{MaxConcurrent: *maxConcurrent, MaxConnections: *maxConnections, BufferBytes: *bufferMiB << 20, BodyReadTimeout: *bodyTimeout, RequestTimeout: *requestTimeout}, EventStore: eventstore.Options{Path: *eventDB, MaxBytes: *eventMiB << 20, MaxRows: *eventRows, MaxAge: time.Duration(*eventDays) * 24 * time.Hour, CommitTimeout: *commitTimeout, StartupTimeout: *startupTimeout, Export: eventstore.ExportOptions{URL: *exportURL, Token: exportToken, MaxRows: *exportRows}}})
 	if err != nil {
 		log.Fatal(err)
 	}

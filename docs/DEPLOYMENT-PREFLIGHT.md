@@ -11,6 +11,78 @@ post-reboot automated checks and restored human phone sign-in pass. No business 
 started. The [current entry review](M4-PILOT-ENTRY-REVIEW.md) identifies the
 remaining deployment-specific evidence and operator decisions.
 
+## Inspect a native Linux Compose staging host
+
+For the two-service Jiro Compose topology, run
+`scripts/compose_host_preflight.py` on the staging host after starting the
+gateway and collector. Run it from a source checkout or a preview bundle
+that includes the checksummed `scripts` and `config` files. Older bundles
+require the scripts from their source checkout. Give the script access to
+the local Docker socket and the state mount metadata. On systems with a
+restricted Docker socket, have the host operator run the preflight locally.
+
+```sh
+python3 scripts/compose_host_preflight.py \
+  --compose-file /srv/jiro/compose.yaml --project jiro-staging \
+  --gateway jiro --collector collector \
+  --expected-image "$(cat /srv/jiro-staging-bundle/image-id.txt)" \
+  --min-gateway-cpus 2.5 \
+  --monitoring-manifest /etc/openwaf-pilot/manifest.json
+```
+
+Use the image ID from the verified bundle. Specify `--gateway-state` and
+`--collector-state` if the service state is mounted somewhere other than
+`/var/lib/jiro`. The report records the running image, non-root process,
+read-only container root, inherited CPU quota and memory ceiling, effective
+CPU set, process affinity, state filesystem type, and available capacity.
+For the reference 100 ERP / 50 storefront repeat, `--min-gateway-cpus 2.5`
+checks the ceiling against the rehearsal budget. The ceiling uses the lower
+of the process affinity width and inherited CPU quota when a quota is set.
+Missing quota accounting fails the optional check. Passing establishes the
+configured ceiling. Available CPU under competing traffic and isolation from
+the origins still need measurement. This inventory supports the topology where both
+services use the same preview image and mount writable state.
+
+The monitoring manifest enables existing scoped health and HTTPS canary
+checks. The report also confirms that event export is configured and
+reporting healthy. A completed collector receipt reconciliation still
+requires the workload run. The preflight reads deployment state and emits
+JSON. It starts no workload, creates no pilot window and changes no
+container or credential. Exit 1 includes findings such as missing probes,
+wrong image or a WSL environment. An inventory-only run is useful when
+setting up an incomplete staging deployment.
+
+Once the host preflight is clear, test the approved staging workflows and
+capture the remaining deployment reviews below. The
+[Compose workload rehearsal](JIRO-2.0-COMPOSE-BUSINESS-REHEARSAL.md) gives the
+100/50 comparison profile and exact measurements from the owned lab.
+
+## Run qualification inside a restricted network
+
+An organization can have its own operator run the host preflight and load
+generator on machines it controls. Hand over the verified preview bundle
+and agree on the staging workflows, workload limits and stop criteria before
+running them. Use staging data and accounts, keep management private, and
+write the preflight JSON and workload captures to the operator's restricted
+evidence directory. The reference 100/50 lab is a comparison profile. Pick
+arrival rates, upload sizes and latency targets that represent the selected
+deployment. [Capacity procedure](CAPACITY-QUALIFICATION.md)
+
+If the organization approves sharing a summary, include the tested release
+and image ID, test duration, aggregate workload, CPU/RAM budget, per-workflow
+p95 and failure counts, upload verification, event receipt reconciliation and
+any unresolved findings. Review the summary for internal names or other
+restricted details before sharing. Keep raw request captures, application
+data, credentials and full diagnostic reports inside the organization.
+The [local feedback report](LOCAL-FEEDBACK.md) provides a shareable aggregate
+alongside the operator's workload measurements.
+
+The organization's authorized reviewer can inspect the full evidence on site.
+Record the actual reviewer and coverage in deployment-scoped records. A
+shared aggregate summary can guide follow-up engineering. Pilot entry still
+requires the evidence and reviews described below. If an organization can
+offer neither staging nor an internal operator, keep that deployment gate open.
+
 ## Deployment subjects and reviews
 
 Copy `config/deployment.example.json` and `config/pilot.business.example.json`

@@ -21,12 +21,21 @@ mkdir -- "$output/$bundle"
 cd -- "$output/$bundle"
 
 sed 's/^    build: \.$/    pull_policy: never/' "$root/compose.yaml" >compose.yaml
-mkdir -p deploy/compose
+mkdir -p deploy/compose scripts config docs
 cp -R -- "$root/deploy/compose/sample" deploy/compose/
+pilot_tools=(scripts/compose_host_preflight.py scripts/deployment_preflight.py scripts/pilot.py)
+pilot_templates=(config/deployment.example.json config/deployment-review.example.json config/pilot.business.example.json)
+for file in "${pilot_tools[@]}" "${pilot_templates[@]}"; do
+    cp -- "$root/$file" "$file"
+done
+for file in "${pilot_tools[@]}"; do
+    python3 -B -E -s "$file" --help >/dev/null
+done
 # Docker bind-mounts this directory for the unprivileged sample server.
 chmod 0755 deploy/compose/sample
 chmod 0644 deploy/compose/sample/*.html
 cp -- "$root/LICENSE" "$root/NOTICE" .
+cp -- "$root/docs/LOCAL-FEEDBACK.md" docs/
 docker image save "$image" | gzip -n >jiro-image.tar.gz
 printf 'JIRO_IMAGE=%s\n' "$image" >.env
 # Lock the selected image before assembling the package metadata.
@@ -60,8 +69,26 @@ docker compose -p jiro-preview exec -T jiro cat /var/lib/jiro/admin-token
 
 Use the same project name for stop, resume, backup and upgrade operations.
 `docker compose -p jiro-preview down` removes the containers and preserves state.
+
+## Prepare a pilot host
+
+The bundled preflight uses Python 3 and the host's local Docker socket.
+Run it against your staging Compose deployment after starting both the
+gateway and the event collector. Use the actual project name and the
+image ID in `image-id.txt`. The demo above has no event collector.
+
+```sh
+python3 scripts/compose_host_preflight.py --help
+python3 scripts/deployment_preflight.py --help
+```
+
+The `config` directory contains example manifests. Keep the completed files
+and credentials in a private operator directory. The Compose host preflight
+reads deployment state and reports JSON. It does not start a pilot.
+For administrator-approved local feedback collection, see
+[Local feedback reports](docs/LOCAL-FEEDBACK.md).
 EOF
 
 sha256sum .env compose.yaml image-id.txt jiro-image.tar.gz README.md LICENSE NOTICE \
-    deploy/compose/sample/*.html >SHA256SUMS
+    docs/LOCAL-FEEDBACK.md deploy/compose/sample/*.html "${pilot_tools[@]}" "${pilot_templates[@]}" >SHA256SUMS
 printf '%s\n' "$output/$bundle"

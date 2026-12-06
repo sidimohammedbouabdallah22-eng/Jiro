@@ -31,11 +31,13 @@ class BusinessUserLoadTests(unittest.TestCase):
     def test_customer_note_is_restored_after_a_readback_failure(self):
         note = 'original note'
         hide_update = True
+        write_bodies = []
 
         def send(app, label, method, path, body=None, headers=None):
             nonlocal note
             self.assertEqual((app, path), ('dolibarr', '/api/index.php/thirdparties/28'))
             if method == 'PUT':
+                write_bodies.append(body)
                 note = json.loads(body)['note_public']
             observed = 'unexpected' if hide_update and note != 'original note' else note
             return 200, json.dumps(dict(id=28, note_public=observed)).encode()
@@ -51,6 +53,8 @@ class BusinessUserLoadTests(unittest.TestCase):
             self.assertEqual(result['writes'], [])
             self.assertEqual(errors, ['AssertionError'])
             self.assertEqual(note, 'original note')
+            self.assertEqual(len(write_bodies), 2)
+            self.assertIn('Société Érable'.encode('utf-8'), write_bodies[0])
 
 
 if __name__ == '__main__':

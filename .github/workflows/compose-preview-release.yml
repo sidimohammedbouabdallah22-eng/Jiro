@@ -31,7 +31,7 @@ jobs:
             echo 'Enter a preview version such as 2.0.0-preview.2.' >&2
             exit 2
           fi
-          JIRO_IMAGE="jiro:$VERSION" docker compose build jiro
+          JIRO_IMAGE="jiro:$VERSION" docker compose build --build-arg JIRO_VERSION="$VERSION" jiro
           bundle=$(bash scripts/package-compose-preview.sh "$VERSION" "$RUNNER_TEMP/jiro-build")
           name=${bundle##*/}
           release="$RUNNER_TEMP/jiro-release"
@@ -47,6 +47,7 @@ jobs:
           BUNDLE_NAME: ${{ steps.bundle.outputs.name }}
           RELEASE: ${{ steps.bundle.outputs.directory }}
           JIRO_IMAGE: ${{ steps.bundle.outputs.image }}
+          JIRO_FEEDBACK: '1'
         run: |
           set -euo pipefail
           unpacked=$(mktemp -d)

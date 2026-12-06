@@ -55,6 +55,10 @@ python3 -c 'import json, sys; e=json.load(sys.stdin)["items"]; assert len(e)==1 
 test "$token_fingerprint" = "$("${compose[@]}" exec -T jiro sha256sum /var/lib/jiro/admin-token)"
 test "$before" = "$(admin_get 'events/search?action=blocked')"
 admin_get health | python3 -c 'import json, sys; assert json.load(sys.stdin)["healthy"]'
+if [[ ${JIRO_FEEDBACK:-0} == 1 ]]; then
+    admin_get 'feedback?days=7' | python3 -c 'import json, sys; r=json.load(sys.stdin); assert r["schema"]==1 and r["window_days"]==7 and r["requests"]>=2 and r["local_storage_healthy"]'
+    echo 'PASS: local feedback report retained across container re-creation'
+fi
 
 "${compose[@]}" stop jiro
 maintenance=( "${compose[@]}" run --no-deps --rm -T --entrypoint waf-admin jiro )

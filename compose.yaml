@@ -6,6 +6,7 @@ services:
     network_mode: host
     environment:
       JIRO_DEMO: "1"
+      JIRO_FEEDBACK: "${JIRO_FEEDBACK:-0}"
     command:
       - -config=/var/lib/jiro/policy.json
       - -admin-token-file=/var/lib/jiro/admin-token

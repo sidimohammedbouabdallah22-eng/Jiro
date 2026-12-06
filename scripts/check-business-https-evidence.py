@@ -5,12 +5,26 @@ import json
 from pathlib import Path
 import tarfile
 
-from business_user_load import schedule, summary
+from business_user_load import localized_customer_note, schedule, summary
 from joint_business_lab import resources, sha
 from peak_business import verify_delivery
 
 
-def check(path, transport):
+def verify_localized_writes(batch, writes, tag, minutes):
+    assert [write['index'] for write in writes] == list(range(minutes)), 'missing localized note readback'
+    successful = Counter((row['request_sha256'], row['request_bytes']) for row in batch
+                         if row['app'] == 'dolibarr' and row['role'] == 'erp-write' and row['status'] == 200)
+    for index in range(minutes):
+        note = localized_customer_note(tag, index * 60)
+        body = json.dumps({'note_public': note}, ensure_ascii=False).encode('utf-8')
+        assert not body.isascii(), 'localized note fixture contains only ASCII'
+        assert successful[sha(body), len(body)] == 1, 'missing or duplicate direct UTF-8 note request'
+    return minutes
+
+
+def check(path, transport, compose_preview=None, *, require_localized_notes=False):
+    if not __debug__:
+        raise RuntimeError('evidence verification requires assertions')
     out = path.parent
     report = json.loads(path.read_bytes())
     rows = json.loads((out/'requests.json').read_bytes())
@@ -29,6 +43,21 @@ def check(path, transport):
     samples=[json.loads(line) for line in raw.splitlines()]
     assert all(sample['processes']['gateway']['executable']['sha256']==report['server_sha256']
                for sample in samples)
+    if report.get('compose_proof'):
+        proof=report['compose_proof']
+        assert set(proof)=={'gateway','collector'}
+        assert {item['user'] for item in proof.values()}=={'10001:10001'}
+        assert len({item['image'] for item in proof.values()})==1
+        assert {item['compose_project'] for item in proof.values()}=={'jiro-business-'+out.name.rsplit('-',1)[1]}
+        for service, detail in proof.items():
+            assert {sample['processes'][service]['pid'] for sample in samples}=={detail['pid']}
+        if compose_preview:
+            inputs=dict(reversed(line.split()) for line in (compose_preview/'SHA256SUMS').read_text().splitlines())
+            for filename in ('jiro-image.tar.gz','image-id.txt'):
+                assert sha((compose_preview/filename).read_bytes())==inputs[filename]
+            assert {item['image'] for item in proof.values()}=={(compose_preview/'image-id.txt').read_text().strip()}
+    else:
+        assert compose_preview is None
 
     phase, = report['phases']
     duration = report['https_minutes'] * 60
@@ -55,6 +84,10 @@ def check(path, transport):
     write_raw=(out/(name+'-writes.json')).read_bytes()
     assert sha(write_raw)==phase['writes_sha256'] and json.loads(write_raw)==phase['writes']
     assert all(write['readback_verified'] for write in phase['writes']['writes'])
+    localized_note_roundtrips = None
+    if require_localized_notes:
+        localized_note_roundtrips = verify_localized_writes(
+            batch, phase['writes']['writes'], out.name.rsplit('-', 1)[1], report['https_minutes'])
     browser_raw=(out/phase['browser_result']).read_bytes()
     assert sha(browser_raw)==phase['browser_result_sha256']
     browser=json.loads(browser_raw)
@@ -97,16 +130,23 @@ def check(path, transport):
     observed=[status for status in snapshots if status.get('available')]
     exporter_errors=Counter(status['export']['error_class'] for status in observed
                             if not status['export']['healthy'])
-    return dict(qualified=verdict,duration_seconds=duration,gateway_requests=report['final_status']['summary']['requests'],
+    result = dict(qualified=verdict,duration_seconds=duration,gateway_requests=report['final_status']['summary']['requests'],
                 erp_write_roundtrips=len(phase['writes']['writes']),cart_roundtrips=carts,
                 verified_uploads=len(committed),delivery=delivery,export_failures=storage['export']['failures'],
                 max_write_attempt_ms=storage['max_commit_ms'],exporter_observation_samples=len(observed),
                 exporter_unhealthy_samples=dict(exporter_errors))
+    if localized_note_roundtrips is not None:
+        result['localized_note_roundtrips'] = localized_note_roundtrips
+    return result
 
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('result',type=Path)
     parser.add_argument('transport',type=Path)
+    parser.add_argument('--compose-preview',type=Path)
+    parser.add_argument('--require-localized-notes', action='store_true',
+                        help='Require a direct UTF-8 request and readback for every scheduled ERP note')
     args=parser.parse_args()
-    print(json.dumps(check(args.result,args.transport),indent=2))
+    print(json.dumps(check(args.result, args.transport, args.compose_preview,
+                           require_localized_notes=args.require_localized_notes), indent=2))

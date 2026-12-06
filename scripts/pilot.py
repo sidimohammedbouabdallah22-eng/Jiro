@@ -26,6 +26,8 @@ METRICS = {
     "openwaf_event_persistence_errors_total", "openwaf_event_queue_dropped_total",
     "openwaf_event_write_failed_total", "openwaf_event_ingest_timeouts_total",
     "openwaf_event_export_pending_records", "openwaf_audit_export_pending_records",
+    "openwaf_event_export_enabled", "openwaf_event_export_healthy",
+    "openwaf_event_export_acked_records_total", "openwaf_event_export_failures_total",
     "openwaf_policy_revision",
 }
 
